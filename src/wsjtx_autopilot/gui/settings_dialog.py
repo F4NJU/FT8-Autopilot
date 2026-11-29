@@ -148,6 +148,13 @@ class SettingsDialog(QDialog, SettingsTabsMixin):
             atu100_tune_on_band_change=self.atu100_automatic_tune.isChecked(),
             ftx1_auto_apply_band_profiles=self.ftx1_auto_apply_band_profiles.isChecked(),
             ftx1_band_profiles=self._settings.ftx1_band_profiles,
+            ftx1_antenna_switching_enabled=self.ftx1_antenna_switching.isChecked(),
+            ftx1_antenna_map={
+                band: 1 if combo.currentText() == "ANT1" else 2
+                for band, combo in self.ftx1_antenna_fields.items()
+            },
+            propagation_band_filter_enabled=self.ftx1_propagation_filter.isChecked(),
+            propagation_min_decodes_to_keep=self.ftx1_propagation_min_decodes.value(),
             discord_presence_enabled=self.discord_presence_enabled.isChecked(),
             discord_application_id=self.discord_application_id.text().strip(),
             special_calls_api_key=self.special_calls_api_key.text().strip(),

@@ -8,6 +8,7 @@ from wsjtx_autopilot.control.base import ControlAdapter, Endpoint
 from wsjtx_autopilot.control.dry_run import DryRunControl
 from wsjtx_autopilot.control.wsjtx_udp import WsjtxUdpControl
 from wsjtx_autopilot.engine.adaptive import AdaptiveState, AttemptOutcome, BandOpportunityTracker, StagnationTracker
+from wsjtx_autopilot.engine.band_activity import BandActivityTracker
 from wsjtx_autopilot.engine.cq import CqEligibility
 from wsjtx_autopilot.engine.decision import DecisionEngine
 from wsjtx_autopilot.engine.dxcc import CtyDatResolver, FallbackDxccResolver, PrefixDxccResolver
@@ -247,11 +248,13 @@ class AutopilotRuntime(
                 ftx1_band_profiles_changed,
                 self._request_ftx1_profile_attenuation,
                 lambda: self.status.transmitting,
+                config.ftx1_antenna_map,
             )
         elif self.ftx1_band_drive is not None:
             # Runtime owns the RX gate and AP1 confirmation path for injected test/custom controllers too.
             self.ftx1_band_drive._set_tx_audio_attenuation = self._request_ftx1_profile_attenuation
             self.ftx1_band_drive._is_transmitting = lambda: self.status.transmitting
+            self.ftx1_band_drive.antenna_map = dict(config.ftx1_antenna_map)
         self.ap1_controls_available = False
         self.wsjtx_revision = ""
         self.current_tx_first: bool | None = None
@@ -264,6 +267,7 @@ class AutopilotRuntime(
             config.stagnation_max_unique_calls,
         )
         self.opportunities = BandOpportunityTracker()
+        self.band_activity = BandActivityTracker()
         self.last_band_change_at: datetime | None = None
         self._band_resume_at: datetime | None = None
         self._band_resume_band: str | None = None
@@ -761,6 +765,11 @@ class AutopilotRuntime(
         if parsed is None:
             LOGGER.info("[ENGINE] type=ignored reason=ambiguous/free-text text=%s", packet.message)
             return None
+
+        if packet.is_new and not packet.low_confidence and not packet.off_air and self.status.dial_frequency:
+            heard_band = BandResolver().resolve(self.status.dial_frequency)
+            if heard_band is not None:
+                self.band_activity.note(heard_band, parsed.sender, now)
 
         if parsed.kind in {MessageKind.CQ, MessageKind.QRZ}:
             detected_type = parsed.kind.name

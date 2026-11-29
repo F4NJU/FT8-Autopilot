@@ -33,6 +33,7 @@ from PySide6.QtWidgets import (
 )
 
 from wsjtx_autopilot.config import AppPaths, DirectCallPolicy
+from wsjtx_autopilot.ftx1 import FTX1_BANDS, FTX1_DEFAULT_ANTENNA_MAP
 from wsjtx_autopilot.logging_setup import current_logging_session, export_diagnostic
 
 from .settings_widgets import _activity_policy_combo, _path_picker
@@ -422,6 +423,57 @@ class SettingsTabsMixin:
         profiles_layout.addWidget(profiles)
         layout.addWidget(profiles_group)
         profiles_group.setVisible(False)
+
+        antenna_group = QGroupBox("FTX-1 Antenne HF (ANT1 / ANT2)")
+        antenna_layout = QVBoxLayout(antenna_group)
+        self.ftx1_antenna_switching = QCheckBox("Basculer automatiquement d'antenne après changement de bande confirmé")
+        self.ftx1_antenna_switching.setToolTip(
+            "Utilise le menu CAT-2 HF ANT SELECT (EX030704). "
+            "La commande n'est envoyée qu'à un FTX-1 identifié et jamais pendant l'émission."
+        )
+        self.ftx1_antenna_switching.setChecked(self._settings.ftx1_antenna_switching_enabled)
+        antenna_layout.addWidget(self.ftx1_antenna_switching)
+
+        antenna_table = QTableWidget(len(FTX1_BANDS), 2)
+        self.ftx1_antenna_table = antenna_table
+        antenna_table.setHorizontalHeaderLabels(["Bande", "Antenne"])
+        antenna_table.verticalHeader().hide()
+        antenna_table.verticalHeader().setDefaultSectionSize(32)
+        antenna_header = antenna_table.horizontalHeader()
+        antenna_header.setSectionResizeMode(0, QHeaderView.ResizeMode.Fixed)
+        antenna_header.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
+        antenna_table.setColumnWidth(0, 90)
+        antenna_table.setMinimumWidth(360)
+        antenna_table.setMaximumHeight(360)
+        self.ftx1_antenna_fields: dict[str, QComboBox] = {}
+        for row, band in enumerate(FTX1_BANDS):
+            band_item = QTableWidgetItem(band)
+            band_item.setFlags(band_item.flags() & ~Qt.ItemFlag.ItemIsEditable)
+            antenna_table.setItem(row, 0, band_item)
+            combo = QComboBox()
+            combo.addItems(["ANT1", "ANT2"])
+            configured = self._settings.ftx1_antenna_map.get(band, FTX1_DEFAULT_ANTENNA_MAP[band])
+            combo.setCurrentIndex(0 if configured == 1 else 1)
+            antenna_table.setCellWidget(row, 1, combo)
+            self.ftx1_antenna_fields[band] = combo
+        antenna_layout.addWidget(antenna_table)
+
+        propagation_row = QHBoxLayout()
+        self.ftx1_propagation_filter = QCheckBox("Filtrage propagation : privilégier les bandes favorables")
+        self.ftx1_propagation_filter.setToolTip(
+            "Les bandes défavorables ne sont plus prioritaires, mais restent visitées brièvement. "
+            "Elles redeviennent prioritaires dès que des décodes y sont observés."
+        )
+        self.ftx1_propagation_filter.setChecked(self._settings.propagation_band_filter_enabled)
+        propagation_row.addWidget(self.ftx1_propagation_filter)
+        propagation_row.addWidget(QLabel("Décodes récents pour conserver une bande défavorable :"))
+        self.ftx1_propagation_min_decodes = QSpinBox()
+        self.ftx1_propagation_min_decodes.setRange(1, 20)
+        self.ftx1_propagation_min_decodes.setValue(self._settings.propagation_min_decodes_to_keep)
+        propagation_row.addWidget(self.ftx1_propagation_min_decodes)
+        antenna_layout.addLayout(propagation_row)
+        layout.addWidget(antenna_group)
+
         note = QLabel("Hamlib assure la compatibilité radio. Aucun réglage USB MOD GAIN n'est modifié.")
         note.setWordWrap(True)
         layout.addWidget(note)
@@ -429,6 +481,8 @@ class SettingsTabsMixin:
         self.ftx1_cat2_enabled.toggled.connect(self._update_ftx1_controls)
         self.ftx1_cat2_confirmed_ftx1.toggled.connect(self._update_ftx1_controls)
         self.ftx1_hamlib_enabled.toggled.connect(self._update_ftx1_controls)
+        self.ftx1_antenna_switching.toggled.connect(self._update_ftx1_controls)
+        self.ftx1_propagation_filter.toggled.connect(self._update_ftx1_controls)
         self._update_ftx1_controls()
         return widget
 
@@ -461,6 +515,8 @@ class SettingsTabsMixin:
         self.ftx1_auto_apply_band_profiles.setEnabled(confirmed)
         for attenuation in self.ftx1_profile_fields.values():
             attenuation.setEnabled(confirmed)
+        self.ftx1_antenna_table.setEnabled(self.ftx1_antenna_switching.isChecked())
+        self.ftx1_propagation_min_decodes.setEnabled(self.ftx1_propagation_filter.isChecked())
 
     def _diagnostic_tab(self) -> QWidget:
         widget = QWidget()

@@ -18,7 +18,7 @@ class BandHopMixin:
             if self.config.forced_band_hopping_enabled
             else self.config.allowed_auto_hop_bands
         )
-        return tuple(
+        bands = tuple(
             dict.fromkeys(
                 band.strip().lower()
                 for band in configured
@@ -28,6 +28,8 @@ class BandHopMixin:
                 and self._band_frequency(band.strip(), "FT8") is not None
             )
         )
+        preferred, probes = self._split_bands_by_propagation(bands)
+        return preferred + probes
 
     def _timed_band_hopping_enabled(self) -> bool:
         return bool(

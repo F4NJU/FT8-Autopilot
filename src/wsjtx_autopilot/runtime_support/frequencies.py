@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
+
 from wsjtx_autopilot.engine.adaptive import DEFAULT_BAND_PROFILES
+from wsjtx_autopilot.engine.band_policy import split_bands_by_propagation
 from wsjtx_autopilot.worked.bands import BandResolver
 
 from .models import HuntRemoteSpot
@@ -40,6 +43,20 @@ class FrequencyPlanMixin:
             return channels[0]
         return min(channels, key=lambda frequency: abs(frequency - int(spot.frequency_hz)))
 
+    def _split_bands_by_propagation(self, bands: tuple[str, ...]) -> tuple[tuple[str, ...], tuple[str, ...]]:
+        """Return preferred bands and a short probe list of unfavorable bands."""
+        if not getattr(self.config, "propagation_band_filter_enabled", False):
+            return tuple(bands), ()
+        observed_at = getattr(self, "_last_runtime_at", None) or datetime.now(timezone.utc)
+        counts = self.band_activity.counts(observed_at) if hasattr(self, "band_activity") else {}
+        return split_bands_by_propagation(
+            bands,
+            observed_at,
+            getattr(self.status, "local_grid", "") or "",
+            counts,
+            getattr(self.config, "propagation_min_decodes_to_keep", 2),
+        )
+
     def _next_auto_hop_band(self) -> str | None:
         destination = self._next_auto_hop_destination()
         return destination[0] if destination is not None else None
@@ -47,9 +64,11 @@ class FrequencyPlanMixin:
     def _next_auto_hop_destination(self) -> tuple[str, int] | None:
         """Return the next primary/secondary FT8 scan position.
 
-        Each allowed band is visited first on its normal FT8 frequency, then
-        on its secondary DX channel.  SWR-excluded bands are intentionally
-        absent, so the scanner can never bring them back into service.
+        Favorable bands are visited first on their normal FT8 frequency, then
+        on their secondary DX channel.  Unfavorable bands with too few recent
+        decodes stay in a short probe round instead of being discarded.
+        SWR-excluded bands are intentionally absent, so the scanner can never
+        bring them back into service.
         """
         allowed = tuple(
             band for band in dict.fromkeys(band.lower() for band in self.config.allowed_auto_hop_bands)
@@ -57,11 +76,17 @@ class FrequencyPlanMixin:
         )
         if not allowed or self.status.dial_frequency is None:
             return None
+        preferred, probes = self._split_bands_by_propagation(allowed)
         current = (BandResolver().resolve(self.status.dial_frequency) or "").lower()
         positions = tuple(
             (band, frequency)
-            for band in allowed
+            for band in preferred
             for frequency in self._scan_frequencies(band, self.status.mode or "")
+        )
+        positions += tuple(
+            (band, frequency)
+            for band in probes
+            for frequency in self._scan_frequencies(band, self.status.mode or "")[:1]
         )
         if not positions:
             return None

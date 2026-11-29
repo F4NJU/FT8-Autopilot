@@ -1,6 +1,8 @@
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from wsjtx_autopilot.ftx1 import FTX1_DEFAULT_ANTENNA_MAP
+
 from .paths import AppPaths
 
 AUTO_TX_ENABLED = False
@@ -77,6 +79,10 @@ class AppConfig:
     atu100_tune_on_band_change: bool = False
     ftx1_auto_apply_band_profiles: bool = False
     ftx1_band_profiles: dict[str, dict[str, int]] = field(default_factory=dict)
+    ftx1_antenna_switching_enabled: bool = True
+    ftx1_antenna_map: dict[str, int] = field(default_factory=lambda: dict(FTX1_DEFAULT_ANTENNA_MAP))
+    propagation_band_filter_enabled: bool = True
+    propagation_min_decodes_to_keep: int = 2
     cty_dat_path: Path | None = None
     worked_store_path: Path = field(default_factory=lambda: AppPaths.from_environment().database_path)
     wsjtx_log_path: Path | None = None

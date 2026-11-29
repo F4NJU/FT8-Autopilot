@@ -102,6 +102,7 @@ class HamlibFtx1Controller:
         self.detected_radio_model = GENERIC_RADIO_NAME
         self.detected_cat_id: str | None = None
         self._ftx1_tuner_prefix: str | None = None
+        self.selected_hf_antenna: int | None = None
         self._supported_get_levels: frozenset[str] | None = None
         self.last_identification_response: str | None = None
         self.last_frequency_response: str | None = None
@@ -263,6 +264,7 @@ class HamlibFtx1Controller:
         self.detected_radio_model = GENERIC_RADIO_NAME
         self.detected_cat_id = None
         self._ftx1_tuner_prefix = None
+        self.selected_hf_antenna = None
         self._supported_get_levels = None
 
     def identify(self) -> bool:
@@ -358,6 +360,44 @@ class HamlibFtx1Controller:
                 response,
             )
         return accepted
+
+    def read_hf_antenna(self) -> int | None:
+        """Read FTX-1 HF ANT SELECT through Hamlib's raw CAT bridge."""
+        if not self.is_ftx1:
+            return None
+        response = self._command("\\send_raw ; EX030704;")
+        match = re.fullmatch(r"EX030704([01]);", response or "")
+        if match is None:
+            LOGGER.warning("[HAMLIB] FTX-1 HF ANT SELECT read failed response=%r", response)
+            return None
+        antenna = int(match.group(1)) + 1
+        self.selected_hf_antenna = antenna
+        return antenna
+
+    def select_hf_antenna(self, antenna: int) -> bool:
+        if antenna not in {1, 2}:
+            raise ValueError("FTX-1 HF antenna must be ANT1 or ANT2")
+        if not self.is_ftx1:
+            LOGGER.error("[HAMLIB] HF ANT SELECT refused: detected radio is not an FTX-1")
+            return False
+        response = self._command(f"\\send_raw 0 EX030704{antenna - 1};")
+        accepted = response in {"No answer", "RPRT 0"}
+        if not accepted:
+            LOGGER.error("[HAMLIB] FTX-1 HF ANT SELECT rejected antenna=ANT%d response=%r", antenna, response)
+            return False
+        confirmed = self.read_hf_antenna()
+        if confirmed is None:
+            LOGGER.warning("[HAMLIB] HF ANT SELECT sent without readback: ANT%d", antenna)
+            self.selected_hf_antenna = antenna
+            return True
+        if confirmed != antenna:
+            LOGGER.error(
+                "[HAMLIB] HF ANT SELECT verification failed requested=ANT%d observed=ANT%d",
+                antenna,
+                confirmed,
+            )
+            return False
+        return True
 
     def set_usb_mod_gain(self, gain: int) -> bool:
         if not 0 <= gain <= 100:

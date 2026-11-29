@@ -822,6 +822,23 @@ def test_manual_profile_table_is_hidden() -> None:
     assert not dialog.ftx1_profiles_table.isVisible()
 
 
+def test_ftx1_antenna_and_propagation_preferences_are_editable() -> None:
+    QApplication.instance() or QApplication([])
+    dialog = SettingsDialog(UserSettings(), ap1_available=True)
+
+    assert list(dialog.ftx1_antenna_fields) == [
+        "160m", "80m", "60m", "40m", "30m", "20m", "17m", "15m", "12m", "10m", "6m"
+    ]
+    dialog.ftx1_antenna_fields["17m"].setCurrentText("ANT1")
+    dialog.ftx1_propagation_filter.setChecked(False)
+    saved = dialog.settings()
+
+    assert saved.ftx1_antenna_switching_enabled
+    assert saved.ftx1_antenna_map["160m"] == 2
+    assert saved.ftx1_antenna_map["17m"] == 1
+    assert not saved.propagation_band_filter_enabled
+
+
 def test_worker_profile_persistence_and_main_window_model_refresh(tmp_path, monkeypatch) -> None:
     monkeypatch.setenv("APPDATA", str(tmp_path / "Roaming"))
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "Local"))

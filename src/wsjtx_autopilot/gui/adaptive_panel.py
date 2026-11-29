@@ -92,6 +92,13 @@ class AdaptivePanelMixin:
                 if saved_att is not None
                 else "No profile"
             )
+            observed_antenna = ftx1.get("hf_antenna")
+            configured_antenna = ftx1.get("configured_hf_antenna")
+            antenna_text = (
+                f"ANT {observed_antenna}" if observed_antenna is not None
+                else f"ANT {configured_antenna} (config)" if configured_antenna is not None
+                else "ANT —"
+            )
             protection_labels = {
                 "numeric": "SWR mesuré",
                 "alarm": "alarme SWR",
@@ -102,11 +109,11 @@ class AdaptivePanelMixin:
             self.ftx1_status.setText(
                 f"{radio_model}: {'Connectée' if ftx1.get('connected') else 'Déconnectée'} | "
                 f"ATT {ftx1.get('current_tx_audio_attenuation') if ftx1.get('current_tx_audio_attenuation') is not None else '—'} | "
-                f"{power_text}ALC {float(ftx1['alc']):.2f} / SWR {float(ftx1['swr']):.1f} | {protection_text} | {profile_text}"
+                f"{power_text}ALC {float(ftx1['alc']):.2f} / SWR {float(ftx1['swr']):.1f} | {antenna_text} | {protection_text} | {profile_text}"
                 if ftx1.get("alc") is not None and ftx1.get("swr") is not None
                 else
                 f"{radio_model}: {'Connectée' if ftx1.get('connected') else 'Déconnectée'} | "
-                f"ATT {ftx1.get('current_tx_audio_attenuation') if ftx1.get('current_tx_audio_attenuation') is not None else '—'} | {protection_text} | {profile_text}"
+                f"ATT {ftx1.get('current_tx_audio_attenuation') if ftx1.get('current_tx_audio_attenuation') is not None else '—'} | {antenna_text} | {protection_text} | {profile_text}"
             )
             self.ftx1_status.setVisible(True)
             self.save_ftx1_current_band_profile_button.setVisible(False)

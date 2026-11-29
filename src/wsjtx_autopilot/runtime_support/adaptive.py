@@ -6,6 +6,7 @@ import logging
 from datetime import datetime, timedelta, timezone
 
 from wsjtx_autopilot.engine.adaptive import AdaptiveState, AttemptOutcome, AttemptRecord
+from wsjtx_autopilot.engine.band_policy import favorable_band, is_local_daylight
 from wsjtx_autopilot.engine.models import EngineEvent, EngineEventKind
 from wsjtx_autopilot.engine.state import QsoState
 from wsjtx_autopilot.logging_setup import current_logging_session
@@ -85,6 +86,16 @@ class AdaptiveMixin:
             ),
             "band_changing_to": self._pending_dial_frequency.band if self._pending_dial_frequency else None,
             "opportunities": opportunities,
+            "propagation": {
+                "filter_enabled": self.config.propagation_band_filter_enabled,
+                "local_daylight": is_local_daylight(observed_at, self.status.local_grid),
+                "activity": self.band_activity.counts(observed_at),
+                "unfavorable": tuple(
+                    band
+                    for band in self.config.allowed_auto_hop_bands
+                    if not favorable_band(band, observed_at, self.status.local_grid)
+                ),
+            },
             "antenna_safety": {
                 "level": self.antenna_safety_level,
                 "events": tuple(self.antenna_safety_events),

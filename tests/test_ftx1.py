@@ -3,7 +3,7 @@ from pathlib import Path
 
 from wsjtx_autopilot.config import AppConfig
 from wsjtx_autopilot.control.wsjtx_udp import WsjtxUdpControl
-from wsjtx_autopilot.ftx1 import FTX1BandDriveController
+from wsjtx_autopilot.ftx1 import FTX1BandDriveController, FTX1CatController, normalize_antenna_map
 from wsjtx_autopilot.hamlib import HamlibFtx1Controller, list_supported_radios
 from wsjtx_autopilot.runtime import AutopilotRuntime, PendingDialFrequency
 from wsjtx_autopilot.wsjtx.models import (
@@ -1346,3 +1346,163 @@ def test_forced_hop_attenuation_timeout_blocks_automatic_tx() -> None:
 
     assert runtime._blocked_band_drive_change is not None
     assert runtime._band_resume_at is None
+
+
+class AntennaCat(FakeCat):
+    def __init__(self, *, confirmed: bool = True) -> None:
+        super().__init__()
+        self.selected = 1
+        self.selected_hf_antenna = 1
+        self.antenna_commands: list[int] = []
+        self.confirmed = confirmed
+
+    def select_hf_antenna(self, antenna: int) -> bool:
+        self.antenna_commands.append(antenna)
+        if self.confirmed:
+            self.selected = antenna
+            self.selected_hf_antenna = antenna
+        return True
+
+    def read_hf_antenna(self) -> int:
+        self.selected_hf_antenna = self.selected
+        return self.selected
+
+
+def test_ftx1_cat_hf_antenna_uses_documented_menu_command() -> None:
+    serial = FakeSerial([b"ID0840;", b"EX0307041;", b"EX0307041;"])
+    cat = FTX1CatController("COM5", 38_400, 0.1, lambda: serial)
+
+    assert cat.select_hf_antenna(2)
+    assert serial.writes[:3] == [b"ID;", b"EX0307041;", b"EX030704;"]
+    assert cat.read_hf_antenna() == 2
+    assert serial.writes[-1] == b"EX030704;"
+
+
+def test_ftx1_cat_hf_antenna_rejects_unconfirmed_write() -> None:
+    serial = FakeSerial([b"ID0840;", b"EX0307040;"])
+    cat = FTX1CatController("COM5", 38_400, 0.1, lambda: serial)
+
+    assert not cat.select_hf_antenna(2)
+
+
+def test_hamlib_antenna_select_requires_identified_ftx1(monkeypatch) -> None:
+    controller = HamlibFtx1Controller("COM5", 38_400, 0.25, rig_model=1051)
+    controller._identified = True
+    controller.detected_radio_model = "Hamlib generic"
+    commands: list[str] = []
+    monkeypatch.setattr(controller, "_command", lambda command: commands.append(command) or "RPRT 0")
+
+    assert not controller.select_hf_antenna(1)
+    assert commands == []
+
+    controller.detected_radio_model = "Yaesu FTX-1"
+    responses = iter(["RPRT 0", "EX0307041;"])
+    monkeypatch.setattr(controller, "_command", lambda command: commands.append(command) or next(responses))
+
+    assert controller.select_hf_antenna(2)
+    assert commands == ["\\send_raw 0 EX0307041;", "\\send_raw ; EX030704;"]
+
+
+def test_antenna_map_is_complete_and_validated() -> None:
+    mapping = normalize_antenna_map({"20m": 2, "17m": "1", "40m": 9, "bogus": 1})
+
+    assert mapping["20m"] == 2
+    assert mapping["17m"] == 1
+    assert mapping["40m"] == 1
+    assert mapping["160m"] == 2
+    assert "bogus" not in mapping
+
+
+def test_band_drive_applies_configured_antenna_only_when_needed() -> None:
+    cat = AntennaCat()
+    controller = FTX1BandDriveController(cat, antenna_map={"20m": 1, "17m": 2, "160m": 2})
+
+    assert controller.apply_band_antenna("20m")
+    assert cat.antenna_commands == []
+    assert controller.apply_band_antenna("17m")
+    assert cat.antenna_commands == [2]
+    snapshot = controller.snapshot("17m", None)
+    assert snapshot["hf_antenna"] == 2
+    assert snapshot["configured_hf_antenna"] == 2
+
+
+def test_band_drive_never_selects_antenna_during_tx() -> None:
+    cat = AntennaCat()
+    controller = FTX1BandDriveController(cat, is_transmitting=lambda: True, antenna_map={"17m": 2})
+
+    assert not controller.apply_band_antenna("17m")
+    assert cat.antenna_commands == []
+
+
+def test_band_drive_blocks_on_unverified_antenna() -> None:
+    cat = AntennaCat(confirmed=False)
+    controller = FTX1BandDriveController(cat, antenna_map={"17m": 2})
+
+    assert not controller.apply_band_antenna("17m")
+
+
+def _antenna_hop_runtime(cat: AntennaCat) -> AutopilotRuntime:
+    controller = FTX1BandDriveController(cat, {
+        "20m": {"usb_mod_gain": 35, "tx_audio_attenuation": 118},
+        "40m": {"usb_mod_gain": 32, "tx_audio_attenuation": 145},
+    })
+    return AutopilotRuntime(
+        AppConfig(
+            candidate_collection_seconds=0,
+            ftx1_auto_apply_band_profiles=True,
+            ftx1_antenna_map={"40m": 2},
+            forced_band_hopping_enabled=True,
+            forced_band_hop_bands=("20m", "40m"),
+            forced_band_hop_interval_minutes=10,
+            forced_band_hop_settle_seconds=5,
+        ),
+        control=WsjtxUdpControl(FakeTransport(), 15, None, armed=True),
+        ftx1_band_drive=controller,
+    )
+
+
+def test_forced_hop_applies_antenna_after_drive_profile_confirmation() -> None:
+    cat = AntennaCat()
+    runtime = _antenna_hop_runtime(cat)
+    runtime.current_tx_audio_attenuation = 118
+    runtime.handle(heartbeat(), NOW, ENDPOINT)
+    runtime.handle(status(14_074_000), NOW, ENDPOINT)
+    runtime.handle(None, NOW + timedelta(minutes=10), ENDPOINT)
+    runtime.handle(status(7_074_000), NOW + timedelta(minutes=10, seconds=1), ENDPOINT)
+
+    assert cat.antenna_commands == []
+
+    runtime.handle(
+        TxAudioAttenuationStatePacket(PacketHeader(3, 1, "WSJT-X"), 145),
+        NOW + timedelta(minutes=10, seconds=2),
+        ENDPOINT,
+    )
+
+    assert cat.antenna_commands == [2]
+    assert runtime._band_resume_at is not None
+
+
+def test_forced_hop_blocks_on_unverified_antenna_until_operator_arm() -> None:
+    cat = AntennaCat(confirmed=False)
+    runtime = _antenna_hop_runtime(cat)
+    runtime.current_tx_audio_attenuation = 118
+    runtime.handle(heartbeat(), NOW, ENDPOINT)
+    runtime.handle(status(14_074_000), NOW, ENDPOINT)
+    runtime.handle(None, NOW + timedelta(minutes=10), ENDPOINT)
+    runtime.handle(status(7_074_000), NOW + timedelta(minutes=10, seconds=1), ENDPOINT)
+    runtime.handle(
+        TxAudioAttenuationStatePacket(PacketHeader(3, 1, "WSJT-X"), 145),
+        NOW + timedelta(minutes=10, seconds=2),
+        ENDPOINT,
+    )
+    cq = DecodePacket(
+        PacketHeader(3, 2, "WSJT-X"), True, NOW.time(), -8, 0.2, 900, "~", "CQ OH2ZZ KP20", False, False
+    )
+
+    assert runtime._blocked_band_drive_change is not None
+    assert runtime.handle(cq, NOW + timedelta(minutes=10, seconds=3), ENDPOINT) is None
+
+    cat.confirmed = True
+    runtime.control.disarm("operator retry", source="test")
+    assert runtime.arm_control()
+    assert runtime._blocked_band_drive_change is None

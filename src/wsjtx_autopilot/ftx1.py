@@ -14,6 +14,40 @@ except ImportError:  # pragma: no cover - exercised by packaged dependency check
 LOGGER = logging.getLogger(__name__)
 FTX1_BANDS = ("160m", "80m", "60m", "40m", "30m", "20m", "17m", "15m", "12m", "10m", "6m")
 
+# CAT-2 HF ANT SELECT menu: EX 03 07 04 (0 = ANT1, 1 = ANT2).
+FTX1_ANTENNA_SELECT_PREFIX = "EX030704"
+FTX1_DEFAULT_ANTENNA_MAP: dict[str, int] = {
+    "160m": 2,
+    "80m": 2,
+    "60m": 2,
+    "40m": 1,
+    "30m": 1,
+    "20m": 1,
+    "17m": 2,
+    "15m": 2,
+    "12m": 2,
+    "10m": 2,
+    "6m": 2,
+}
+
+
+def normalize_antenna_map(values: dict[str, int] | None) -> dict[str, int]:
+    """Return a complete, validated ANT1/ANT2 map for every FTX-1 HF band."""
+    result = dict(FTX1_DEFAULT_ANTENNA_MAP)
+    if not isinstance(values, dict):
+        return result
+    for band, value in values.items():
+        normalized_band = str(band).strip().lower()
+        if normalized_band not in FTX1_BANDS:
+            continue
+        try:
+            antenna = int(value)
+        except (TypeError, ValueError):
+            continue
+        if antenna in {1, 2}:
+            result[normalized_band] = antenna
+    return result
+
 
 @dataclass(frozen=True, slots=True)
 class FTX1BandDriveProfile:
@@ -44,6 +78,7 @@ class FTX1CatController:
         self._identified = False
         self.last_identification_response: str | None = None
         self.last_configured_power_response: str | None = None
+        self.selected_hf_antenna: int | None = None
 
     @staticmethod
     def usb_mod_gain_command(gain: int) -> bytes:
@@ -105,6 +140,43 @@ class FTX1CatController:
         response = self._query("PC;")
         self.last_configured_power_response = response
         return self._parse_configured_power(response)
+
+    @staticmethod
+    def antenna_select_command(antenna: int) -> bytes:
+        if antenna not in {1, 2}:
+            raise ValueError("FTX-1 HF antenna must be ANT1 or ANT2")
+        return f"{FTX1_ANTENNA_SELECT_PREFIX}{antenna - 1};".encode("ascii")
+
+    def read_hf_antenna(self) -> int | None:
+        """Read the FTX-1 HF ANT SELECT menu value (1 = ANT1, 2 = ANT2)."""
+        if not self.identify():
+            return None
+        response = self._query(f"{FTX1_ANTENNA_SELECT_PREFIX};")
+        match = re.fullmatch(re.escape(FTX1_ANTENNA_SELECT_PREFIX) + r"([01]);", response or "")
+        if match is None:
+            LOGGER.warning("[FTX1] HF ANT SELECT read failed: %r", response)
+            return None
+        antenna = int(match.group(1)) + 1
+        self.selected_hf_antenna = antenna
+        return antenna
+
+    def select_hf_antenna(self, antenna: int) -> bool:
+        if antenna not in {1, 2}:
+            raise ValueError("FTX-1 HF antenna must be ANT1 or ANT2")
+        if not self.identify():
+            return False
+        if not self._write(self.antenna_select_command(antenna)):
+            return False
+        confirmed = self.read_hf_antenna()
+        if confirmed is None:
+            LOGGER.warning("[FTX1] HF ANT SELECT write sent without readback: ANT%d", antenna)
+            self.selected_hf_antenna = antenna
+            return True
+        if confirmed != antenna:
+            LOGGER.error("[FTX1] HF ANT SELECT confirmation failed requested=ANT%d observed=ANT%d", antenna, confirmed)
+            return False
+        LOGGER.info("[FTX1] HF ANT SELECT confirmed ANT%d", antenna)
+        return True
 
     def _query(self, command: str) -> str | None:
         if not self._write(command.encode("ascii")) or self._connection is None:
@@ -186,12 +258,14 @@ class FTX1BandDriveController:
         changed: Callable[[dict[str, dict[str, int]]], None] | None = None,
         set_tx_audio_attenuation: Callable[[int], bool] | None = None,
         is_transmitting: Callable[[], bool] | None = None,
+        antenna_map: dict[str, int] | None = None,
     ) -> None:
         self.cat = cat
         self.profiles = self._load_profiles(profiles or {})
         self._changed = changed
         self._set_tx_audio_attenuation = set_tx_audio_attenuation
         self._is_transmitting = is_transmitting or (lambda: False)
+        self.antenna_map = normalize_antenna_map(antenna_map)
         self.current_usb_mod_gain: int | None = None
 
     def close(self) -> None:
@@ -231,6 +305,43 @@ class FTX1BandDriveController:
         LOGGER.info("[FTX1] Loaded band profile %s ATT=%d; USB MOD GAIN left untouched", profile.band, profile.tx_audio_attenuation)
         return True
 
+    def apply_band_antenna(self, band: str) -> bool:
+        """Select the configured ANT1/ANT2 jack for a confirmed band.
+
+        Controllers without vendor CAT antenna support are treated as a no-op
+        so generic Hamlib radios and injected test doubles keep their existing
+        behavior.  A failed write or failed readback is reported so the runtime
+        can block automatic TX instead of transmitting on an unverified jack.
+        """
+        select = getattr(self.cat, "select_hf_antenna", None)
+        if not callable(select):
+            return True
+        target = self.antenna_map.get(band.lower())
+        if target is None:
+            return True
+        if self._is_transmitting():
+            LOGGER.warning("[FTX1] ANT selection deferred: radio is transmitting")
+            return False
+        read = getattr(self.cat, "read_hf_antenna", None)
+        current = read() if callable(read) else None
+        if current == target:
+            LOGGER.info("[FTX1] ANT already ANT%d on %s", target, band.lower())
+            return True
+        if not select(target):
+            LOGGER.error("[FTX1] ANT selection failed band=%s requested=ANT%d", band.lower(), target)
+            return False
+        confirmed = read() if callable(read) else None
+        if confirmed is not None and confirmed != target:
+            LOGGER.error(
+                "[FTX1] ANT selection verification failed band=%s requested=ANT%d observed=ANT%d",
+                band.lower(),
+                target,
+                confirmed,
+            )
+            return False
+        LOGGER.info("[FTX1] ANT selected band=%s antenna=ANT%d", band.lower(), target)
+        return True
+
     def delete_profile(self, band: str) -> bool:
         if self.profiles.pop(band.lower(), None) is None:
             return False
@@ -257,6 +368,8 @@ class FTX1BandDriveController:
 
     def snapshot(self, current_band: str | None, current_attenuation: int | None) -> dict[str, object]:
         profile = self.profiles.get((current_band or "").lower())
+        observed_antenna = getattr(self.cat, "selected_hf_antenna", None)
+        configured = self.antenna_map.get((current_band or "").lower())
         return {
             "connected": self.cat.is_ready,
             "band": current_band,
@@ -265,6 +378,9 @@ class FTX1BandDriveController:
             "saved_usb_mod_gain": None,
             "saved_tx_audio_attenuation": profile.tx_audio_attenuation if profile else None,
             "profile_count": len(self.profiles),
+            "hf_antenna": observed_antenna,
+            "configured_hf_antenna": configured,
+            "hf_antenna_map": dict(self.antenna_map),
         }
 
     @staticmethod

@@ -25,8 +25,10 @@ class BandTransitionMixin:
         self._pending_dial_frequency = None
         if pending.source == "forced":
             LOGGER.info("[BAND-HOP] Frequency confirmed: %s / %.3f MHz", pending.band, pending.frequency_hz / 1_000_000)
-            if self.ftx1_band_drive is None or not self.config.ftx1_auto_apply_band_profiles:
-                self._block_for_unready_band_drive(pending, "automatic per-band drive profiles are unavailable")
+            if self.ftx1_band_drive is None or not (
+                self.config.ftx1_auto_apply_band_profiles or self._ftx1_antenna_capable()
+            ):
+                self._block_for_unready_band_drive(pending, "automatic per-band drive profiles and antenna control are unavailable")
                 return
         if self._requires_band_drive_restore(pending):
             self._pending_ftx1_band_change = pending
@@ -47,10 +49,10 @@ class BandTransitionMixin:
             or self._pending_ftx1_profile_apply is not None
             or self.status.transmitting
             or self.ftx1_band_drive is None
-            or not self.config.ftx1_auto_apply_band_profiles
+            or not (self.config.ftx1_auto_apply_band_profiles or self._ftx1_antenna_capable())
         ):
             return
-        if band.lower() not in self.ftx1_band_drive.profiles:
+        if band.lower() not in self.ftx1_band_drive.profiles and not self._ftx1_antenna_capable():
             LOGGER.info("[DRIVE] No saved drive profile for manually selected %s", band)
             return
         LOGGER.info("[DRIVE] Manual band change detected: restoring saved drive profile for %s", band)
@@ -112,7 +114,41 @@ class BandTransitionMixin:
             LOGGER.info("[BAND-HOP] Drive state ready")
         self._finish_band_change(pending, self.status.period, now)
 
+    def _ftx1_antenna_capable(self) -> bool:
+        if not self.config.ftx1_antenna_switching_enabled or self.ftx1_band_drive is None:
+            return False
+        cat = self.ftx1_band_drive.cat
+        if not callable(getattr(cat, "select_hf_antenna", None)):
+            return False
+        is_ftx1 = getattr(cat, "is_ftx1", None)
+        if callable(is_ftx1) and not is_ftx1():
+            return False
+        return True
+
+    def _apply_pending_band_antenna(self, pending: PendingDialFrequency, now: datetime) -> bool:
+        if pending.antenna_applied:
+            return True
+        if not self._ftx1_antenna_capable():
+            pending.antenna_applied = True
+            return True
+        assert self.ftx1_band_drive is not None
+        if self.status.transmitting:
+            LOGGER.warning("[ANT] Band %s selected while transmitting; antenna change deferred", pending.band)
+            return False
+        applied = self.ftx1_band_drive.apply_band_antenna(pending.band)
+        if applied:
+            pending.antenna_applied = True
+            return True
+        if pending.source == "swr_recovery":
+            pending.antenna_applied = True
+            LOGGER.warning("[ANT] SWR recovery on %s continued with unverified antenna", pending.band)
+            return True
+        self._block_for_unready_band_drive(pending, "FTX-1 antenna selection could not be verified")
+        return False
+
     def _finish_band_change(self, pending: PendingDialFrequency, period_seconds: int | None, now: datetime) -> None:
+        if not self._apply_pending_band_antenna(pending, now):
+            return
         self.adaptive_state = AdaptiveState.BAND_TRIAL
         self.stagnation.reset()
         self.opportunities.reset(pending.band, self.status.mode or "unknown", now)
@@ -152,7 +188,9 @@ class BandTransitionMixin:
         # tuner and RF power are controlled and verified directly via Hamlib.
         if pending.source == "swr_recovery":
             return False
-        return self.ftx1_band_drive is not None and self.config.ftx1_auto_apply_band_profiles
+        return self.ftx1_band_drive is not None and (
+            self.config.ftx1_auto_apply_band_profiles or self._ftx1_antenna_capable()
+        )
 
     def _block_for_unready_band_drive(self, pending: PendingDialFrequency, reason: str) -> None:
         self._blocked_band_drive_change = pending

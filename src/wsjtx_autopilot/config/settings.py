@@ -5,6 +5,8 @@ from enum import StrEnum
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from wsjtx_autopilot.ftx1 import FTX1_DEFAULT_ANTENNA_MAP, normalize_antenna_map
+
 from .paths import AppPaths
 
 if TYPE_CHECKING:
@@ -107,6 +109,10 @@ class UserSettings:
     atu100_tune_on_band_change: bool = False
     ftx1_auto_apply_band_profiles: bool = False
     ftx1_band_profiles: dict[str, dict[str, int]] = field(default_factory=dict)
+    ftx1_antenna_switching_enabled: bool = True
+    ftx1_antenna_map: dict[str, int] = field(default_factory=lambda: dict(FTX1_DEFAULT_ANTENNA_MAP))
+    propagation_band_filter_enabled: bool = True
+    propagation_min_decodes_to_keep: int = 2
     discord_presence_enabled: bool = True
     discord_application_id: str = "1561768680193400902"
     special_calls_api_key: str = ""
@@ -199,6 +205,10 @@ class UserSettings:
         self.ftx1_swr_trip_samples = max(1, min(10, int(self.ftx1_swr_trip_samples)))
         self.atu100_tune_on_band_change = self.atu100_tune_on_band_change is True
         self.ftx1_auto_apply_band_profiles = self.ftx1_auto_apply_band_profiles is True
+        self.ftx1_antenna_switching_enabled = self.ftx1_antenna_switching_enabled is True
+        self.ftx1_antenna_map = normalize_antenna_map(self.ftx1_antenna_map)
+        self.propagation_band_filter_enabled = self.propagation_band_filter_enabled is True
+        self.propagation_min_decodes_to_keep = max(1, min(20, int(self.propagation_min_decodes_to_keep)))
         raw_band_profiles = self.ftx1_band_profiles if isinstance(self.ftx1_band_profiles, dict) else {}
         self.ftx1_band_profiles = {
             str(band).strip().lower(): {
@@ -277,6 +287,10 @@ class UserSettings:
             atu100_tune_on_band_change=self.atu100_tune_on_band_change,
             ftx1_auto_apply_band_profiles=self.ftx1_auto_apply_band_profiles,
             ftx1_band_profiles=deepcopy(self.ftx1_band_profiles),
+            ftx1_antenna_switching_enabled=self.ftx1_antenna_switching_enabled,
+            ftx1_antenna_map=deepcopy(self.ftx1_antenna_map),
+            propagation_band_filter_enabled=self.propagation_band_filter_enabled,
+            propagation_min_decodes_to_keep=self.propagation_min_decodes_to_keep,
             cty_dat_path=Path(self.cty_dat_path) if self.cty_dat_path else None,
         )
 

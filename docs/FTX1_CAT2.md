@@ -21,6 +21,28 @@ and AUTO APPLY BAND PROFILES to manage them. If a forced hop cannot restore a
 profile, automatic TX stays blocked until an explicit operator ARM. A failed
 radio frequency command does not discard the calls already heard.
 
+## HF antenna selection (ANT1 / ANT2)
+
+On an identified FTX-1 only, AutoPilot can select the HF antenna after a band
+change has been confirmed. It uses the documented CAT-2 `HF ANT SELECT` menu
+(`EX 03 07 04 0/1;`), reads back `EX0307040/1;` and verifies the requested jack
+before allowing automatic TX. The command is never sent while transmitting.
+If the readback disagrees, the band change blocks automatic TX until the
+operator explicitly re-arms. Other radios are untouched.
+
+The mapping is configurable per band in Radio preferences. Defaults are ANT2
+for 160/80/60/17/15/12/10/6 m and ANT1 for 40/30/20 m.
+
+## Propagation-aware scanning
+
+Automatic band scanning favors bands that are favorable at the station's
+locator and at the current UTC time. Unfavorable bands are not discarded: they
+remain in a short probe round. Two distinct recent decodes on such a band make
+it favorable again for the session, so a band like 15 m can still be used at
+night when it is really open. Daytime probes are 160/80/60 m; nighttime probes
+are 15/12/10/6 m. The option and the decode threshold are configurable in
+Radio preferences.
+
 During a transmission, AutoPilot ignores the first 1.5 seconds, then samples
 Hamlib ALC, SWR, and RF power. At the end of the transmit period it adjusts the
 WSJT-X audio attenuation one small step in either direction to keep ALC inside
