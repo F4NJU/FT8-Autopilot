@@ -1299,6 +1299,46 @@ def test_wsjtx_runaway_watchdog_aborts_immediately_and_uses_waiting_candidate(ca
     assert "WSJT-X Runaway TX watchdog remote=OH2ZZ" in caplog.text
 
 
+def test_latched_wsjtx_watchdog_does_not_abort_next_qso(caplog: pytest.LogCaptureFixture) -> None:
+    transport = FakeTransport()
+    app = control_runtime(transport)
+    caplog.set_level("INFO")
+
+    app.handle(runtime_decode("CQ PE1JLZ JO22", ENDPOINT), NOW, ENDPOINT)
+    assert app.engine.state.session.remote_callsign == "PE1JLZ"
+
+    app.handle(runtime_status("PE1JLZ", tx_enabled=False, tx_watchdog=True), NOW + timedelta(seconds=1), ENDPOINT)
+    assert app.engine.state.session.state is QsoState.IDLE
+    assert app.engine.cooldown_for("PE1JLZ", NOW + timedelta(seconds=1)) is not None
+
+    app.handle(runtime_decode("CQ DC5TT JN49", ENDPOINT), NOW + timedelta(seconds=2), ENDPOINT)
+    assert app.engine.state.session.remote_callsign == "DC5TT"
+
+    # WSJT-X repeats the still-latched flag on every Status packet.  A TX DF
+    # change must not be mistaken for a new watchdog event.
+    app.handle(
+        runtime_status("DC5TT", tx_enabled=False, tx_watchdog=True, tx_df=901),
+        NOW + timedelta(seconds=3),
+        ENDPOINT,
+    )
+    assert app.engine.state.session.state is QsoState.CALLING_STATION
+    assert app.engine.state.session.remote_callsign == "DC5TT"
+    dc5tt_cooldown = app.engine.cooldown_for("DC5TT", NOW + timedelta(seconds=3))
+    assert dc5tt_cooldown is None or dc5tt_cooldown.kind is not CooldownKind.STALLED_QSO
+
+    app.handle(runtime_status("", tx_enabled=False), NOW + timedelta(seconds=4), ENDPOINT)
+    assert app.engine.abort_qso("test reset", NOW + timedelta(seconds=4))
+    app.handle(runtime_decode("CQ PA1XYZ JO22", ENDPOINT), NOW + timedelta(seconds=5), ENDPOINT)
+    assert app.engine.state.session.remote_callsign == "PA1XYZ"
+    app.handle(runtime_status("PA1XYZ", tx_enabled=False, tx_watchdog=True), NOW + timedelta(seconds=6), ENDPOINT)
+    pa1xyz_cooldown = app.engine.cooldown_for("PA1XYZ", NOW + timedelta(seconds=6))
+    assert pa1xyz_cooldown is not None
+    assert pa1xyz_cooldown.kind is CooldownKind.STALLED_QSO
+
+    assert caplog.text.count("[WATCHDOG] WSJT-X Runaway TX watchdog remote=") == 2
+    assert "WSJT-X Runaway TX watchdog remote=DC5TT" not in caplog.text
+
+
 def test_wsjtx_watchdog_waits_for_rx_confirmation_before_disarming(monkeypatch: pytest.MonkeyPatch) -> None:
     transport = FakeTransport()
     app = control_runtime(transport)

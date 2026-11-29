@@ -88,8 +88,23 @@ class WatchdogMixin:
                 self._log_ready_for_next_qso()
 
     def _handle_wsjtx_tx_watchdog(self, packet: StatusPacket, now: datetime) -> None:
-        """Release an active QSO as soon as WSJT-X reports its TX watchdog."""
+        """Release an active QSO on a new WSJT-X TX watchdog assertion.
+
+        WSJT-X keeps ``tx_watchdog`` asserted until the operator resets it or the
+        TX message changes.  Every subsequent Status packet therefore repeats
+        the same flag, including unrelated changes such as a TX frequency
+        update.  Only the false-to-true transition is a new watchdog event; a
+        latched flag must not abandon each new QSO.  We still honour a latched
+        flag while WSJT-X reports TX activity, so runaway transmission remains
+        stopped immediately.
+        """
+        instance_id = packet.header.instance_id or ""
+        was_active = self._wsjtx_watchdog_active.get(instance_id, False)
+        self._wsjtx_watchdog_active[instance_id] = packet.tx_watchdog
         if not packet.tx_watchdog:
+            return
+        if was_active and not (packet.transmitting or packet.tx_enabled):
+            LOGGER.debug("[WATCHDOG] ignoring latched WSJT-X watchdog instance=%s", instance_id or "-")
             return
         if self._pending_watchdog_halt is not None:
             return

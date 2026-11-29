@@ -212,6 +212,7 @@ class AutopilotRuntime(
         self.engine.add_event_listener(self.note_engine_event)
         self._watchdog_halt_failed = False
         self._pending_watchdog_halt: PendingWatchdogHalt | None = None
+        self._wsjtx_watchdog_active: dict[str, bool] = {}
         self.finalization = FinalizationTracker(
             config.finalization_hold_periods,
             config.max_final_retries,
