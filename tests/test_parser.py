@@ -92,6 +92,20 @@ def test_parse_dual_rr73_direct_report() -> None:
     assert message.sender == "ES0RY"
     assert message.addressee == "F4NJU"
     assert message.report == -16
+    assert message.rr73_addressee == "F6BQX"
+    assert not message.terminal_addressed_to("F4NJU")
+    assert message.terminal_addressed_to("F6BQX")
+
+
+def test_parse_dual_rr73_addressed_to_local_is_terminal() -> None:
+    message = parse_ft8_message("F4NJU RR73; IK3COB <HF6FIRAC> -06")
+
+    assert message is not None
+    assert message.kind is MessageKind.REPORT
+    assert message.sender == "HF6FIRAC"
+    assert message.addressee == "IK3COB"
+    assert message.rr73_addressee == "F4NJU"
+    assert message.terminal_addressed_to("F4NJU")
 
 
 def test_parse_rejects_ambiguous_semicolon_text() -> None:

@@ -175,6 +175,11 @@ class QsoStateMachine:
             LOGGER.info("Rejected caller %s: QSO with %s is active", message.sender, self.session.remote_callsign)
             return False
         if not message.is_addressed_to(self.session.local_callsign):
+            if message.terminal_addressed_to(self.session.local_callsign):
+                self.session.last_message = message.raw
+                self.session.last_activity = event.observed_at
+                self._transition(QsoState.WAITING_FINAL_TX, "remote dual RR73 received; awaiting local 73")
+                return True
             return False
         self.session.last_message = message.raw
         self.session.last_activity = event.observed_at

@@ -28,6 +28,9 @@ def parse_ft8_message(text: str) -> ParsedMessage | None:
     # locate the exact decoded line when it receives the Reply command.
     dual = re.fullmatch(r"([A-Z0-9/]+) RR73; (.+)", raw)
     if dual is not None:
+        rr73_addressee = _normalize_callsign_token(dual.group(1))
+        if rr73_addressee is None:
+            return None
         second = parse_ft8_message(dual.group(2))
         if second is None or second.kind not in {
             MessageKind.DIRECTED,
@@ -42,6 +45,7 @@ def parse_ft8_message(text: str) -> ParsedMessage | None:
             second.addressee,
             report=second.report,
             grid=second.grid,
+            rr73_addressee=rr73_addressee,
         )
     parts = raw.split()
     if not parts:

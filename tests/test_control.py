@@ -950,6 +950,44 @@ def test_terminal_decodes_only_complete_the_matching_local_qso() -> None:
     assert app.control.actions_used == 1
 
 
+def test_dual_rr73_to_local_preserves_final_73() -> None:
+    transport = FakeTransport()
+    app = control_runtime(transport, max_actions=2)
+    app.handle(runtime_status("", tx_enabled=False), NOW, ENDPOINT)
+    app.handle(runtime_decode("CQ HF6FIRAC", ENDPOINT, df=837), NOW, ENDPOINT)
+    app.handle(
+        runtime_status("HF6FIRAC", tx_enabled=True, transmitting=True, tx_message="F4NJU HF6FIRAC"),
+        NOW + timedelta(seconds=1),
+        ENDPOINT,
+    )
+    app.handle(
+        runtime_decode("F4NJU <HF6FIRAC> +02", ENDPOINT, df=837, decode_second=1),
+        NOW + timedelta(seconds=2),
+        ENDPOINT,
+    )
+    assert app.engine.state.session.state is QsoState.QSO_ACTIVE
+
+    sent_before = len(transport.sent)
+    app.handle(
+        runtime_decode(
+            "F4NJU RR73; IK3COB <HF6FIRAC> -06",
+            ENDPOINT,
+            df=837,
+            decode_second=2,
+        ),
+        NOW + timedelta(seconds=3),
+        ENDPOINT,
+    )
+
+    assert app.engine.state.session.state is QsoState.WAITING_FINAL_TX
+    assert app.finalization.state is not None
+    assert app.finalization.state.remote_callsign == "HF6FIRAC"
+    assert len(transport.sent) == sent_before  # no HaltTx before the final 73
+
+    complete_waiting_qso(app, "HF6FIRAC", at=NOW + timedelta(seconds=4))
+    assert app.engine.state.session.state is QsoState.IDLE
+
+
 def test_normal_qso_completion_rescans_queued_cq_once(caplog: pytest.LogCaptureFixture) -> None:
     transport = FakeTransport()
     app = control_runtime(transport, max_actions=3, stale_seconds=60)

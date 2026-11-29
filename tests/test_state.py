@@ -30,6 +30,14 @@ def test_rrr_waits_for_local_terminal_tx() -> None:
     assert machine.session.state is QsoState.WAITING_FINAL_TX
 
 
+def test_dual_rr73_to_local_waits_for_local_terminal_tx() -> None:
+    machine = QsoStateMachine("F4NJU", timeout_seconds=120, max_retries=3)
+    machine.start_station(event("F4NJU ON4ABC -08"))
+
+    assert machine.observe(event("F4NJU RR73; G4XYZ <ON4ABC> -06"))
+    assert machine.session.state is QsoState.WAITING_FINAL_TX
+
+
 def test_73_completes_active_qso() -> None:
     machine = QsoStateMachine("F4NJU", timeout_seconds=120, max_retries=3)
     machine.start_station(event("F4NJU ON4ABC -08"))

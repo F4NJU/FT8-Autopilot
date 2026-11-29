@@ -40,9 +40,23 @@ class ParsedMessage:
     cq_type: CqType | None = None
     cq_target: str | None = None
     activity_tags: frozenset[ActivityTag] = frozenset()
+    rr73_addressee: str | None = None
 
     def is_addressed_to(self, callsign: str) -> bool:
         return self.addressee == callsign.upper()
+
+    def terminal_addressed_to(self, callsign: str) -> bool:
+        """Return True when this decode carries an RR73 for ``callsign``.
+
+        FT8 dual messages can acknowledge one station while addressing another
+        in the same transmission.  ``addressee`` describes the second half;
+        ``rr73_addressee`` preserves the terminal half so finalization is not
+        lost when the other half is a report for somebody else.
+        """
+        target = callsign.upper()
+        if self.rr73_addressee is not None:
+            return self.rr73_addressee == target
+        return self.kind in {MessageKind.RRR, MessageKind.RR73} and self.addressee == target
 
 
 @dataclass(frozen=True, slots=True)

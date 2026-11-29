@@ -1,5 +1,5 @@
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, timezone
 from typing import Callable
 
@@ -20,6 +20,7 @@ from wsjtx_autopilot.engine.models import (
     IntendedAction,
     MessageKind,
     OriginalDecode,
+    ParsedMessage,
     StationMetadata,
     StationProfile,
 )
@@ -803,6 +804,41 @@ class AutopilotRuntime(
                 off_air=packet.off_air,
             ),
         )
+        local_callsign = self.config.local_callsign.upper()
+        dual_rr73_to_local = (
+            parsed.rr73_addressee is not None
+            and parsed.terminal_addressed_to(local_callsign)
+        )
+        if dual_rr73_to_local:
+            session = self.engine.state.session
+            if (
+                session.state is not QsoState.IDLE
+                and session.remote_callsign is not None
+                and session.remote_callsign.upper() == parsed.sender.upper()
+            ):
+                terminal_event = replace(
+                    event,
+                    parsed=ParsedMessage(
+                        parsed.raw,
+                        MessageKind.RR73,
+                        parsed.sender,
+                        local_callsign,
+                        grid=parsed.grid,
+                        report=parsed.report,
+                    ),
+                )
+                if self.finalization.matches_retry(terminal_event):
+                    self.finalization.advance_terminal(terminal_event, now)
+                else:
+                    self.finalization.begin(terminal_event, now)
+                self.engine.observe(terminal_event, now)
+                self.last_qso_notice = f"QSO complete - final confirmation {parsed.sender}"
+                LOGGER.info(
+                    "[FINALIZE] dual RR73 accepted remote=%s other=%s",
+                    parsed.sender,
+                    parsed.addressee,
+                )
+                return None
         self.engine.note_station_working_other(event)
         if parsed.kind is MessageKind.SEVENTY_THREE and self.finalization.state is not None:
             if parsed.sender == self.finalization.state.remote_callsign:
