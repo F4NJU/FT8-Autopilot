@@ -513,10 +513,9 @@ class BackendWorker(QObject):
         control = WsjtxUdpControl(
             self._listener,
             config.stale_decode_seconds,
-            config.max_initiation_attempts,
-            self._paths.data_dir / "DISARM_AUTOPILOT",
-            config.local_callsign,
-            config.wsjtx_direct_reply_patched,
+            kill_switch_file=self._paths.data_dir / "DISARM_AUTOPILOT",
+            local_callsign=config.local_callsign,
+            direct_reply_patched=config.wsjtx_direct_reply_patched,
             armed=False,
         )
         self._runtime = AutopilotRuntime(

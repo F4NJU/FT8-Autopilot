@@ -167,13 +167,6 @@ class SettingsTabsMixin:
         self.max_no_progress = QSpinBox()
         self.max_no_progress.setRange(1, 100)
         self.max_no_progress.setValue(self._settings.max_no_progress_periods)
-        self.max_actions = QSpinBox()
-        self.max_actions.setRange(1, 10)
-        self.max_actions.setValue(self._settings.max_actions)
-        self.max_actions.setToolTip(
-            "Nombre maximum de réponses automatiques par QSO (1 = une seule réponse). "
-            "Le budget est réinitialisé au QSO suivant sans désarmer AutoPilot."
-        )
         self.stalled_cooldown = QSpinBox()
         self.stalled_cooldown.setRange(0, 86_400)
         self.stalled_cooldown.setSuffix(" seconds")
@@ -265,7 +258,6 @@ class SettingsTabsMixin:
         form.addRow("Blacklist", self.blacklist)
         form.addRow("Temporary ignore (minutes)", self.ignore_minutes)
         form.addRow("Max periods without progress", self.max_no_progress)
-        form.addRow("Actions max par QSO", self.max_actions)
         form.addRow("Maximum final 73 retries", self.max_final_retries)
         form.addRow(self.adaptive_enabled)
         form.addRow("No new station before switching", self.opportunity_quiet)

@@ -81,12 +81,11 @@ def runtime(maximum: int = 10, cooldown: float = 300) -> tuple[AutopilotRuntime,
     config = replace(
         AppConfig(),
         candidate_collection_seconds=0,
-        max_initiation_attempts=3,
         max_no_progress_periods=maximum,
         stalled_qso_cooldown_seconds=cooldown,
     )
     transport = Transport()
-    return AutopilotRuntime(config, control=WsjtxUdpControl(transport, 15, 3)), transport
+    return AutopilotRuntime(config, control=WsjtxUdpControl(transport, 15)), transport
 
 
 def start_qso(app: AutopilotRuntime) -> None:
@@ -159,12 +158,11 @@ def test_stall_does_not_log_worked_and_applies_then_expires_cooldown(tmp_path) -
     config = replace(
         AppConfig(),
         candidate_collection_seconds=0,
-        max_initiation_attempts=3,
         max_no_progress_periods=2,
         stalled_qso_cooldown_seconds=300,
     )
     transport = Transport()
-    app = AutopilotRuntime(config, control=WsjtxUdpControl(transport, 15, 3), worked_service=service)
+    app = AutopilotRuntime(config, control=WsjtxUdpControl(transport, 15), worked_service=service)
     try:
         app.handle(status(), NOW, ENDPOINT)
         start_qso(app)

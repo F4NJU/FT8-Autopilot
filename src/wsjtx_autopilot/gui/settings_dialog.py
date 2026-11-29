@@ -104,7 +104,6 @@ class SettingsDialog(QDialog, SettingsTabsMixin):
             wsjtx_executable_path=self.wsjtx_executable_path.text().strip(),
             sync_adif_on_startup=self.sync_adif.isChecked(),
             direct_reply_patched=False,
-            max_actions=self.max_actions.value(),
             max_no_progress_periods=self.max_no_progress.value(),
             stalled_qso_cooldown_seconds=float(self.stalled_cooldown.value()),
             remote_busy_cooldown_seconds=float(self.remote_busy_cooldown.value()),

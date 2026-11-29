@@ -101,10 +101,10 @@ Le port UDP configuré dans AutoPilot doit être identique à celui de WSJT-X.
 5. Cliquer sur **ARM** pour autoriser AutoPilot à répondre.
 
 AutoPilot démarre désarmé. Il ne transmet rien tant que **ARM** n'a pas été
-activé. Le nombre maximal de réponses émises par QSO est défini par
-`max_actions` dans `settings.json` (1 par défaut) : une fois la limite atteinte,
-aucune nouvelle réponse n'est envoyée pour le QSO en cours, mais **ARM** reste
-actif. Le budget est réinitialisé automatiquement au QSO suivant.
+activé. Tant que le contrôle est armé, AutoPilot peut enchaîner les réponses :
+il n'existe plus de limite du nombre de réponses par QSO ni d'arrêt automatique
+après un certain nombre de réponses. **DISARM** reste le moyen de reprendre la
+main, avec les arrêts de sécurité (SWR, perte de connexion, arrêt de WSJT-X).
 
 ## Fonctions principales
 

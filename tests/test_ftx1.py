@@ -181,7 +181,7 @@ def test_band_change_uses_hamlib_frequency_instead_of_wsjtx_ap1() -> None:
     transport = FakeTransport()
     runtime = AutopilotRuntime(
         AppConfig(),
-        control=WsjtxUdpControl(transport, 15, None, armed=True),
+        control=WsjtxUdpControl(transport, 15, armed=True),
         ftx1_band_drive=FTX1BandDriveController(cat),
     )
     runtime.handle(heartbeat(), NOW, ENDPOINT)
@@ -197,7 +197,7 @@ def test_atu100_tune_is_bounded_after_a_confirmed_band_change() -> None:
     transport = FakeTransport()
     runtime = AutopilotRuntime(
         AppConfig(atu100_tune_on_band_change=True),
-        control=WsjtxUdpControl(transport, 15, None, armed=True),
+        control=WsjtxUdpControl(transport, 15, armed=True),
     )
     runtime.handle(heartbeat(), NOW, ENDPOINT)
     runtime.handle(status(14_074_000), NOW, ENDPOINT)
@@ -219,7 +219,7 @@ def test_atu100_tune_stays_disabled_by_default() -> None:
     transport = FakeTransport()
     runtime = AutopilotRuntime(
         AppConfig(),
-        control=WsjtxUdpControl(transport, 15, None, armed=True),
+        control=WsjtxUdpControl(transport, 15, armed=True),
     )
     runtime.handle(heartbeat(), NOW, ENDPOINT)
     runtime.handle(status(14_074_000), NOW, ENDPOINT)
@@ -235,7 +235,7 @@ def test_atu100_tune_stays_disabled_by_default() -> None:
 def test_adaptive_and_forced_hop_safety_guards_are_independent() -> None:
     runtime = AutopilotRuntime(
         AppConfig(adaptive_operation_enabled=False),
-        control=WsjtxUdpControl(FakeTransport(), 15, None, armed=True),
+        control=WsjtxUdpControl(FakeTransport(), 15, armed=True),
     )
     runtime.handle(heartbeat(), NOW, ENDPOINT)
     runtime.handle(status(14_074_000), NOW, ENDPOINT)
@@ -249,7 +249,7 @@ def test_halt_tx_drops_hamlib_ptt_before_cancelling_wsjtx() -> None:
     transport = FakeTransport()
     runtime = AutopilotRuntime(
         AppConfig(),
-        control=WsjtxUdpControl(transport, 15, None, armed=True),
+        control=WsjtxUdpControl(transport, 15, armed=True),
         ftx1_band_drive=FTX1BandDriveController(cat),
     )
     runtime.handle(heartbeat(), NOW, ENDPOINT)
@@ -284,7 +284,7 @@ def test_save_without_attenuation_queries_ap1_then_saves_type_23_value() -> None
     cat = FakeCat(35)
     controller = FTX1BandDriveController(cat)
     transport = FakeTransport()
-    runtime = AutopilotRuntime(AppConfig(), control=WsjtxUdpControl(transport, 15, None, armed=True), ftx1_band_drive=controller)
+    runtime = AutopilotRuntime(AppConfig(), control=WsjtxUdpControl(transport, 15, armed=True), ftx1_band_drive=controller)
     runtime.handle(heartbeat(), NOW, ENDPOINT)
     runtime.handle(status(14_074_000), NOW, ENDPOINT)
     transport.sent.clear()
@@ -324,7 +324,7 @@ def test_band_hop_applies_saved_profile_only_when_auto_apply_is_on() -> None:
     controller = FTX1BandDriveController(cat)
     runtime = AutopilotRuntime(
         AppConfig(ftx1_auto_apply_band_profiles=True),
-        control=WsjtxUdpControl(transport, 15, None, armed=True),
+        control=WsjtxUdpControl(transport, 15, armed=True),
         ftx1_band_drive=controller,
     )
     controller.save_profile("40m", 32, 145)
@@ -344,7 +344,7 @@ def test_band_hop_keeps_settings_without_profile_or_with_auto_apply_off() -> Non
         transport = FakeTransport()
         runtime = AutopilotRuntime(
             AppConfig(ftx1_auto_apply_band_profiles=auto_apply),
-            control=WsjtxUdpControl(transport, 15, None, armed=True),
+            control=WsjtxUdpControl(transport, 15, armed=True),
             ftx1_band_drive=FTX1BandDriveController(cat, profiles),
         )
         runtime.current_tx_audio_attenuation = 118
@@ -365,7 +365,7 @@ def test_profile_never_writes_during_tx_and_ap1_confirmation_is_tracked() -> Non
     assert cat.gains == []
 
     transport = FakeTransport()
-    runtime = AutopilotRuntime(AppConfig(), control=WsjtxUdpControl(transport, 15, None, armed=True))
+    runtime = AutopilotRuntime(AppConfig(), control=WsjtxUdpControl(transport, 15, armed=True))
     runtime.handle(heartbeat(), NOW, ENDPOINT)
     runtime.handle(status(14_074_000), NOW, ENDPOINT)
     assert runtime.set_tx_audio_attenuation_confirmed(145)
@@ -405,7 +405,7 @@ def test_hamlib_alc_regulation_increases_and_decreases_drive_after_tx() -> None:
                 ftx1_alc_maximum=0.08,
                 ftx1_alc_attenuation_step=3,
             ),
-            control=WsjtxUdpControl(transport, 15, None, armed=True),
+            control=WsjtxUdpControl(transport, 15, armed=True),
             ftx1_band_drive=controller,
         )
         runtime.current_tx_audio_attenuation = 100
@@ -429,7 +429,7 @@ def test_hamlib_drive_keeps_current_setting_when_po_matches_requested_power() ->
     controller = FTX1BandDriveController(cat)
     runtime = AutopilotRuntime(
         AppConfig(ftx1_hamlib_enabled=True, ftx1_alc_minimum=0.23, ftx1_alc_maximum=0.30),
-        control=WsjtxUdpControl(transport, 15, None, armed=True),
+        control=WsjtxUdpControl(transport, 15, armed=True),
         ftx1_band_drive=controller,
     )
     runtime.current_tx_audio_attenuation = 32
@@ -627,7 +627,7 @@ def test_hamlib_swr_trip_halts_tx_and_disarms_when_automatic_tune_is_disabled(mo
     monkeypatch.setattr("wsjtx_autopilot.runtime._SWR_AUTOMATIC_RECOVERY_ENABLED", False)
     cat = FakeCat(35, alc=0.05, swr=2.5, power=20.0)
     transport = FakeTransport()
-    control = WsjtxUdpControl(transport, 15, None, armed=True)
+    control = WsjtxUdpControl(transport, 15, armed=True)
     runtime = AutopilotRuntime(
         AppConfig(
             ftx1_hamlib_enabled=True,
@@ -660,7 +660,7 @@ def test_hamlib_ptt_timeout_is_not_fatal_when_wsjtx_is_already_in_rx() -> None:
     cat.stop_transmit = lambda: False  # type: ignore[method-assign]
     cat.read_ptt = lambda: None  # type: ignore[method-assign]
     transport = FakeTransport()
-    control = WsjtxUdpControl(transport, 15, None, armed=True)
+    control = WsjtxUdpControl(transport, 15, armed=True)
     runtime = AutopilotRuntime(
         AppConfig(),
         control=control,
@@ -679,7 +679,7 @@ def test_hamlib_identification_timeout_blocks_arm_when_swr_protection_is_enabled
     cat = FakeHamlibCat()
     cat.identify = lambda: False  # type: ignore[attr-defined]
     transport = FakeTransport()
-    control = WsjtxUdpControl(transport, 15, None, armed=False)
+    control = WsjtxUdpControl(transport, 15, armed=False)
     runtime = AutopilotRuntime(
         AppConfig(
             ftx1_cat2_enabled=True,
@@ -702,7 +702,7 @@ def test_uncertain_swr_capability_blocks_arm_when_swr_protection_is_enabled() ->
     cat.identify = lambda: True  # type: ignore[attr-defined]
     cat.swr_protection_capability = lambda: "uncertain"  # type: ignore[attr-defined]
     transport = FakeTransport()
-    control = WsjtxUdpControl(transport, 15, None, armed=False)
+    control = WsjtxUdpControl(transport, 15, armed=False)
     runtime = AutopilotRuntime(
         AppConfig(
             ftx1_cat2_enabled=True,
@@ -724,7 +724,7 @@ def test_numeric_swr_capability_allows_arm_when_swr_protection_is_enabled() -> N
     cat.identify = lambda: True  # type: ignore[attr-defined]
     cat.swr_protection_capability = lambda: "numeric"  # type: ignore[attr-defined]
     transport = FakeTransport()
-    control = WsjtxUdpControl(transport, 15, None, armed=False)
+    control = WsjtxUdpControl(transport, 15, armed=False)
     runtime = AutopilotRuntime(
         AppConfig(
             ftx1_cat2_enabled=True,
@@ -743,7 +743,7 @@ def test_numeric_swr_capability_allows_arm_when_swr_protection_is_enabled() -> N
 def test_low_power_swr_sample_does_not_trip_protection() -> None:
     cat = FakeCat(35, alc=0.05, swr=9.9, power=0.0)
     transport = FakeTransport()
-    control = WsjtxUdpControl(transport, 15, None, armed=True)
+    control = WsjtxUdpControl(transport, 15, armed=True)
     runtime = AutopilotRuntime(
         AppConfig(
             ftx1_hamlib_enabled=True,
@@ -814,7 +814,7 @@ def test_swr_recovery_waits_for_wsjtx_rx_when_hamlib_ptt_off_times_out(monkeypat
     monkeypatch.setattr("wsjtx_autopilot.runtime._SWR_AUTOMATIC_RECOVERY_ENABLED", True)
     cat = FailingPttOffTuneCat([5.0, 5.0, 0.0], [1.5, 1.4, 1.4])
     transport = FakeTransport()
-    control = WsjtxUdpControl(transport, 15, None, armed=True)
+    control = WsjtxUdpControl(transport, 15, armed=True)
     runtime = AutopilotRuntime(
         AppConfig(ftx1_hamlib_enabled=True, ftx1_swr_limit=2.0),
         control=control,
@@ -838,7 +838,7 @@ def test_swr_tune_success_restores_power_and_keeps_control_armed(monkeypatch) ->
     monkeypatch.setattr("wsjtx_autopilot.runtime._SWR_AUTOMATIC_RECOVERY_ENABLED", True)
     cat = FakeTuneCat([5.0, 5.0, 0.0], [1.5, 1.4, 1.4])
     transport = FakeTransport()
-    control = WsjtxUdpControl(transport, 15, None, armed=True)
+    control = WsjtxUdpControl(transport, 15, armed=True)
     runtime = AutopilotRuntime(
         AppConfig(ftx1_hamlib_enabled=True, ftx1_swr_limit=2.0, ftx1_swr_trip_samples=1),
         control=control,
@@ -869,7 +869,7 @@ def test_ftx1_swr_tune_uses_ac_state_and_never_writes_temporary_five_watts(monke
         [5.0, 1.49, 1.56, 1.0],
         [3, 3, 3, 1],
     )
-    control = WsjtxUdpControl(FakeTransport(), 15, None, armed=True)
+    control = WsjtxUdpControl(FakeTransport(), 15, armed=True)
     runtime = AutopilotRuntime(
         AppConfig(ftx1_hamlib_enabled=True, ftx1_swr_limit=2.0, ftx1_swr_trip_samples=1),
         control=control,
@@ -896,7 +896,7 @@ def test_ftx1_ignores_early_stale_tuner_completion_until_rf_is_observed(monkeypa
         [5.0, 5.0, 1.60, 1.50, 1.0],
         [3, 1, 3, 3, 1],
     )
-    control = WsjtxUdpControl(FakeTransport(), 15, None, armed=True)
+    control = WsjtxUdpControl(FakeTransport(), 15, armed=True)
     runtime = AutopilotRuntime(
         AppConfig(ftx1_hamlib_enabled=True, ftx1_swr_limit=2.0, ftx1_swr_trip_samples=1),
         control=control,
@@ -929,7 +929,7 @@ def test_ftx1_single_bad_rf_sample_excludes_band_and_tries_next_band(monkeypatch
         [5.0, 1.0, 1.0, 1.0],
         [3, 1, 1, 1],
     )
-    control = WsjtxUdpControl(FakeTransport(), 15, None, armed=True)
+    control = WsjtxUdpControl(FakeTransport(), 15, armed=True)
     runtime = AutopilotRuntime(
         AppConfig(
             ftx1_hamlib_enabled=True,
@@ -959,7 +959,7 @@ def test_ftx1_single_bad_rf_sample_excludes_band_and_tries_next_band(monkeypatch
 def test_swr_tune_accepts_low_final_sample_after_high_sweep(monkeypatch) -> None:
     monkeypatch.setattr("wsjtx_autopilot.runtime._SWR_AUTOMATIC_RECOVERY_ENABLED", True)
     cat = FakeTuneCat([5.0, 5.0, 5.0, 5.0, 0.0], [5.0, 5.0, 1.2, 1.2, 1.2])
-    control = WsjtxUdpControl(FakeTransport(), 15, None, armed=True)
+    control = WsjtxUdpControl(FakeTransport(), 15, armed=True)
     runtime = AutopilotRuntime(
         AppConfig(ftx1_hamlib_enabled=True, ftx1_swr_limit=2.0, ftx1_swr_trip_samples=1),
         control=control,
@@ -984,7 +984,7 @@ def test_swr_tune_does_not_accept_one_isolated_low_sample(monkeypatch) -> None:
         [5.0, 5.0, 5.0, 0.0, 5.0, 5.0, 0.0],
         [5.0, 5.0, 5.0, 5.0, 1.3, 1.2, 1.2],
     )
-    control = WsjtxUdpControl(FakeTransport(), 15, None, armed=True)
+    control = WsjtxUdpControl(FakeTransport(), 15, armed=True)
     runtime = AutopilotRuntime(
         AppConfig(ftx1_hamlib_enabled=True, ftx1_swr_limit=2.0, ftx1_swr_trip_samples=1),
         control=control,
@@ -1007,7 +1007,7 @@ def test_tune_that_never_produces_rf_stops_without_excluding_band(monkeypatch) -
     monkeypatch.setattr("wsjtx_autopilot.runtime._SWR_AUTOMATIC_RECOVERY_ENABLED", True)
     cat = FakeTuneCat([0.0, 0.0, 0.0], [1.0, 1.0, 1.0])
     transport = FakeTransport()
-    control = WsjtxUdpControl(transport, 15, None, armed=True)
+    control = WsjtxUdpControl(transport, 15, armed=True)
     runtime = AutopilotRuntime(
         AppConfig(
             ftx1_hamlib_enabled=True,
@@ -1037,7 +1037,7 @@ def test_failed_swr_tune_excludes_band_and_resumes_on_next_band_without_retune(m
         [2.6, 2.4, 2.4, 1.5, 1.4, 1.4],
     )
     transport = FakeTransport()
-    control = WsjtxUdpControl(transport, 15, None, armed=True)
+    control = WsjtxUdpControl(transport, 15, armed=True)
     runtime = AutopilotRuntime(
         AppConfig(
             ftx1_hamlib_enabled=True,
@@ -1076,7 +1076,7 @@ def test_unrecoverable_swr_disarms_and_sets_red_fault(monkeypatch) -> None:
         [2.8, 2.7, 2.7, 2.8, 2.7, 2.7],
     )
     transport = FakeTransport()
-    control = WsjtxUdpControl(transport, 15, None, armed=True)
+    control = WsjtxUdpControl(transport, 15, armed=True)
     runtime = AutopilotRuntime(
         AppConfig(
             ftx1_hamlib_enabled=True,
@@ -1102,7 +1102,7 @@ def test_unrecoverable_swr_disarms_and_sets_red_fault(monkeypatch) -> None:
 
 def test_operator_swr_reset_clears_session_fault_and_rearms_without_tune() -> None:
     cat = FakeCat()
-    control = WsjtxUdpControl(FakeTransport(), 15, None, armed=False)
+    control = WsjtxUdpControl(FakeTransport(), 15, armed=False)
     runtime = AutopilotRuntime(
         AppConfig(ftx1_hamlib_enabled=True, allowed_auto_hop_bands=("80m", "40m", "20m", "15m")),
         control=control,
@@ -1130,7 +1130,7 @@ def test_operator_swr_reset_clears_session_fault_and_rearms_without_tune() -> No
 
 
 def test_operator_swr_reset_is_refused_while_transmitting() -> None:
-    control = WsjtxUdpControl(FakeTransport(), 15, None, armed=False)
+    control = WsjtxUdpControl(FakeTransport(), 15, armed=False)
     runtime = AutopilotRuntime(AppConfig(), control=control)
     runtime.handle(status(14_074_000, transmitting=True), NOW, ENDPOINT)
     runtime._swr_excluded_bands.add("20m")
@@ -1198,7 +1198,7 @@ def test_forced_hop_restores_destination_profile_and_waits_for_attenuation_confi
             forced_band_hop_interval_minutes=10,
             forced_band_hop_settle_seconds=5,
         ),
-        control=WsjtxUdpControl(transport, 15, None, armed=True),
+        control=WsjtxUdpControl(transport, 15, armed=True),
         ftx1_band_drive=controller,
     )
     runtime.current_tx_audio_attenuation = 118
@@ -1241,7 +1241,7 @@ def test_forced_hop_blocks_calls_when_destination_profile_is_missing() -> None:
             forced_band_hop_bands=("20m", "40m"),
             forced_band_hop_interval_minutes=10,
         ),
-        control=WsjtxUdpControl(transport, 15, None, armed=True),
+        control=WsjtxUdpControl(transport, 15, armed=True),
         ftx1_band_drive=controller,
     )
     runtime.current_tx_audio_attenuation = 118
@@ -1266,7 +1266,7 @@ def test_failed_hamlib_band_change_preserves_current_candidates() -> None:
     cat.set_frequency = lambda _frequency: False  # type: ignore[method-assign]
     runtime = AutopilotRuntime(
         AppConfig(candidate_collection_seconds=10),
-        control=WsjtxUdpControl(FakeTransport(), 15, None, armed=True),
+        control=WsjtxUdpControl(FakeTransport(), 15, armed=True),
         ftx1_band_drive=FTX1BandDriveController(cat),
     )
     runtime.handle(heartbeat(), NOW, ENDPOINT)
@@ -1303,7 +1303,7 @@ def test_manual_band_change_restores_saved_profile_once() -> None:
     })
     runtime = AutopilotRuntime(
         AppConfig(ftx1_auto_apply_band_profiles=True),
-        control=WsjtxUdpControl(transport, 15, None, armed=True),
+        control=WsjtxUdpControl(transport, 15, armed=True),
         ftx1_band_drive=controller,
     )
     runtime.current_tx_audio_attenuation = 118
@@ -1332,7 +1332,7 @@ def test_forced_hop_attenuation_timeout_blocks_automatic_tx() -> None:
             forced_band_hop_bands=("20m", "40m"),
             forced_band_hop_interval_minutes=10,
         ),
-        control=WsjtxUdpControl(transport, 15, None, armed=True),
+        control=WsjtxUdpControl(transport, 15, armed=True),
         ftx1_band_drive=controller,
     )
     runtime.current_tx_audio_attenuation = 118
@@ -1456,7 +1456,7 @@ def _antenna_hop_runtime(cat: AntennaCat) -> AutopilotRuntime:
             forced_band_hop_interval_minutes=10,
             forced_band_hop_settle_seconds=5,
         ),
-        control=WsjtxUdpControl(FakeTransport(), 15, None, armed=True),
+        control=WsjtxUdpControl(FakeTransport(), 15, armed=True),
         ftx1_band_drive=controller,
     )
 

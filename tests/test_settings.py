@@ -16,12 +16,14 @@ def test_runtime_config_keeps_alc_and_band_profile_options_independent() -> None
     assert config.ftx1_auto_apply_band_profiles
 
 
-def test_runtime_config_propagates_max_actions() -> None:
-    settings = UserSettings(max_actions=7)
+def test_legacy_max_actions_setting_is_ignored(tmp_path) -> None:
+    path = tmp_path / "settings.json"
+    path.write_text(json.dumps({"max_actions": 9, "local_callsign": "F4NJU"}), encoding="utf-8")
 
-    config = settings.to_app_config(Path("worked.sqlite3"))
+    settings = SettingsStore(path).load()
 
-    assert config.max_initiation_attempts == 7
+    assert not hasattr(settings, "max_actions")
+    assert settings.local_callsign == "F4NJU"
 
 
 def test_legacy_alc_target_is_migrated_to_power_correlated_reference() -> None:

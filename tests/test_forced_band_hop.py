@@ -79,7 +79,7 @@ def runtime(
         forced_band_hop_settle_seconds=settle_seconds,
         allowed_auto_hop_bands=bands,
     )
-    app = AutopilotRuntime(config, control=WsjtxUdpControl(transport, 15, None, armed=True))
+    app = AutopilotRuntime(config, control=WsjtxUdpControl(transport, 15, armed=True))
     app.handle(heartbeat(), NOW, ENDPOINT)
     app.handle(status(frequency), NOW, ENDPOINT)
     transport.sent.clear()
@@ -134,7 +134,7 @@ def test_adaptive_band_hop_forces_change_after_maximum_dwell() -> None:
         maximum_band_dwell_minutes=30,
         forced_band_hopping_enabled=False,
     )
-    app = AutopilotRuntime(config, control=WsjtxUdpControl(transport, 15, None, armed=True))
+    app = AutopilotRuntime(config, control=WsjtxUdpControl(transport, 15, armed=True))
     app.handle(heartbeat(), NOW, ENDPOINT)
     app.handle(status(14_074_000), NOW, ENDPOINT)
     transport.sent.clear()
@@ -156,7 +156,7 @@ def test_maximum_dwell_never_selects_swr_excluded_band() -> None:
         maximum_band_dwell_minutes=30,
         forced_band_hopping_enabled=False,
     )
-    app = AutopilotRuntime(config, control=WsjtxUdpControl(transport, 15, None, armed=True))
+    app = AutopilotRuntime(config, control=WsjtxUdpControl(transport, 15, armed=True))
     app.handle(heartbeat(), NOW, ENDPOINT)
     app.handle(status(14_074_000), NOW, ENDPOINT)
     app._swr_excluded_bands.add("30m")

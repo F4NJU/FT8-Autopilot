@@ -29,10 +29,6 @@ class SpyControl(DryRunControl):
     def actions_used(self) -> int:
         return len(self.sent)
 
-    @property
-    def max_actions(self) -> int:
-        return 10
-
     def execute(self, action: IntendedAction, now: datetime) -> ActionOutcome:
         self.sent.append(action)
         return ActionOutcome.SENT

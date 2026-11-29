@@ -22,7 +22,6 @@ class AppConfig:
     qso_timeout_seconds: float = 120.0
     candidate_collection_seconds: float = 0.25
     dry_run_cooldown_seconds: float = 90.0
-    max_initiation_attempts: int = 1
     control_enabled: bool = AUTO_TX_ENABLED
     auto_reply_armed: bool = False
     wsjtx_direct_reply_patched: bool = False

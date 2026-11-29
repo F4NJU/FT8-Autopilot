@@ -99,9 +99,6 @@ class DecisionMixin:
         previous = parse_ft8_message(session.last_message or "")
         if previous is None or previous.kind not in {MessageKind.CQ, MessageKind.QRZ}:
             return "CURRENT_QSO_HAS_REMOTE_EXCHANGE"
-        maximum = self.control.max_actions
-        if maximum is not None and self.control.qso_actions_used >= maximum:
-            return "ACTION_LIMIT_REACHED"
         return None
 
     def _log_rejected_direct_packet(self, packet: DecodePacket, blocker: str) -> None:

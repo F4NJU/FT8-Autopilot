@@ -18,7 +18,6 @@ def test_cli_defaults_keep_control_disabled(monkeypatch: pytest.MonkeyPatch) -> 
 
     assert args.control is False
     assert args.arm_auto_reply is False
-    assert args.max_actions == 1
     assert args.gui is False
 
 
@@ -53,19 +52,14 @@ def test_existing_kill_switch_keeps_control_disarmed(tmp_path) -> None:
     assert not control.armed
 
 
-def test_build_control_honours_action_budget_and_kill_switch(tmp_path) -> None:
+def test_build_control_honours_arming_and_kill_switch(tmp_path) -> None:
     transport = object()
     kill_switch = tmp_path / "DISARM_AUTOPILOT"
-    config = AppConfig(
-        control_enabled=True,
-        auto_reply_armed=True,
-        max_initiation_attempts=4,
-    )
+    config = AppConfig(control_enabled=True, auto_reply_armed=True)
 
     control = cli.build_control(transport, config, kill_switch)
 
     assert isinstance(control, WsjtxUdpControl)
-    assert control.max_actions == 4
     assert control.armed
 
 
@@ -81,8 +75,6 @@ def test_main_maps_arguments_to_runtime_config(
             "wsjtx-autopilot",
             "--callsign",
             "f4nju",
-            "--max-actions",
-            "5",
             "--kill-switch-file",
             str(kill_switch),
             "--worked-store",
@@ -115,6 +107,5 @@ def test_main_maps_arguments_to_runtime_config(
 
     config = captured["config"]
     assert config.local_callsign == "F4NJU"
-    assert config.max_initiation_attempts == 5
     assert config.worked_store_path == worked_store
     assert config.control_enabled is False

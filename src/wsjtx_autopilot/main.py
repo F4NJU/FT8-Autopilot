@@ -75,12 +75,6 @@ def _arguments() -> argparse.Namespace:
         help="explicitly arm Reply packets (requires --control)",
     )
     parser.add_argument(
-        "--max-actions",
-        default=1,
-        type=_positive_int,
-        help="maximum successfully sent Reply initiations per QSO",
-    )
-    parser.add_argument(
         "--wsjtx-direct-reply-patched",
         action="store_true",
         help="allow direct Reply only with the documented patched WSJT-X build",
@@ -123,10 +117,9 @@ def build_control(
     return WsjtxUdpControl(
         transport,
         config.stale_decode_seconds,
-        config.max_initiation_attempts,
-        kill_switch_file,
-        config.local_callsign,
-        config.wsjtx_direct_reply_patched,
+        kill_switch_file=kill_switch_file,
+        local_callsign=config.local_callsign,
+        direct_reply_patched=config.wsjtx_direct_reply_patched,
     )
 
 
@@ -190,7 +183,6 @@ def main() -> None:
         udp_port=args.port,
         stale_decode_seconds=args.stale_seconds,
         dry_run_cooldown_seconds=args.dry_run_cooldown_seconds,
-        max_initiation_attempts=args.max_actions,
         control_enabled=args.control,
         auto_reply_armed=args.arm_auto_reply,
         wsjtx_direct_reply_patched=args.wsjtx_direct_reply_patched,

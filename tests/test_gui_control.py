@@ -50,7 +50,6 @@ def worker(
     monkeypatch,
     *,
     direct_patched: bool = False,
-    max_actions: int = 1,
 ) -> BackendWorker:
     monkeypatch.setenv("APPDATA", str(tmp_path / "Roaming"))
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "Local"))
@@ -60,7 +59,6 @@ def worker(
             allow_dupes=True,
             worked_store_path=str(tmp_path / "worked.sqlite3"),
             direct_reply_patched=direct_patched,
-            max_actions=max_actions,
         ),
     )
     backend._open_backend()
@@ -135,7 +133,6 @@ def test_gui_arm_uses_same_configured_control_instance(tmp_path, monkeypatch) ->
         control = backend._runtime.control
         assert isinstance(control, WsjtxUdpControl)
         assert not control.armed
-        assert control.max_actions == 1
 
         backend.arm()
 
@@ -155,7 +152,7 @@ def test_integrated_wsjtx_mode_requires_a_live_udp_connection_before_arm() -> No
         def receive():
             return None
 
-    control = WsjtxUdpControl(Transport(), 15, None, armed=False)
+    control = WsjtxUdpControl(Transport(), 15, armed=False)
     backend = BackendWorker(UserSettings(launch_wsjtx_with_autopilot=True))
     backend._runtime = AutopilotRuntime(AppConfig(), control=control)
     backend._listener = Listener()
@@ -428,8 +425,8 @@ def test_gui_direct_call_sends_exact_reply_to_decode_source(tmp_path, monkeypatc
         backend._close_backend()
 
 
-def test_gui_control_remains_armed_within_configured_action_budget(tmp_path, monkeypatch) -> None:
-    backend = worker(tmp_path, monkeypatch, max_actions=10)
+def test_gui_control_stays_armed_after_many_replies(tmp_path, monkeypatch) -> None:
+    backend = worker(tmp_path, monkeypatch)
     receiver = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     receiver.bind(("127.0.0.1", 0))
     endpoint = (str(receiver.getsockname()[0]), int(receiver.getsockname()[1]))
@@ -460,17 +457,13 @@ def test_gui_control_remains_armed_within_configured_action_budget(tmp_path, mon
             assert outcome is ActionOutcome.SENT
 
         assert control.actions_used == 9
-        assert control.max_actions == 10
         assert control.armed
     finally:
         receiver.close()
         backend._close_backend()
 
 
-def test_gui_control_stays_armed_when_default_action_budget_is_reached(
-    tmp_path, monkeypatch, caplog
-) -> None:
-    caplog.set_level("INFO")
+def test_gui_control_stays_armed_after_first_reply(tmp_path, monkeypatch) -> None:
     backend = worker(tmp_path, monkeypatch)
     receiver = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     receiver.bind(("127.0.0.1", 0))
@@ -494,7 +487,6 @@ def test_gui_control_stays_armed_when_default_action_budget_is_reached(
         control = backend._runtime.control
         assert isinstance(control, WsjtxUdpControl)
         control.observe(decode(original.message), endpoint)
-        assert control.max_actions == 1
         assert (
             control.execute(
                 IntendedAction(ActionKind.CQ_REPLY, "K0ABC", "test", original, NOW),
@@ -503,10 +495,7 @@ def test_gui_control_stays_armed_when_default_action_budget_is_reached(
             is ActionOutcome.SENT
         )
         assert control.actions_used == 1
-        assert control.qso_actions_used == 1
         assert control.armed
-        assert "DISARM reason=action_limit_reached" not in caplog.text
-        assert "control remains armed" in caplog.text
     finally:
         receiver.close()
         backend._close_backend()
@@ -522,7 +511,7 @@ def test_backend_runtime_exception_requests_halt_and_disarms(monkeypatch) -> Non
         def receive():
             return None
 
-    control = WsjtxUdpControl(Transport(), 15, None, armed=True)
+    control = WsjtxUdpControl(Transport(), 15, armed=True)
     runtime = AutopilotRuntime(AppConfig(), control=control)
     halt_requests: list[str] = []
 
@@ -558,7 +547,7 @@ def test_backend_runtime_exception_still_disarms_when_halt_fails(monkeypatch) ->
         def receive():
             return None
 
-    control = WsjtxUdpControl(Transport(), 15, None, armed=True)
+    control = WsjtxUdpControl(Transport(), 15, armed=True)
     runtime = AutopilotRuntime(AppConfig(), control=control)
 
     def fail_handle(*_args, **_kwargs) -> None:
@@ -593,7 +582,7 @@ def test_backend_presentation_exception_does_not_halt_or_disarm(monkeypatch) -> 
         def publish(*_args, **_kwargs) -> None:
             raise RuntimeError("discord failure")
 
-    control = WsjtxUdpControl(Transport(), 15, None, armed=True)
+    control = WsjtxUdpControl(Transport(), 15, armed=True)
     runtime = AutopilotRuntime(AppConfig(), control=control)
     halt_requests: list[str] = []
 
@@ -682,11 +671,10 @@ def test_preferences_can_prioritize_active_special_calls_in_reply() -> None:
     assert not dialog.settings().prioritize_special_calls_in_reply
 
 
-def test_preferences_expose_action_budget_and_all_reply_options() -> None:
+def test_preferences_expose_all_reply_options() -> None:
     QApplication.instance() or QApplication([])
     dialog = SettingsDialog(
         UserSettings(
-            max_actions=3,
             rare_stations_only=True,
             prioritize_favorable_path_in_reply=True,
             exclude_previously_worked_calls=True,
@@ -695,7 +683,6 @@ def test_preferences_expose_action_budget_and_all_reply_options() -> None:
         ap1_available=True,
     )
 
-    assert dialog.max_actions.value() == 3
     assert dialog.rare_stations_only.isChecked()
     assert dialog.favorable_path_priority.isChecked()
     assert dialog.exclude_worked_history.isChecked()
@@ -703,7 +690,6 @@ def test_preferences_expose_action_budget_and_all_reply_options() -> None:
 
     saved = dialog.settings()
 
-    assert saved.max_actions == 3
     assert saved.rare_stations_only
     assert saved.prioritize_favorable_path_in_reply
     assert saved.exclude_previously_worked_calls

@@ -36,23 +36,18 @@ class WsjtxUdpControl:
         self,
         transport: DatagramTransport,
         stale_seconds: float,
-        max_actions: int | None,
         kill_switch_file: Path | None = None,
         local_callsign: str = "",
         direct_reply_patched: bool = False,
         armed: bool = True,
     ) -> None:
-        if max_actions is not None and max_actions < 1:
-            raise ValueError("max_actions must be at least 1")
         self._transport = transport
         self._stale = timedelta(seconds=stale_seconds)
-        self._max_actions = max_actions
         self._kill_switch_file = kill_switch_file
         self._local_callsign = local_callsign.upper()
         self._direct_reply_patched = direct_reply_patched
         self._armed = armed
         self._actions_used = 0
-        self._qso_actions_used = 0
         self._sessions: dict[str, WsjtxSession] = {}
         self._used_decodes: set[tuple[object, ...]] = set()
         self._used_final_decodes: set[tuple[object, ...]] = set()
@@ -66,14 +61,6 @@ class WsjtxUdpControl:
     @property
     def actions_used(self) -> int:
         return self._actions_used
-
-    @property
-    def qso_actions_used(self) -> int:
-        return self._qso_actions_used
-
-    @property
-    def max_actions(self) -> int | None:
-        return self._max_actions
 
     def observe(self, packet: WsjtxPacket, endpoint: Endpoint | None) -> None:
         self.poll()
@@ -172,7 +159,6 @@ class WsjtxUdpControl:
             return ActionOutcome.FAILED
 
         self._actions_used += 1
-        self._qso_actions_used += 1
         LOGGER.warning(
             "[CONTROL] %s sent station=%s instance=%s schema=%d endpoint=%s",
             "Direct Reply" if action.kind is ActionKind.DIRECT_REPLY else ("Rare Reply" if action.kind is ActionKind.RARE_REPLY else "Reply"),
@@ -181,19 +167,7 @@ class WsjtxUdpControl:
             decode.schema,
             decode.source_endpoint,
         )
-        if self._max_actions is not None:
-            if self._qso_actions_used >= self._max_actions:
-                # The cap applies to the current QSO only.  Keep the operator's
-                # ARM state intact and wait for the next QSO to reset the budget.
-                LOGGER.warning(
-                    "[CONTROL] QSO action limit reached qso_actions=%d/%d total_actions=%d; "
-                    "new replies stay blocked until the next QSO (control remains armed)",
-                    self._qso_actions_used,
-                    self._max_actions,
-                    self._actions_used,
-                )
-            else:
-                LOGGER.info("[CONTROL] qso_actions=%d/%d total_actions=%d", self._qso_actions_used, self._max_actions, self._actions_used)
+        LOGGER.info("[CONTROL] total replies sent=%d", self._actions_used)
         LOGGER.info("[CONTROL] outcome=%s station=%s", ActionOutcome.SENT.name, action.station)
         return ActionOutcome.SENT
 
@@ -206,18 +180,6 @@ class WsjtxUdpControl:
 
     def set_disarm_context(self, provider: Callable[[], Mapping[str, object]]) -> None:
         self._disarm_context = provider
-
-    def reset_action_budget(self, reason: str = "new QSO") -> None:
-        """Grant a fresh per-QSO reply budget without changing ARM state."""
-        if self._qso_actions_used:
-            LOGGER.info(
-                "[CONTROL] QSO action budget reset reason=%s qso_actions_before=%d total_actions=%d armed=%s",
-                reason,
-                self._qso_actions_used,
-                self._actions_used,
-                self._armed,
-            )
-        self._qso_actions_used = 0
 
     def _disarm(self, reason: str, source: str) -> None:
         if self._armed:
@@ -243,11 +205,9 @@ class WsjtxUdpControl:
             self._disarm("kill_switch_file_present", "WsjtxUdpControl.arm")
             return False
         if not self._armed:
-            # An explicit re-arm grants a fresh action budget to the operator.
             self._actions_used = 0
-        self._qso_actions_used = 0
         self._armed = True
-        LOGGER.warning("[CONTROL] ARMED implementation=%s max_actions=%s", type(self).__name__, self._max_actions)
+        LOGGER.warning("[CONTROL] ARMED implementation=%s", type(self).__name__)
         return True
 
     def halt_tx(self, instance_id: str | None, reason: str) -> bool:
@@ -364,14 +324,11 @@ class WsjtxUdpControl:
     def retry_final(self, decode: OriginalDecode, reason: str) -> bool:
         """Retry a terminal response from its exact Decode without consuming an action."""
         self.poll()
-        continuation_allowed = (
-            self._max_actions is not None and self._qso_actions_used >= self._max_actions
-        )
         session = self._sessions.get(decode.instance_id)
         direct_reply_available = bool(
             self._direct_reply_patched or (session is not None and session.ap1_controls_available)
         )
-        if (not self._armed and not continuation_allowed) or not direct_reply_available:
+        if not self._armed or not direct_reply_available:
             LOGGER.warning(
                 "[FINALIZE] retry rejected armed=%s ap1_available=%s",
                 self._armed,
@@ -425,8 +382,6 @@ class WsjtxUdpControl:
     def _validate(self, action: IntendedAction, now: datetime) -> str | None:
         if not self._armed:
             return "control is disarmed"
-        if self._max_actions is not None and self._qso_actions_used >= self._max_actions:
-            return "maximum initiations reached"
         if action.kind not in {ActionKind.CQ_REPLY, ActionKind.DIRECT_REPLY, ActionKind.RARE_REPLY} or action.original_decode is None:
             return "missing exact source Decode"
         decode = action.original_decode

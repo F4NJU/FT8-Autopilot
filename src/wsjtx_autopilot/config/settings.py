@@ -58,7 +58,6 @@ class UserSettings:
     wsjtx_executable_path: str = ""
     sync_adif_on_startup: bool = True
     worked_store_path: str | None = None
-    max_actions: int = 1
     direct_reply_patched: bool = False
     activity_debug: bool = False
     max_no_progress_periods: int = 10
@@ -145,7 +144,6 @@ class UserSettings:
         self.wavelog_lotw_refresh_minutes = max(5, min(24 * 60, int(self.wavelog_lotw_refresh_minutes)))
         self.wavelog_unconfirmed_dxcc_only = self.wavelog_unconfirmed_dxcc_only is True
         self.exclude_previously_worked_calls = self.exclude_previously_worked_calls is True
-        self.max_actions = max(1, int(self.max_actions))
         self.ignore_minutes = max(1, int(self.ignore_minutes))
         self.max_no_progress_periods = max(1, int(self.max_no_progress_periods))
         self.stalled_qso_cooldown_seconds = max(0.0, float(self.stalled_qso_cooldown_seconds))
@@ -234,7 +232,6 @@ class UserSettings:
             udp_port=self.udp_port,
             allow_dupes=self.allow_dupes,
             exclude_previously_worked_calls=self.exclude_previously_worked_calls,
-            max_initiation_attempts=self.max_actions,
             wsjtx_direct_reply_patched=self.direct_reply_patched,
             worked_store_path=worked_store_path,
             wsjtx_log_path=Path(self.wsjtx_log_path) if self.wsjtx_log_path else None,

@@ -111,8 +111,8 @@ def test_cq_dx_is_disabled_by_default() -> None:
 
 def test_rejected_directed_cq_sends_no_reply_or_action() -> None:
     transport = Transport()
-    config = replace(AppConfig(), candidate_collection_seconds=0, max_initiation_attempts=2)
-    control = WsjtxUdpControl(transport, 15, 2)
+    config = replace(AppConfig(), candidate_collection_seconds=0)
+    control = WsjtxUdpControl(transport, 15)
     decision = DecisionEngine(config, cq_eligibility=matcher())
     runtime = AutopilotRuntime(config, decision, control)
     packet = DecodePacket(

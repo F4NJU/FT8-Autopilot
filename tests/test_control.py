@@ -47,7 +47,7 @@ class FakeTransport:
 
 
 def test_rearm_clears_stale_swr_safety_notice() -> None:
-    control = WsjtxUdpControl(FakeTransport(), 15, None)
+    control = WsjtxUdpControl(FakeTransport(), 15)
     config = replace(
         AppConfig(),
         ftx1_hamlib_enabled=False,
@@ -120,13 +120,11 @@ def armed_adapter(
     transport: FakeTransport,
     decode: OriginalDecode,
     *,
-    max_actions: int = 2,
     direct_reply_patched: bool = False,
 ) -> WsjtxUdpControl:
     adapter = WsjtxUdpControl(
         transport,
         stale_seconds=15,
-        max_actions=max_actions,
         local_callsign="F4NJU",
         direct_reply_patched=direct_reply_patched,
     )
@@ -197,7 +195,6 @@ def test_ap1_heartbeat_automatically_enables_direct_reply() -> None:
     adapter = WsjtxUdpControl(
         transport,
         stale_seconds=15,
-        max_actions=2,
         local_callsign="F4NJU",
         direct_reply_patched=False,
     )
@@ -264,7 +261,7 @@ def test_wrong_instance_or_endpoint_is_rejected() -> None:
         original(endpoint=("127.0.0.1", 9999)),
     ):
         transport = FakeTransport()
-        adapter = WsjtxUdpControl(transport, stale_seconds=15, max_actions=2)
+        adapter = WsjtxUdpControl(transport, stale_seconds=15)
         adapter.observe(packet(original()), ENDPOINT)
 
         assert adapter.execute(action(decode), NOW) is ActionOutcome.REJECTED_LOCAL
@@ -292,69 +289,63 @@ def test_default_mode_stays_dry_run_and_sends_nothing() -> None:
 def test_same_decode_cannot_be_sent_twice() -> None:
     transport = FakeTransport()
     decode = original()
-    adapter = armed_adapter(transport, decode, max_actions=2)
+    adapter = armed_adapter(transport, decode)
 
     assert adapter.execute(action(decode), NOW) is ActionOutcome.SENT
     assert adapter.execute(action(decode), NOW) is ActionOutcome.REJECTED_LOCAL
     assert len(transport.sent) == 1
 
 
-def test_halt_tx_remains_available_after_action_limit_without_consuming_action(caplog: pytest.LogCaptureFixture) -> None:
+def test_halt_tx_remains_available_after_reply_without_consuming_action() -> None:
     transport = FakeTransport()
     decode = original()
-    adapter = armed_adapter(transport, decode, max_actions=1)
-    caplog.set_level("INFO")
+    adapter = armed_adapter(transport, decode)
     assert adapter.execute(action(decode), NOW) is ActionOutcome.SENT
     assert adapter.armed
 
     assert adapter.halt_tx("WSJT-X", "QSO stalled")
 
     assert adapter.actions_used == 1
-    assert adapter.qso_actions_used == 1
     assert len(transport.sent) == 2
     assert isinstance(parse_datagram(transport.sent[1][0]), HaltTxPacket)
-    assert "DISARM reason=action_limit_reached" not in caplog.text
-    assert "control remains armed" in caplog.text
+    assert adapter.armed
 
 
-def test_action_budget_reset_grants_a_fresh_budget_without_rearm() -> None:
+def test_consecutive_replies_never_disarm_control() -> None:
     transport = FakeTransport()
     decode = original()
-    adapter = armed_adapter(transport, decode, max_actions=1)
+    adapter = armed_adapter(transport, decode)
     assert adapter.execute(action(decode), NOW) is ActionOutcome.SENT
-    assert adapter.qso_actions_used == 1
 
-    adapter.reset_action_budget("nouveau QSO")
-
-    assert adapter.armed
     second = original(message="CQ OH3ZZ JO99")
     assert second.source_endpoint is not None
     adapter.observe(packet(second), second.source_endpoint)
     assert adapter.execute(action(second, station="OH3ZZ"), NOW) is ActionOutcome.SENT
+
     assert adapter.actions_used == 2
-    assert adapter.qso_actions_used == 1
     assert adapter.armed
 
 
-def test_explicit_rearm_grants_a_fresh_action_budget() -> None:
+def test_explicit_rearm_keeps_control_ready_for_more_replies() -> None:
     transport = FakeTransport()
     decode = original()
-    adapter = armed_adapter(transport, decode, max_actions=1)
+    adapter = armed_adapter(transport, decode)
     assert adapter.execute(action(decode), NOW) is ActionOutcome.SENT
     assert adapter.armed
 
+    adapter.disarm("user_request", source="test")
+    assert not adapter.armed
     assert adapter.arm()
     second = original(message="CQ OH3ZZ JO99")
     assert second.source_endpoint is not None
     adapter.observe(packet(second), second.source_endpoint)
     assert adapter.execute(action(second, station="OH3ZZ"), NOW) is ActionOutcome.SENT
-    assert adapter.actions_used == 2
-    assert adapter.qso_actions_used == 1
+    assert adapter.actions_used == 1
     assert adapter.armed
 
 
 def test_manual_disarm_logs_nonempty_reason_and_source(caplog: pytest.LogCaptureFixture) -> None:
-    adapter = WsjtxUdpControl(FakeTransport(), 15, 1)
+    adapter = WsjtxUdpControl(FakeTransport(), 15)
 
     adapter.disarm("user_request", source="test_manual_disarm")
 
@@ -364,7 +355,7 @@ def test_manual_disarm_logs_nonempty_reason_and_source(caplog: pytest.LogCapture
 
 def test_ap1_controls_require_ap1_heartbeat_and_preserve_instance_session() -> None:
     transport = FakeTransport()
-    adapter = WsjtxUdpControl(transport, 15, 2)
+    adapter = WsjtxUdpControl(transport, 15)
     heartbeat = HeartbeatPacket(PacketHeader(3, 0, "WSJT-X"), 3, "3.2.0", "260818-AP1")
     adapter.observe(heartbeat, ENDPOINT)
 
@@ -382,7 +373,7 @@ def test_ap1_controls_require_ap1_heartbeat_and_preserve_instance_session() -> N
 
 def test_ap1_controls_are_rejected_without_ap1_heartbeat() -> None:
     transport = FakeTransport()
-    adapter = WsjtxUdpControl(transport, 15, 2)
+    adapter = WsjtxUdpControl(transport, 15)
     adapter.observe(HeartbeatPacket(PacketHeader(3, 0, "WSJT-X"), 3, "3.2.0", "r123"), ENDPOINT)
 
     assert not adapter.set_tx_period("WSJT-X", True)
@@ -394,7 +385,7 @@ def test_ap1_controls_are_rejected_without_ap1_heartbeat() -> None:
 def test_adaptive_parity_flip_requires_ap1_and_safe_idle() -> None:
     transport = FakeTransport()
     config = replace(AppConfig(), candidate_collection_seconds=0, adaptive_opportunity_quiet_seconds=5)
-    app = AutopilotRuntime(config, control=WsjtxUdpControl(transport, 15, 3))
+    app = AutopilotRuntime(config, control=WsjtxUdpControl(transport, 15))
     app.handle(HeartbeatPacket(PacketHeader(3, 0, "WSJT-X"), 3, "3.2.0", "260818-AP1"), NOW, ENDPOINT)
     app.handle(runtime_status("", schema=3, tx_enabled=True, transmitting=True), NOW, ENDPOINT)
     app.current_tx_first = True
@@ -421,7 +412,7 @@ def test_adaptive_band_hop_requires_status_confirmation() -> None:
         allowed_auto_hop_bands=("20m", "17m"),
         minimum_band_dwell_minutes=0,
     )
-    app = AutopilotRuntime(config, control=WsjtxUdpControl(transport, 15, 3))
+    app = AutopilotRuntime(config, control=WsjtxUdpControl(transport, 15))
     app.handle(HeartbeatPacket(PacketHeader(3, 0, "WSJT-X"), 3, "3.2.0", "260818-AP1"), NOW, ENDPOINT)
     app.handle(runtime_status("", schema=3, tx_enabled=False), NOW, ENDPOINT)
     app.adaptive_state = AdaptiveState.BAND_HOP_PENDING
@@ -451,7 +442,7 @@ def test_adaptive_unknown_tx_period_skips_directly_to_band_hop() -> None:
         allowed_auto_hop_bands=("20m", "17m"),
         minimum_band_dwell_minutes=0,
     )
-    app = AutopilotRuntime(config, control=WsjtxUdpControl(transport, 15, 3))
+    app = AutopilotRuntime(config, control=WsjtxUdpControl(transport, 15))
     app.handle(HeartbeatPacket(PacketHeader(3, 0, "WSJT-X"), 3, "3.2.0", "260818-AP1"), NOW, ENDPOINT)
     app.handle(runtime_status("", schema=3, tx_enabled=False), NOW, ENDPOINT)
 
@@ -476,7 +467,7 @@ def test_band_trial_can_request_another_hop_when_no_viable_cq_appears() -> None:
         adaptive_parity_enabled=False,
         adaptive_opportunity_quiet_seconds=10,
     )
-    app = AutopilotRuntime(config, control=WsjtxUdpControl(transport, 15, 3))
+    app = AutopilotRuntime(config, control=WsjtxUdpControl(transport, 15))
     app.handle(HeartbeatPacket(PacketHeader(3, 0, "WSJT-X"), 3, "3.2.0", "260818-AP1"), NOW, ENDPOINT)
     app.handle(runtime_status("", schema=3, tx_enabled=False), NOW, ENDPOINT)
     app.adaptive_state = AdaptiveState.BAND_HOP_PENDING
@@ -504,7 +495,7 @@ def test_worked_and_unreachable_cqs_exhaust_current_band_without_failure_thresho
         allowed_auto_hop_bands=("20m", "17m"),
         minimum_band_dwell_minutes=0,
     )
-    app = AutopilotRuntime(config, control=WsjtxUdpControl(transport, 15, 3))
+    app = AutopilotRuntime(config, control=WsjtxUdpControl(transport, 15))
     app.handle(HeartbeatPacket(PacketHeader(3, 0, "WSJT-X"), 3, "3.2.0", "260818-AP1"), NOW, ENDPOINT)
     app.handle(runtime_status("", schema=3, tx_enabled=False), NOW, ENDPOINT)
     app.opportunities.observe("DL1ABC", NOW, worked=True)
@@ -558,7 +549,7 @@ def test_kill_switch_file_disarms_adapter(tmp_path: Path) -> None:
     kill_switch = tmp_path / "DISARM"
     kill_switch.write_text("stop", encoding="ascii")
     transport = FakeTransport()
-    adapter = WsjtxUdpControl(transport, 15, 1, kill_switch)
+    adapter = WsjtxUdpControl(transport, 15, kill_switch)
     decode = original()
     adapter.observe(packet(decode), ENDPOINT)
 
@@ -575,7 +566,7 @@ def test_local_udp_reply_and_one_shot_disarm() -> None:
         receiver.settimeout(0.2)
         endpoint = receiver.getsockname()
         decode = original(endpoint=(str(endpoint[0]), int(endpoint[1])))
-        adapter = WsjtxUdpControl(sender, 15, 1)
+        adapter = WsjtxUdpControl(sender, 15)
         adapter.observe(packet(decode), decode.source_endpoint)
 
         assert adapter.execute(action(decode), NOW) is ActionOutcome.SENT
@@ -676,7 +667,6 @@ def qso_logged(station: str, instance_id: str = "WSJT-X", schema: int = 2) -> Qs
 
 def control_runtime(
     transport: FakeTransport,
-    max_actions: int = 2,
     *,
     direct_reply_patched: bool = False,
     stale_seconds: float | None = None,
@@ -684,14 +674,12 @@ def control_runtime(
     config = replace(
         AppConfig(),
         candidate_collection_seconds=0,
-        max_initiation_attempts=max_actions,
         wsjtx_direct_reply_patched=direct_reply_patched,
         **({"stale_decode_seconds": stale_seconds} if stale_seconds is not None else {}),
     )
     control = WsjtxUdpControl(
         transport,
         config.stale_decode_seconds,
-        max_actions,
         local_callsign="F4NJU",
         direct_reply_patched=direct_reply_patched,
     )
@@ -765,7 +753,7 @@ def test_cq_reply_is_sent_directly_without_set_tx_df() -> None:
     transport = FakeTransport()
     app = AutopilotRuntime(
         replace(AppConfig(), candidate_collection_seconds=0),
-        control=WsjtxUdpControl(transport, 15, 2),
+        control=WsjtxUdpControl(transport, 15),
     )
 
     action = app.handle(runtime_decode("CQ OH2ZZ KP20", ENDPOINT, df=895), NOW, ENDPOINT)
@@ -842,7 +830,7 @@ def test_direct_reply_requires_coherent_status_confirmation() -> None:
 
 def test_runtime_never_actions_direct_low_confidence_or_old_decode() -> None:
     transport = FakeTransport()
-    app = control_runtime(transport, max_actions=3)
+    app = control_runtime(transport)
 
     app.handle(runtime_decode("F4NJU ON4ABC -08", ENDPOINT), NOW, ENDPOINT)
     app.engine.state.reset()
@@ -864,7 +852,6 @@ def test_low_confidence_direct_is_hard_blocked_but_same_window_cq_is_sent() -> N
     control = WsjtxUdpControl(
         transport,
         15,
-        2,
         local_callsign="F4NJU",
         direct_reply_patched=True,
     )
@@ -886,8 +873,8 @@ def test_low_confidence_direct_is_hard_blocked_but_same_window_cq_is_sent() -> N
 
 def test_runtime_clear_removes_pending_cq() -> None:
     transport = FakeTransport()
-    config = replace(AppConfig(), candidate_collection_seconds=1, max_initiation_attempts=2)
-    app = AutopilotRuntime(config, control=WsjtxUdpControl(transport, 15, 2))
+    config = replace(AppConfig(), candidate_collection_seconds=1)
+    app = AutopilotRuntime(config, control=WsjtxUdpControl(transport, 15))
     app.handle(runtime_decode("CQ OH2ZZ KP20", ENDPOINT), NOW, ENDPOINT)
 
     app.handle(ClearPacket(PacketHeader(2, 3, "WSJT-X"), None), NOW, ENDPOINT)
@@ -920,21 +907,17 @@ def test_qso_logged_for_other_station_does_not_complete_active_qso() -> None:
     assert app.engine.state.session.remote_callsign == "OH2ZZ"
 
 
-def test_qso_action_budget_resets_between_completed_qsos_without_disarming() -> None:
+def test_consecutive_qsos_keep_sending_without_disarming() -> None:
     transport = FakeTransport()
-    app = control_runtime(transport, max_actions=2)
+    app = control_runtime(transport)
 
     app.handle(runtime_decode("CQ OH2ZZ KP20", ENDPOINT), NOW, ENDPOINT)
     assert app.control.actions_used == 1
-    assert app.control.qso_actions_used == 1
     app.handle(qso_logged("OH2ZZ"), NOW + timedelta(seconds=20), ENDPOINT)
     assert app.engine.state.session.state is QsoState.IDLE
-    app.handle(None, NOW + timedelta(seconds=21), ENDPOINT)
-    assert app.control.qso_actions_used == 0
 
     app.handle(runtime_decode("CQ DL1XYZ JO40", ENDPOINT, df=1200), NOW + timedelta(seconds=30), ENDPOINT)
     assert app.control.actions_used == 2
-    assert app.control.qso_actions_used == 1
     assert app.engine.state.session.remote_callsign == "DL1XYZ"
     assert app.control.armed  # type: ignore[attr-defined]
 
@@ -945,11 +928,9 @@ def test_qso_action_budget_resets_between_completed_qsos_without_disarming() -> 
     app.handle(qso_logged("DL1XYZ"), NOW + timedelta(seconds=50), ENDPOINT)
     assert app.engine.state.session.state is QsoState.IDLE
 
-    app.handle(None, NOW + timedelta(seconds=51), ENDPOINT)
     app.handle(runtime_decode("CQ F5ABC JN18", ENDPOINT, df=1300), NOW + timedelta(seconds=60), ENDPOINT)
     assert len(transport.sent) == 3
     assert app.control.actions_used == 3
-    assert app.control.qso_actions_used == 1
     assert app.control.armed  # type: ignore[attr-defined]
     assert app.engine.state.session.state is QsoState.CALLING_STATION
 
@@ -982,7 +963,7 @@ def test_terminal_decodes_only_complete_the_matching_local_qso() -> None:
 
 def test_dual_rr73_to_local_preserves_final_73() -> None:
     transport = FakeTransport()
-    app = control_runtime(transport, max_actions=2)
+    app = control_runtime(transport)
     app.handle(runtime_status("", tx_enabled=False), NOW, ENDPOINT)
     app.handle(runtime_decode("CQ HF6FIRAC", ENDPOINT, df=837), NOW, ENDPOINT)
     app.handle(
@@ -1020,7 +1001,7 @@ def test_dual_rr73_to_local_preserves_final_73() -> None:
 
 def test_normal_qso_completion_rescans_queued_cq_once(caplog: pytest.LogCaptureFixture) -> None:
     transport = FakeTransport()
-    app = control_runtime(transport, max_actions=3, stale_seconds=60)
+    app = control_runtime(transport, stale_seconds=60)
     caplog.set_level("INFO")
     waiting_final_tx(app)
     sent_before = len(transport.sent)
@@ -1040,7 +1021,7 @@ def test_normal_qso_completion_rescans_queued_cq_once(caplog: pytest.LogCaptureF
 
 def test_post_qso_rescan_selects_highest_scored_queued_candidate() -> None:
     transport = FakeTransport()
-    app = control_runtime(transport, max_actions=3, stale_seconds=60)
+    app = control_runtime(transport, stale_seconds=60)
     waiting_final_tx(app)
     app.handle(runtime_decode("CQ A6AAA LL75", ENDPOINT, df=1200, snr=-20), NOW + timedelta(seconds=3), ENDPOINT)
     app.handle(runtime_decode("CQ B7BBB OL63", ENDPOINT, df=1201, snr=10), NOW + timedelta(seconds=4), ENDPOINT)
@@ -1054,7 +1035,7 @@ def test_post_qso_rescan_selects_highest_scored_queued_candidate() -> None:
 
 def test_post_qso_rescan_rejects_stale_queued_candidate() -> None:
     transport = FakeTransport()
-    app = control_runtime(transport, max_actions=3, stale_seconds=5)
+    app = control_runtime(transport, stale_seconds=5)
     waiting_final_tx(app)
     app.handle(runtime_decode("CQ RY6F LN05", ENDPOINT, df=1200), NOW + timedelta(seconds=3), ENDPOINT)
 
@@ -1067,7 +1048,7 @@ def test_post_qso_rescan_rejects_stale_queued_candidate() -> None:
 
 def test_post_qso_rescan_rejects_candidate_that_enters_cooldown() -> None:
     transport = FakeTransport()
-    app = control_runtime(transport, max_actions=3, stale_seconds=60)
+    app = control_runtime(transport, stale_seconds=60)
     waiting_final_tx(app)
     app.handle(runtime_decode("CQ RY6F LN05", ENDPOINT, df=1200), NOW + timedelta(seconds=3), ENDPOINT)
     app.engine._set_station_cooldown(
@@ -1087,7 +1068,7 @@ def test_post_qso_rescan_rejects_candidate_that_enters_cooldown() -> None:
 
 def test_post_qso_rescan_does_not_duplicate_action_when_direct_call_arrives() -> None:
     transport = FakeTransport()
-    app = control_runtime(transport, max_actions=3, direct_reply_patched=True, stale_seconds=60)
+    app = control_runtime(transport, direct_reply_patched=True, stale_seconds=60)
     waiting_final_tx(app)
     app.handle(runtime_decode("CQ RY6F LN05", ENDPOINT, df=1200), NOW + timedelta(seconds=3), ENDPOINT)
 
@@ -1106,7 +1087,7 @@ def test_post_qso_rescan_does_not_duplicate_action_when_direct_call_arrives() ->
 
 def test_normal_qso_completion_without_queued_candidates_is_unchanged() -> None:
     transport = FakeTransport()
-    app = control_runtime(transport, max_actions=3)
+    app = control_runtime(transport)
     waiting_final_tx(app)
 
     action = complete_waiting_qso(app, at=NOW + timedelta(seconds=3))
@@ -1118,7 +1099,7 @@ def test_normal_qso_completion_without_queued_candidates_is_unchanged() -> None:
 
 def test_qso_logged_during_waiting_final_tx_blocks_cq_and_queues_direct_call() -> None:
     transport = FakeTransport()
-    app = control_runtime(transport, max_actions=3, direct_reply_patched=True)
+    app = control_runtime(transport, direct_reply_patched=True)
     app.handle(runtime_decode("CQ A6IOK LL75", ENDPOINT), NOW, ENDPOINT)
     app.handle(runtime_decode("F4NJU A6IOK R-05", ENDPOINT), NOW + timedelta(seconds=1), ENDPOINT)
     assert app.engine.state.session.state is QsoState.QSO_ACTIVE
@@ -1139,7 +1120,7 @@ def test_qso_logged_during_waiting_final_tx_blocks_cq_and_queues_direct_call() -
 
 def test_stale_pending_direct_waits_for_refresh_before_cq() -> None:
     transport = FakeTransport()
-    app = control_runtime(transport, max_actions=3, direct_reply_patched=True)
+    app = control_runtime(transport, direct_reply_patched=True)
     app.handle(runtime_status("", tx_enabled=False), NOW, ENDPOINT)
     app.handle(runtime_decode("CQ A6IOK LL75", ENDPOINT), NOW, ENDPOINT)
     app.handle(runtime_decode("F4NJU A6IOK R-05", ENDPOINT), NOW + timedelta(seconds=1), ENDPOINT)
@@ -1177,7 +1158,7 @@ def test_stale_pending_direct_waits_for_refresh_before_cq() -> None:
 
 def test_direct_finalization_refresh_uses_exact_fresh_reply_payload(caplog: pytest.LogCaptureFixture) -> None:
     transport = FakeTransport()
-    app = control_runtime(transport, max_actions=3, direct_reply_patched=True)
+    app = control_runtime(transport, direct_reply_patched=True)
     caplog.set_level("INFO")
     app.handle(runtime_status("", tx_enabled=False), NOW, ENDPOINT)
     app.handle(runtime_decode("CQ DK8QH JN49", ENDPOINT, df=900), NOW, ENDPOINT)
@@ -1223,7 +1204,7 @@ def test_direct_finalization_refresh_uses_exact_fresh_reply_payload(caplog: pyte
 
 def test_direct_reply_timeout_keeps_direct_priority_until_refresh() -> None:
     transport = FakeTransport()
-    app = control_runtime(transport, max_actions=3, direct_reply_patched=True)
+    app = control_runtime(transport, direct_reply_patched=True)
     app.handle(runtime_decode("F4NJU OZ2LC -08", ENDPOINT, df=556), NOW, ENDPOINT)
     assert app.engine.state.session.state is QsoState.DIRECT_REPLY_SENT
 
@@ -1245,7 +1226,7 @@ def test_direct_reply_timeout_keeps_direct_priority_until_refresh() -> None:
 
 def test_expired_pending_direct_allows_normal_cq_selection() -> None:
     transport = FakeTransport()
-    app = control_runtime(transport, max_actions=3, direct_reply_patched=True)
+    app = control_runtime(transport, direct_reply_patched=True)
     app.handle(runtime_status("", tx_enabled=False), NOW, ENDPOINT)
     app.handle(runtime_decode("CQ DK8QH JN49", ENDPOINT, df=900), NOW, ENDPOINT)
     app.handle(runtime_decode("F4NJU DK8QH R-05", ENDPOINT, df=1000), NOW + timedelta(seconds=1), ENDPOINT)
@@ -1265,8 +1246,8 @@ def test_final_tx_timeout_preserves_single_worked_qso_after_qso_logged(tmp_path:
     transport = FakeTransport()
     with WorkedQsoStore(tmp_path / "worked.sqlite3") as store:
         service = WorkedTodayService(store)
-        config = replace(AppConfig(), candidate_collection_seconds=0, max_initiation_attempts=3)
-        app = AutopilotRuntime(config, control=WsjtxUdpControl(transport, 15, 3), worked_service=service)
+        config = replace(AppConfig(), candidate_collection_seconds=0)
+        app = AutopilotRuntime(config, control=WsjtxUdpControl(transport, 15), worked_service=service)
         app.handle(runtime_status("", tx_enabled=False), NOW, ENDPOINT)
         app.handle(runtime_decode("CQ A6IOK LL75", ENDPOINT), NOW, ENDPOINT)
         app.handle(runtime_decode("F4NJU A6IOK R-05", ENDPOINT), NOW + timedelta(seconds=1), ENDPOINT)
@@ -1286,7 +1267,7 @@ def test_final_tx_timeout_preserves_single_worked_qso_after_qso_logged(tmp_path:
 def test_qso_timeout_ignores_persistent_dx_call_and_returns_idle() -> None:
     transport = FakeTransport()
     config = replace(AppConfig(), candidate_collection_seconds=0, qso_timeout_seconds=10)
-    control = WsjtxUdpControl(transport, 15, 2)
+    control = WsjtxUdpControl(transport, 15)
     app = AutopilotRuntime(config, control=control)
     app.handle(runtime_decode("CQ OH2ZZ KP20", ENDPOINT), NOW, ENDPOINT)
     app.handle(runtime_status("OH2ZZ", tx_enabled=False), NOW + timedelta(seconds=1), ENDPOINT)
@@ -1299,7 +1280,7 @@ def test_qso_timeout_ignores_persistent_dx_call_and_returns_idle() -> None:
 
 def test_wsjtx_runaway_watchdog_aborts_immediately_and_uses_waiting_candidate(caplog: pytest.LogCaptureFixture) -> None:
     transport = FakeTransport()
-    app = control_runtime(transport, max_actions=3)
+    app = control_runtime(transport)
     app.handle(runtime_decode("CQ OH2ZZ KP20", ENDPOINT), NOW, ENDPOINT)
     app.handle(runtime_decode("CQ R3KLE KO91", ENDPOINT, df=1202), NOW + timedelta(seconds=1), ENDPOINT)
 
@@ -1320,7 +1301,7 @@ def test_wsjtx_runaway_watchdog_aborts_immediately_and_uses_waiting_candidate(ca
 
 def test_wsjtx_watchdog_waits_for_rx_confirmation_before_disarming(monkeypatch: pytest.MonkeyPatch) -> None:
     transport = FakeTransport()
-    app = control_runtime(transport, max_actions=3)
+    app = control_runtime(transport)
     app.handle(runtime_decode("CQ OH2ZZ KP20", ENDPOINT), NOW, ENDPOINT)
     monkeypatch.setattr(app, "_request_halt_tx", lambda *_args: HaltTxResult(False, True, None))
 
@@ -1354,7 +1335,7 @@ def test_wsjtx_watchdog_waits_for_rx_confirmation_before_disarming(monkeypatch: 
 
 def test_wsjtx_watchdog_disarms_if_tx_remains_active_after_confirmation_timeout(monkeypatch: pytest.MonkeyPatch) -> None:
     transport = FakeTransport()
-    app = control_runtime(transport, max_actions=3)
+    app = control_runtime(transport)
     app.handle(runtime_decode("CQ OH2ZZ KP20", ENDPOINT), NOW, ENDPOINT)
     monkeypatch.setattr(app, "_request_halt_tx", lambda *_args: HaltTxResult(False, True, None))
     app.handle(
@@ -1396,7 +1377,7 @@ def test_direct_reply_uses_same_qso_logged_completion_cycle() -> None:
 
 def test_remote_reply_to_local_keeps_qso_active() -> None:
     transport = FakeTransport()
-    app = control_runtime(transport, max_actions=3)
+    app = control_runtime(transport)
     app.handle(runtime_decode("CQ OH2ZZ KP20", ENDPOINT), NOW, ENDPOINT)
 
     app.handle(runtime_decode("F4NJU OH2ZZ +13", ENDPOINT, df=1201), NOW + timedelta(seconds=1), ENDPOINT)
@@ -1407,7 +1388,7 @@ def test_remote_reply_to_local_keeps_qso_active() -> None:
 
 def test_remote_reply_to_third_party_aborts_immediately_and_only_cools_remote() -> None:
     transport = FakeTransport()
-    app = control_runtime(transport, max_actions=3)
+    app = control_runtime(transport)
     app.handle(runtime_decode("CQ OH2ZZ KP20", ENDPOINT), NOW, ENDPOINT)
 
     app.handle(runtime_decode("UT2UB OH2ZZ +13", ENDPOINT, df=1201), NOW + timedelta(seconds=1), ENDPOINT)
@@ -1425,7 +1406,7 @@ def test_remote_reply_to_third_party_aborts_immediately_and_only_cools_remote() 
 
 def test_bracketed_remote_reply_to_third_party_aborts_immediately() -> None:
     transport = FakeTransport()
-    app = control_runtime(transport, max_actions=3, direct_reply_patched=True)
+    app = control_runtime(transport, direct_reply_patched=True)
     app.handle(runtime_decode("F4NJU <II7MGXX> +07", ENDPOINT), NOW, ENDPOINT)
     assert app.engine.state.session.remote_callsign == "II7MGXX"
 
@@ -1441,7 +1422,7 @@ def test_bracketed_remote_reply_to_third_party_aborts_immediately() -> None:
 
 def test_candidate_received_during_qso_is_selected_in_same_window_after_remote_busy() -> None:
     transport = FakeTransport()
-    app = control_runtime(transport, max_actions=3)
+    app = control_runtime(transport)
     app.handle(runtime_decode("CQ OH2ZZ KP20", ENDPOINT), NOW, ENDPOINT)
     assert app.handle(
         runtime_decode("CQ R3KLE KO91", ENDPOINT, df=1201),
@@ -1462,7 +1443,7 @@ def test_candidate_received_during_qso_is_selected_in_same_window_after_remote_b
 
 def test_persistent_old_dx_call_does_not_block_new_candidate_after_remote_busy() -> None:
     transport = FakeTransport()
-    app = control_runtime(transport, max_actions=3)
+    app = control_runtime(transport)
     app.handle(runtime_decode("CQ OH2ZZ KP20", ENDPOINT), NOW, ENDPOINT)
     app.handle(runtime_decode("UT2UB OH2ZZ +13", ENDPOINT, df=1201), NOW + timedelta(seconds=1), ENDPOINT)
     app.handle(runtime_status("OH2ZZ", tx_enabled=False), NOW + timedelta(seconds=2), ENDPOINT)
@@ -1475,7 +1456,7 @@ def test_persistent_old_dx_call_does_not_block_new_candidate_after_remote_busy()
 
 def test_remote_busy_halt_tx_does_not_disarm_control() -> None:
     transport = FakeTransport()
-    app = control_runtime(transport, max_actions=3)
+    app = control_runtime(transport)
     app.handle(runtime_decode("CQ OH2ZZ KP20", ENDPOINT), NOW, ENDPOINT)
     app.handle(
         runtime_status("OH2ZZ", tx_enabled=True, tx_message="OH2ZZ F4NJU -08"),
@@ -1492,7 +1473,7 @@ def test_remote_busy_halt_tx_does_not_disarm_control() -> None:
 
 def test_remote_busy_waits_for_wsjtx_rx_when_hamlib_stop_times_out(monkeypatch: pytest.MonkeyPatch) -> None:
     transport = FakeTransport()
-    app = control_runtime(transport, max_actions=3)
+    app = control_runtime(transport)
     app.handle(runtime_decode("CQ OH2ZZ KP20", ENDPOINT), NOW, ENDPOINT)
     app.handle(
         runtime_status(
@@ -1527,7 +1508,7 @@ def test_remote_busy_disarms_only_if_tx_stays_active_after_confirmation_timeout(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     transport = FakeTransport()
-    app = control_runtime(transport, max_actions=3)
+    app = control_runtime(transport)
     app.handle(runtime_decode("CQ OH2ZZ KP20", ENDPOINT), NOW, ENDPOINT)
     app.handle(
         runtime_status(
@@ -1552,7 +1533,7 @@ def test_remote_busy_disarms_only_if_tx_stays_active_after_confirmation_timeout(
 
 def test_failed_remote_busy_halt_retains_active_qso_and_disarms() -> None:
     transport = FakeTransport()
-    app = control_runtime(transport, max_actions=3)
+    app = control_runtime(transport)
     app.handle(runtime_decode("CQ OH2ZZ KP20", ENDPOINT), NOW, ENDPOINT)
     app.handle(
         runtime_status("OH2ZZ", tx_enabled=True, tx_message="OH2ZZ F4NJU -08"),
@@ -1573,10 +1554,9 @@ def test_remote_busy_cooldown_expires_without_global_delay() -> None:
     config = replace(
         AppConfig(),
         candidate_collection_seconds=0,
-        max_initiation_attempts=4,
         remote_busy_cooldown_seconds=30,
     )
-    app = AutopilotRuntime(config, control=WsjtxUdpControl(transport, 15, 4))
+    app = AutopilotRuntime(config, control=WsjtxUdpControl(transport, 15))
     app.handle(runtime_decode("CQ OH2ZZ KP20", ENDPOINT), NOW, ENDPOINT)
     app.handle(runtime_decode("UT2UB OH2ZZ +13", ENDPOINT, df=1201), NOW + timedelta(seconds=1), ENDPOINT)
 
@@ -1605,10 +1585,10 @@ def test_remote_busy_abort_does_not_create_worked_qso(tmp_path: Path) -> None:
     transport = FakeTransport()
     with WorkedQsoStore(tmp_path / "worked.sqlite3") as store:
         service = WorkedTodayService(store)
-        config = replace(AppConfig(), candidate_collection_seconds=0, max_initiation_attempts=3)
+        config = replace(AppConfig(), candidate_collection_seconds=0)
         app = AutopilotRuntime(
             config,
-            control=WsjtxUdpControl(transport, 15, 3),
+            control=WsjtxUdpControl(transport, 15),
             worked_service=service,
         )
         app.handle(runtime_status("", tx_enabled=False), NOW, ENDPOINT)
@@ -1622,7 +1602,7 @@ def test_remote_busy_abort_does_not_create_worked_qso(tmp_path: Path) -> None:
 
 def test_one_remote_cq_is_tolerated_and_progress_resets_counter() -> None:
     transport = FakeTransport()
-    app = control_runtime(transport, max_actions=3)
+    app = control_runtime(transport)
     app.handle(runtime_decode("CQ UT6O KN87", ENDPOINT), NOW, ENDPOINT)
 
     app.handle(runtime_decode("CQ UT6O KN87", ENDPOINT, df=1201), NOW + timedelta(seconds=1), ENDPOINT)
@@ -1641,7 +1621,7 @@ def test_one_remote_cq_is_tolerated_and_progress_resets_counter() -> None:
 
 def test_two_remote_cqs_abort_only_remote_and_allow_other_station() -> None:
     transport = FakeTransport()
-    app = control_runtime(transport, max_actions=3)
+    app = control_runtime(transport)
     app.handle(runtime_decode("CQ UT6O KN87", ENDPOINT), NOW, ENDPOINT)
     app.handle(runtime_decode("CQ UT6O KN87", ENDPOINT, df=1201), NOW + timedelta(seconds=1), ENDPOINT)
 
@@ -1668,10 +1648,9 @@ def test_remote_returned_to_cq_cooldown_expires() -> None:
     config = replace(
         AppConfig(),
         candidate_collection_seconds=0,
-        max_initiation_attempts=3,
         remote_returned_to_cq_cooldown_seconds=5,
     )
-    app = AutopilotRuntime(config, control=WsjtxUdpControl(transport, 15, 3))
+    app = AutopilotRuntime(config, control=WsjtxUdpControl(transport, 15))
     app.handle(runtime_decode("CQ UT6O KN87", ENDPOINT), NOW, ENDPOINT)
     app.handle(runtime_decode("CQ UT6O KN87", ENDPOINT, df=1201), NOW + timedelta(seconds=1), ENDPOINT)
     app.handle(runtime_decode("CQ UT6O KN87", ENDPOINT, df=1202, decode_second=15), NOW + timedelta(seconds=2), ENDPOINT)
@@ -1711,7 +1690,7 @@ def start_finalization(app: AutopilotRuntime) -> None:
 
 def test_qso_logged_cannot_replace_final_73_while_it_is_transmitting() -> None:
     transport = FakeTransport()
-    app = control_runtime(transport, max_actions=3, stale_seconds=60)
+    app = control_runtime(transport, stale_seconds=60)
     waiting_final_tx(app, "DL5WP")
     app.handle(runtime_decode("CQ F1IQH JN27", ENDPOINT, df=1079), NOW + timedelta(seconds=3), ENDPOINT)
     sent_before = len(transport.sent)
@@ -1744,7 +1723,7 @@ def test_qso_logged_cannot_replace_final_73_while_it_is_transmitting() -> None:
 
 def test_qso_logged_during_rr73_tx_cannot_start_queued_cq() -> None:
     transport = FakeTransport()
-    app = control_runtime(transport, max_actions=3, stale_seconds=60)
+    app = control_runtime(transport, stale_seconds=60)
     app.handle(runtime_decode("CQ SQ4FXT KO03", ENDPOINT, df=754), NOW, ENDPOINT)
     app.handle(
         runtime_decode("F4NJU SQ4FXT R-13", ENDPOINT, df=754, decode_second=1),
@@ -1780,7 +1759,7 @@ def test_qso_logged_during_rr73_tx_cannot_start_queued_cq() -> None:
 
 def test_terminal_exchange_creates_finalization_and_qso_logged_preserves_it() -> None:
     transport = FakeTransport()
-    app = control_runtime(transport, max_actions=3, direct_reply_patched=True)
+    app = control_runtime(transport, direct_reply_patched=True)
     start_finalization(app)
 
     app.handle(qso_logged("UI6O"), NOW + timedelta(seconds=4), ENDPOINT)
@@ -1793,7 +1772,7 @@ def test_terminal_exchange_creates_finalization_and_qso_logged_preserves_it() ->
 
 def test_finalization_hold_collects_candidate_then_releases_after_one_rx_period() -> None:
     transport = FakeTransport()
-    app = control_runtime(transport, max_actions=3, direct_reply_patched=True)
+    app = control_runtime(transport, direct_reply_patched=True)
     start_finalization(app)
     app.handle(qso_logged("UI6O"), NOW + timedelta(seconds=4), ENDPOINT)
 
@@ -1810,7 +1789,7 @@ def test_finalization_hold_collects_candidate_then_releases_after_one_rx_period(
 
 def test_pending_direct_after_active_qso_beats_cq_and_replies_with_latest_decode() -> None:
     transport = FakeTransport()
-    app = control_runtime(transport, max_actions=3, direct_reply_patched=True)
+    app = control_runtime(transport, direct_reply_patched=True)
     app.handle(runtime_decode("CQ R5DT KO85", ENDPOINT, schema=3, df=900), NOW, ENDPOINT)
     app.handle(
         runtime_decode("F4NJU R5DT -10", ENDPOINT, schema=3, df=1000),
@@ -1852,7 +1831,7 @@ def test_pending_direct_after_active_qso_beats_cq_and_replies_with_latest_decode
 
 def test_direct_caller_preempts_unanswered_cq_attempt_before_transmission() -> None:
     transport = FakeTransport()
-    app = control_runtime(transport, max_actions=3, direct_reply_patched=True)
+    app = control_runtime(transport, direct_reply_patched=True)
     app.handle(runtime_status("", tx_enabled=False), NOW, ENDPOINT)
     app.handle(runtime_decode("CQ R3RRC/P KO88", ENDPOINT, df=2191), NOW, ENDPOINT)
     app.handle(
@@ -1876,7 +1855,7 @@ def test_direct_caller_preempts_unanswered_cq_attempt_before_transmission() -> N
 
 def test_dual_rr73_direct_caller_preempts_unanswered_cq_attempt() -> None:
     transport = FakeTransport()
-    app = control_runtime(transport, max_actions=3, direct_reply_patched=True)
+    app = control_runtime(transport, direct_reply_patched=True)
     app.handle(runtime_status("", tx_enabled=False), NOW, ENDPOINT)
     app.handle(runtime_decode("CQ 9A4ZM JN86", ENDPOINT, df=2536), NOW, ENDPOINT)
     app.handle(
@@ -1908,7 +1887,7 @@ def test_dual_rr73_direct_caller_preempts_unanswered_cq_attempt() -> None:
 
 def test_direct_caller_does_not_interrupt_current_transmission() -> None:
     transport = FakeTransport()
-    app = control_runtime(transport, max_actions=3, direct_reply_patched=True)
+    app = control_runtime(transport, direct_reply_patched=True)
     app.handle(runtime_status("", tx_enabled=False), NOW, ENDPOINT)
     app.handle(runtime_decode("CQ R3RRC/P KO88", ENDPOINT, df=2191), NOW, ENDPOINT)
     app.handle(
@@ -1933,7 +1912,7 @@ def test_failed_halt_keeps_old_attempt_and_disarms_before_direct_reply() -> None
             return super().sendto(data, endpoint)
 
     transport = HaltFailingTransport()
-    app = control_runtime(transport, max_actions=3, direct_reply_patched=True)
+    app = control_runtime(transport, direct_reply_patched=True)
     app.handle(runtime_status("", tx_enabled=False), NOW, ENDPOINT)
     app.handle(runtime_decode("CQ R3RRC/P KO88", ENDPOINT, df=2191), NOW, ENDPOINT)
     app.handle(
@@ -1952,7 +1931,7 @@ def test_failed_halt_keeps_old_attempt_and_disarms_before_direct_reply() -> None
 
 def test_direct_caller_does_not_preempt_after_remote_has_replied() -> None:
     transport = FakeTransport()
-    app = control_runtime(transport, max_actions=3, direct_reply_patched=True)
+    app = control_runtime(transport, direct_reply_patched=True)
     app.handle(runtime_status("", tx_enabled=False), NOW, ENDPOINT)
     app.handle(runtime_decode("CQ R3RRC/P KO88", ENDPOINT, df=2191), NOW, ENDPOINT)
     app.handle(
@@ -1971,7 +1950,7 @@ def test_direct_caller_does_not_preempt_after_remote_has_replied() -> None:
 
 def test_finalization_hold_queues_direct_then_selects_it_before_cq() -> None:
     transport = FakeTransport()
-    app = control_runtime(transport, max_actions=3, direct_reply_patched=True)
+    app = control_runtime(transport, direct_reply_patched=True)
     start_finalization(app)
     app.handle(qso_logged("UI6O"), NOW + timedelta(seconds=4), ENDPOINT)
 
@@ -1996,7 +1975,7 @@ def test_finalization_hold_queues_direct_then_selects_it_before_cq() -> None:
 
 def test_clear_and_context_change_invalidate_pending_direct_calls() -> None:
     transport = FakeTransport()
-    app = control_runtime(transport, max_actions=3, direct_reply_patched=True)
+    app = control_runtime(transport, direct_reply_patched=True)
     app.handle(runtime_decode("CQ R5DT KO85", ENDPOINT), NOW, ENDPOINT)
     app.handle(runtime_decode("F4NJU R5DT -10", ENDPOINT), NOW + timedelta(seconds=1), ENDPOINT)
     app.handle(runtime_decode("F4NJU S51DD +01", ENDPOINT), NOW + timedelta(seconds=2), ENDPOINT)
@@ -2018,7 +1997,7 @@ def test_clear_and_context_change_invalidate_pending_direct_calls() -> None:
 
 def test_repeated_rrr_retries_terminal_without_new_action() -> None:
     transport = FakeTransport()
-    app = control_runtime(transport, max_actions=3, direct_reply_patched=True)
+    app = control_runtime(transport, direct_reply_patched=True)
     start_finalization(app)
     app.handle(qso_logged("UI6O"), NOW + timedelta(seconds=4), ENDPOINT)
     actions_before = app.control.actions_used
@@ -2039,7 +2018,7 @@ def test_repeated_rrr_retries_terminal_without_new_action() -> None:
 
 def test_same_period_terminal_duplicate_does_not_retry() -> None:
     transport = FakeTransport()
-    app = control_runtime(transport, max_actions=3, direct_reply_patched=True)
+    app = control_runtime(transport, direct_reply_patched=True)
     start_finalization(app)
     app.handle(qso_logged("UI6O"), NOW + timedelta(seconds=4), ENDPOINT)
     sent_before = len(transport.sent)
@@ -2050,9 +2029,9 @@ def test_same_period_terminal_duplicate_does_not_retry() -> None:
     assert app.finalization.state is not None and app.finalization.state.retry_count == 0
 
 
-def test_final_retry_remains_available_after_cli_action_limit_blocks_new_initiations() -> None:
+def test_final_retry_remains_available_with_unlimited_replies() -> None:
     transport = FakeTransport()
-    app = control_runtime(transport, max_actions=1, direct_reply_patched=True)
+    app = control_runtime(transport, direct_reply_patched=True)
     start_finalization(app)
     assert app.control.armed  # type: ignore[attr-defined]
     app.handle(qso_logged("UI6O"), NOW + timedelta(seconds=4), ENDPOINT)
@@ -2070,7 +2049,7 @@ def test_final_retry_remains_available_after_cli_action_limit_blocks_new_initiat
 
 def test_rr73_starts_and_retries_terminal_finalization() -> None:
     transport = FakeTransport()
-    app = control_runtime(transport, max_actions=3, direct_reply_patched=True)
+    app = control_runtime(transport, direct_reply_patched=True)
     app.handle(runtime_decode("CQ UI6O KN85", ENDPOINT), NOW, ENDPOINT)
     app.handle(runtime_decode("F4NJU UI6O RR73", ENDPOINT, df=1201), NOW + timedelta(seconds=1), ENDPOINT)
     assert app.finalization.active
@@ -2088,7 +2067,7 @@ def test_rr73_starts_and_retries_terminal_finalization() -> None:
 
 def test_remote_73_closes_finalization_and_other_station_terminal_does_not_retry() -> None:
     transport = FakeTransport()
-    app = control_runtime(transport, max_actions=3, direct_reply_patched=True)
+    app = control_runtime(transport, direct_reply_patched=True)
     start_finalization(app)
     app.handle(qso_logged("UI6O"), NOW + timedelta(seconds=4), ENDPOINT)
     sent_before = len(transport.sent)
@@ -2103,7 +2082,7 @@ def test_remote_73_closes_finalization_and_other_station_terminal_does_not_retry
 
 def test_final_retry_limit_prevents_fourth_retry() -> None:
     transport = FakeTransport()
-    app = control_runtime(transport, max_actions=3, direct_reply_patched=True)
+    app = control_runtime(transport, direct_reply_patched=True)
     start_finalization(app)
     app.handle(qso_logged("UI6O"), NOW + timedelta(seconds=4), ENDPOINT)
     sent_before = len(transport.sent)
@@ -2132,7 +2111,7 @@ def test_final_retry_limit_prevents_fourth_retry() -> None:
 
 def test_old_final_retry_does_not_interrupt_new_active_qso() -> None:
     transport = FakeTransport()
-    app = control_runtime(transport, max_actions=3, direct_reply_patched=True)
+    app = control_runtime(transport, direct_reply_patched=True)
     start_finalization(app)
     app.handle(qso_logged("UI6O"), NOW + timedelta(seconds=4), ENDPOINT)
     old_finalization = app.finalization.state
@@ -2167,12 +2146,11 @@ def test_final_retry_does_not_duplicate_worked_today(tmp_path: Path) -> None:
         config = replace(
             AppConfig(),
             candidate_collection_seconds=0,
-            max_initiation_attempts=3,
             wsjtx_direct_reply_patched=True,
         )
         app = AutopilotRuntime(
             config,
-            control=WsjtxUdpControl(transport, 15, 3, local_callsign="F4NJU", direct_reply_patched=True),
+            control=WsjtxUdpControl(transport, 15, local_callsign="F4NJU", direct_reply_patched=True),
             worked_service=service,
         )
         app.handle(runtime_status("", tx_enabled=False), NOW, ENDPOINT)
@@ -2192,13 +2170,13 @@ def test_final_retry_does_not_duplicate_worked_today(tmp_path: Path) -> None:
 
 def test_mode_change_closes_finalization_and_new_runtime_starts_empty() -> None:
     transport = FakeTransport()
-    app = control_runtime(transport, max_actions=3, direct_reply_patched=True)
+    app = control_runtime(transport, direct_reply_patched=True)
     start_finalization(app)
     changed = replace(runtime_status("UI6O", tx_enabled=False), mode="FT4")
 
     app.handle(changed, NOW + timedelta(seconds=4), ENDPOINT)
 
     assert not app.finalization.active
-    fresh = control_runtime(FakeTransport(), max_actions=3, direct_reply_patched=True)
+    fresh = control_runtime(FakeTransport(), direct_reply_patched=True)
     assert not fresh.finalization.active
 
