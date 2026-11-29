@@ -14,8 +14,15 @@ class DryRunControl:
         return 0
 
     @property
+    def qso_actions_used(self) -> int:
+        return 0
+
+    @property
     def max_actions(self) -> int | None:
         return None
+
+    def reset_action_budget(self, reason: str = "new QSO") -> None:
+        pass
 
     def observe(self, packet: WsjtxPacket, endpoint: Endpoint | None) -> None:
         pass

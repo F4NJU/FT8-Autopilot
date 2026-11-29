@@ -303,15 +303,37 @@ def test_halt_tx_remains_available_after_action_limit_without_consuming_action(c
     transport = FakeTransport()
     decode = original()
     adapter = armed_adapter(transport, decode, max_actions=1)
+    caplog.set_level("INFO")
     assert adapter.execute(action(decode), NOW) is ActionOutcome.SENT
-    assert not adapter.armed
+    assert adapter.armed
 
     assert adapter.halt_tx("WSJT-X", "QSO stalled")
 
     assert adapter.actions_used == 1
+    assert adapter.qso_actions_used == 1
     assert len(transport.sent) == 2
     assert isinstance(parse_datagram(transport.sent[1][0]), HaltTxPacket)
-    assert "DISARM reason=action_limit_reached source=WsjtxUdpControl.execute" in caplog.text
+    assert "DISARM reason=action_limit_reached" not in caplog.text
+    assert "control remains armed" in caplog.text
+
+
+def test_action_budget_reset_grants_a_fresh_budget_without_rearm() -> None:
+    transport = FakeTransport()
+    decode = original()
+    adapter = armed_adapter(transport, decode, max_actions=1)
+    assert adapter.execute(action(decode), NOW) is ActionOutcome.SENT
+    assert adapter.qso_actions_used == 1
+
+    adapter.reset_action_budget("nouveau QSO")
+
+    assert adapter.armed
+    second = original(message="CQ OH3ZZ JO99")
+    assert second.source_endpoint is not None
+    adapter.observe(packet(second), second.source_endpoint)
+    assert adapter.execute(action(second, station="OH3ZZ"), NOW) is ActionOutcome.SENT
+    assert adapter.actions_used == 2
+    assert adapter.qso_actions_used == 1
+    assert adapter.armed
 
 
 def test_explicit_rearm_grants_a_fresh_action_budget() -> None:
@@ -319,15 +341,16 @@ def test_explicit_rearm_grants_a_fresh_action_budget() -> None:
     decode = original()
     adapter = armed_adapter(transport, decode, max_actions=1)
     assert adapter.execute(action(decode), NOW) is ActionOutcome.SENT
-    assert not adapter.armed
+    assert adapter.armed
 
     assert adapter.arm()
     second = original(message="CQ OH3ZZ JO99")
     assert second.source_endpoint is not None
     adapter.observe(packet(second), second.source_endpoint)
     assert adapter.execute(action(second, station="OH3ZZ"), NOW) is ActionOutcome.SENT
-    assert adapter.actions_used == 1
-    assert not adapter.armed
+    assert adapter.actions_used == 2
+    assert adapter.qso_actions_used == 1
+    assert adapter.armed
 
 
 def test_manual_disarm_logs_nonempty_reason_and_source(caplog: pytest.LogCaptureFixture) -> None:
@@ -559,7 +582,7 @@ def test_local_udp_reply_and_one_shot_disarm() -> None:
         data, _ = receiver.recvfrom(65_535)
 
         assert isinstance(parse_datagram(data), ReplyPacket)
-        assert not adapter.armed
+        assert adapter.armed
     finally:
         sender.close()
         receiver.close()
@@ -897,19 +920,23 @@ def test_qso_logged_for_other_station_does_not_complete_active_qso() -> None:
     assert app.engine.state.session.remote_callsign == "OH2ZZ"
 
 
-def test_two_qsos_use_two_actions_and_third_initiation_is_blocked() -> None:
+def test_qso_action_budget_resets_between_completed_qsos_without_disarming() -> None:
     transport = FakeTransport()
     app = control_runtime(transport, max_actions=2)
 
     app.handle(runtime_decode("CQ OH2ZZ KP20", ENDPOINT), NOW, ENDPOINT)
     assert app.control.actions_used == 1
+    assert app.control.qso_actions_used == 1
     app.handle(qso_logged("OH2ZZ"), NOW + timedelta(seconds=20), ENDPOINT)
     assert app.engine.state.session.state is QsoState.IDLE
+    app.handle(None, NOW + timedelta(seconds=21), ENDPOINT)
+    assert app.control.qso_actions_used == 0
 
     app.handle(runtime_decode("CQ DL1XYZ JO40", ENDPOINT, df=1200), NOW + timedelta(seconds=30), ENDPOINT)
     assert app.control.actions_used == 2
+    assert app.control.qso_actions_used == 1
     assert app.engine.state.session.remote_callsign == "DL1XYZ"
-    assert not app.control.armed  # type: ignore[attr-defined]
+    assert app.control.armed  # type: ignore[attr-defined]
 
     # Auto Seq traffic still advances the already-started second QSO.
     app.handle(runtime_decode("F4NJU DL1XYZ -05", ENDPOINT, df=1201), NOW + timedelta(seconds=40), ENDPOINT)
@@ -918,10 +945,13 @@ def test_two_qsos_use_two_actions_and_third_initiation_is_blocked() -> None:
     app.handle(qso_logged("DL1XYZ"), NOW + timedelta(seconds=50), ENDPOINT)
     assert app.engine.state.session.state is QsoState.IDLE
 
+    app.handle(None, NOW + timedelta(seconds=51), ENDPOINT)
     app.handle(runtime_decode("CQ F5ABC JN18", ENDPOINT, df=1300), NOW + timedelta(seconds=60), ENDPOINT)
-    assert len(transport.sent) == 2
-    assert app.control.actions_used == 2
-    assert app.engine.state.session.state is QsoState.IDLE
+    assert len(transport.sent) == 3
+    assert app.control.actions_used == 3
+    assert app.control.qso_actions_used == 1
+    assert app.control.armed  # type: ignore[attr-defined]
+    assert app.engine.state.session.state is QsoState.CALLING_STATION
 
 
 def test_terminal_decodes_only_complete_the_matching_local_qso() -> None:
@@ -2020,11 +2050,11 @@ def test_same_period_terminal_duplicate_does_not_retry() -> None:
     assert app.finalization.state is not None and app.finalization.state.retry_count == 0
 
 
-def test_final_retry_remains_available_after_cli_action_limit_disarms_initiations() -> None:
+def test_final_retry_remains_available_after_cli_action_limit_blocks_new_initiations() -> None:
     transport = FakeTransport()
     app = control_runtime(transport, max_actions=1, direct_reply_patched=True)
     start_finalization(app)
-    assert not app.control.armed  # type: ignore[attr-defined]
+    assert app.control.armed  # type: ignore[attr-defined]
     app.handle(qso_logged("UI6O"), NOW + timedelta(seconds=4), ENDPOINT)
     sent_before = len(transport.sent)
 

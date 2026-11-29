@@ -170,7 +170,10 @@ class SettingsTabsMixin:
         self.max_actions = QSpinBox()
         self.max_actions.setRange(1, 10)
         self.max_actions.setValue(self._settings.max_actions)
-        self.max_actions.setToolTip("Nombre maximum de réponses automatiques par QSO (1 = une seule réponse).")
+        self.max_actions.setToolTip(
+            "Nombre maximum de réponses automatiques par QSO (1 = une seule réponse). "
+            "Le budget est réinitialisé au QSO suivant sans désarmer AutoPilot."
+        )
         self.stalled_cooldown = QSpinBox()
         self.stalled_cooldown.setRange(0, 86_400)
         self.stalled_cooldown.setSuffix(" seconds")

@@ -467,7 +467,7 @@ def test_gui_control_remains_armed_within_configured_action_budget(tmp_path, mon
         backend._close_backend()
 
 
-def test_gui_control_disarms_when_default_action_budget_is_reached(
+def test_gui_control_stays_armed_when_default_action_budget_is_reached(
     tmp_path, monkeypatch, caplog
 ) -> None:
     caplog.set_level("INFO")
@@ -503,8 +503,10 @@ def test_gui_control_disarms_when_default_action_budget_is_reached(
             is ActionOutcome.SENT
         )
         assert control.actions_used == 1
-        assert not control.armed
-        assert "DISARM reason=action_limit_reached" in caplog.text
+        assert control.qso_actions_used == 1
+        assert control.armed
+        assert "DISARM reason=action_limit_reached" not in caplog.text
+        assert "control remains armed" in caplog.text
     finally:
         receiver.close()
         backend._close_backend()

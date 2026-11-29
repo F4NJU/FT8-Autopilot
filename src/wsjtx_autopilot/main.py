@@ -78,7 +78,7 @@ def _arguments() -> argparse.Namespace:
         "--max-actions",
         default=1,
         type=_positive_int,
-        help="maximum successfully sent Reply initiations",
+        help="maximum successfully sent Reply initiations per QSO",
     )
     parser.add_argument(
         "--wsjtx-direct-reply-patched",

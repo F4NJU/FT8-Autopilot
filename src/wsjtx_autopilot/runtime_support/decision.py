@@ -100,7 +100,7 @@ class DecisionMixin:
         if previous is None or previous.kind not in {MessageKind.CQ, MessageKind.QRZ}:
             return "CURRENT_QSO_HAS_REMOTE_EXCHANGE"
         maximum = self.control.max_actions
-        if maximum is not None and self.control.actions_used >= maximum:
+        if maximum is not None and self.control.qso_actions_used >= maximum:
             return "ACTION_LIMIT_REACHED"
         return None
 

@@ -690,6 +690,11 @@ class AutopilotRuntime(
             self._run_forced_band_hop(now)
             if self._pending_watchdog_halt is None and not self._band_transition_pending():
                 self._run_adaptive(now)
+        if self.engine.state.session.state is QsoState.IDLE:
+            # The configured reply cap is per QSO.  A completed or abandoned
+            # QSO must not leave the operator's ARM state disarmed or carry a
+            # spent budget into the next QSO.
+            self.control.reset_action_budget("QSO terminée")
         if (
             self._pending_watchdog_halt is not None
             or self._band_transition_pending()

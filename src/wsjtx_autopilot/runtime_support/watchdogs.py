@@ -172,9 +172,9 @@ class WatchdogMixin:
 
     def _log_ready_for_next_qso(self) -> None:
         maximum = self.control.max_actions
-        if maximum is not None and self.control.actions_used < maximum:
+        if maximum is not None and self.control.qso_actions_used < maximum:
             LOGGER.info(
                 "[ENGINE] ready for next QSO actions=%d/%d",
-                self.control.actions_used,
+                self.control.qso_actions_used,
                 maximum,
             )

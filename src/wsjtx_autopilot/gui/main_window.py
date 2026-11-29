@@ -410,7 +410,9 @@ class MainWindow(
             self,
             "Arm automatic control?",
             "Armed control can send WSJT-X Reply packets and may initiate transmission.\n\n"
-            "Control remains armed until DISARM, connection loss, shutdown, or a safety fault. Continue?",
+            "Control remains armed until DISARM, connection loss, shutdown, or a safety fault. "
+            "The per-QSO reply cap blocks new replies for the current QSO only; "
+            "the budget resets automatically on the next QSO. Continue?",
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
             QMessageBox.StandardButton.Cancel,
         )

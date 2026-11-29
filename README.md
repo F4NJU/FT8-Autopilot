@@ -8,7 +8,7 @@ actuelle n'offre plus de contact intéressant.
 L'opérateur reste responsable de la station, des émissions et du respect de
 la réglementation.
 
-**Statut : version stable 1.0.4 ; version 1.0.5 en préparation.**
+**Statut : version stable 1.0.5 ; version 1.0.6 en préparation.**
 
 ## Installation
 
@@ -101,9 +101,10 @@ Le port UDP configuré dans AutoPilot doit être identique à celui de WSJT-X.
 5. Cliquer sur **ARM** pour autoriser AutoPilot à répondre.
 
 AutoPilot démarre désarmé. Il ne transmet rien tant que **ARM** n'a pas été
-activé. Le nombre maximal de réponses émises par armement est défini par
+activé. Le nombre maximal de réponses émises par QSO est défini par
 `max_actions` dans `settings.json` (1 par défaut) : une fois la limite atteinte,
-le contrôle se désarme. Un nouvel **ARM** accorde un budget neuf.
+aucune nouvelle réponse n'est envoyée pour le QSO en cours, mais **ARM** reste
+actif. Le budget est réinitialisé automatiquement au QSO suivant.
 
 ## Fonctions principales
 
