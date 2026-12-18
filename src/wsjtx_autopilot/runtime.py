@@ -249,13 +249,11 @@ class AutopilotRuntime(
                 ftx1_band_profiles_changed,
                 self._request_ftx1_profile_attenuation,
                 lambda: self.status.transmitting,
-                config.ftx1_antenna_map,
             )
         elif self.ftx1_band_drive is not None:
             # Runtime owns the RX gate and AP1 confirmation path for injected test/custom controllers too.
             self.ftx1_band_drive._set_tx_audio_attenuation = self._request_ftx1_profile_attenuation
             self.ftx1_band_drive._is_transmitting = lambda: self.status.transmitting
-            self.ftx1_band_drive.antenna_map = dict(config.ftx1_antenna_map)
         self.ap1_controls_available = False
         self.wsjtx_revision = ""
         self.current_tx_first: bool | None = None

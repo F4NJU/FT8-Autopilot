@@ -14,7 +14,6 @@ class PendingDialFrequency:
     deadline: datetime
     previous_band: str | None
     source: str = "adaptive"
-    antenna_applied: bool = False
 
 
 @dataclass(frozen=True, slots=True)

@@ -206,24 +206,19 @@ def test_ftx1_profiles_ignore_legacy_learning_data(tmp_path) -> None:
     assert loaded.ftx1_band_profiles == {"20m": {"tx_audio_attenuation": 118}}
 
 
-def test_ftx1_antenna_map_defaults_and_custom_values_survive_round_trip(tmp_path) -> None:
-    from wsjtx_autopilot.ftx1 import FTX1_DEFAULT_ANTENNA_MAP
-
+def test_legacy_antenna_settings_are_ignored_without_losing_drive_profiles(tmp_path) -> None:
     store = SettingsStore(tmp_path / "settings.json")
-    assert store.load().ftx1_antenna_map == FTX1_DEFAULT_ANTENNA_MAP
-
-    store.save(
-        UserSettings(
-            ftx1_antenna_map={"20m": 2, "17m": "1", "40m": 9, "bogus": 1},
-            propagation_min_decodes_to_keep=99,
-        )
-    )
+    profiles = {"40m": {"tx_audio_attenuation": 48}}
+    store.path.write_text(json.dumps({
+        "ftx1_antenna_switching_enabled": True,
+        "ftx1_antenna_map": {"40m": 2},
+        "ftx1_band_profiles": profiles,
+        "propagation_min_decodes_to_keep": 99,
+    }), encoding="utf-8")
     loaded = store.load()
-
-    assert loaded.ftx1_antenna_map["20m"] == 2
-    assert loaded.ftx1_antenna_map["17m"] == 1
-    assert loaded.ftx1_antenna_map["40m"] == 1
-    assert loaded.ftx1_antenna_map["160m"] == 2
-    assert "bogus" not in loaded.ftx1_antenna_map
     assert loaded.propagation_min_decodes_to_keep == 20
-
+    assert loaded.ftx1_band_profiles == profiles
+    store.save(loaded)
+    saved = json.loads(store.path.read_text(encoding="utf-8"))
+    assert not any(key.startswith("ftx1_antenna_") for key in saved)
+    assert saved["ftx1_band_profiles"] == profiles

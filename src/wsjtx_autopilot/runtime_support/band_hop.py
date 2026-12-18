@@ -56,7 +56,11 @@ class BandHopMixin:
         if current_band in bands and self._forced_band_hop_dwell_band != current_band:
             self._forced_band_hop_pending_band = None
             self._start_forced_band_hop_dwell(current_band, now)
-        elif current_band not in bands and self._forced_band_hop_pending_band is None:
+        elif (
+            current_band not in bands
+            and self._forced_band_hop_pending_band is None
+            and (current_band != self._forced_band_hop_dwell_band or current_band in self._swr_excluded_bands)
+        ):
             self._forced_band_hop_pending_band = bands[0]
             LOGGER.info("[BAND-HOP] Current band is outside the configured sequence; pending %s", bands[0])
 
@@ -70,7 +74,7 @@ class BandHopMixin:
         if self._forced_band_hop_pending_band is None:
             started_at = self._forced_band_hop_dwell_started_at
             current_band = BandResolver().resolve(self.status.dial_frequency) if self.status.dial_frequency else None
-            if started_at is None or current_band not in bands:
+            if started_at is None or not current_band or current_band != self._forced_band_hop_dwell_band:
                 return
             if now - started_at < timedelta(minutes=self._timed_band_hop_interval_minutes()):
                 return
@@ -106,7 +110,9 @@ class BandHopMixin:
     def _next_forced_band_hop_band(self) -> str | None:
         bands = self._forced_band_hop_bands()
         current_band = BandResolver().resolve(self.status.dial_frequency) if self.status.dial_frequency else None
-        if current_band not in bands or len(bands) < 2:
+        if current_band not in bands:
+            return bands[0] if bands else None
+        if len(bands) < 2:
             return None
         start = bands.index(current_band)
         for offset in range(1, len(bands)):

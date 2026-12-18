@@ -206,6 +206,16 @@ class AdaptiveMixin:
         if self.adaptive_state is AdaptiveState.BAND_HOP_PENDING:
             if not self.config.automatic_band_hopping_enabled or not self._adaptive_safe(now):
                 return
+            # The timed scheduler owns the return from a manual off-list band.
+            band = self._last_reported_band
+            if (
+                band is not None
+                and self._timed_band_hopping_enabled()
+                and band == self._forced_band_hop_dwell_band
+                and band not in self._swr_excluded_bands
+                and band not in self._forced_band_hop_bands()
+            ):
+                return
             if self.last_band_change_at is not None:
                 dwell = now - self.last_band_change_at
                 if dwell < timedelta(minutes=self.config.minimum_band_dwell_minutes):

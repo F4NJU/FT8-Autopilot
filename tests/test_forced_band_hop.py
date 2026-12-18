@@ -253,3 +253,45 @@ def test_invalid_forced_band_configuration_fails_safely(caplog: pytest.LogCaptur
 
     assert not any(isinstance(packet, SetDialFrequencyPacket) for packet in sent_packets(transport))
     assert "Forced hopping is enabled but no configured bands are available" in caplog.text
+
+
+@pytest.mark.parametrize("forced", [False, True])
+def test_manual_40m_outside_rotation_does_not_bounce_to_80m(forced: bool) -> None:
+    transport = FakeTransport()
+    app = runtime(transport, bands=("80m", "20m"), enabled=forced, interval_minutes=30)
+    app.config = replace(
+        app.config, automatic_band_hopping_enabled=True,
+        maximum_band_dwell_minutes=30, propagation_band_filter_enabled=False,
+    )
+    selected = NOW + timedelta(minutes=5)
+    app.handle(status(7_074_000), selected, ENDPOINT)
+    app.handle(status(7_074_000), selected + timedelta(seconds=1), ENDPOINT)
+    app.handle(None, selected + timedelta(minutes=29, seconds=59), ENDPOINT)
+    assert not any(isinstance(p, SetDialFrequencyPacket) for p in sent_packets(transport))
+    app.handle(None, selected + timedelta(minutes=30), ENDPOINT)
+    assert dial_command(transport).frequency_hz == 3_573_000
+
+
+def test_manual_selection_cancels_queued_hop_and_keeps_swr_exclusions() -> None:
+    transport = FakeTransport()
+    app = runtime(transport, bands=("80m", "20m"))
+    app._forced_band_hop_pending_band = "80m"
+    app._swr_excluded_bands.add("80m")
+    selected = NOW + timedelta(minutes=3)
+    app.handle(status(7_074_000), selected, ENDPOINT)
+    assert app._forced_band_hop_pending_band is None
+    assert not any(isinstance(p, SetDialFrequencyPacket) for p in sent_packets(transport))
+    app.handle(None, selected + timedelta(minutes=10), ENDPOINT)
+    assert dial_command(transport).frequency_hz == 14_074_000
+    assert app._swr_excluded_bands == {"80m"}
+
+
+def test_manual_selection_returns_to_normal_rotation_when_back_on_list() -> None:
+    transport = FakeTransport()
+    app = runtime(transport, bands=("80m", "20m"))
+    app.handle(status(7_074_000), NOW + timedelta(minutes=1), ENDPOINT)
+    app.handle(status(3_573_000), NOW + timedelta(minutes=2), ENDPOINT)
+    app.handle(None, NOW + timedelta(minutes=11), ENDPOINT)
+    assert not any(isinstance(p, SetDialFrequencyPacket) for p in sent_packets(transport))
+    app.handle(None, NOW + timedelta(minutes=12), ENDPOINT)
+    assert dial_command(transport).frequency_hz == 14_074_000

@@ -21,17 +21,13 @@ and AUTO APPLY BAND PROFILES to manage them. If a forced hop cannot restore a
 profile, automatic TX stays blocked until an explicit operator ARM. A failed
 radio frequency command does not discard the calls already heard.
 
-## HF antenna selection (ANT1 / ANT2)
+## Manual band changes
 
-On an identified FTX-1 only, AutoPilot can select the HF antenna after a band
-change has been confirmed. It uses the documented CAT-2 `HF ANT SELECT` menu
-(`EX 03 07 04 0/1;`), reads back `EX0307040/1;` and verifies the requested jack
-before allowing automatic TX. The command is never sent while transmitting.
-If the readback disagrees, the band change blocks automatic TX until the
-operator explicitly re-arms. Other radios are untouched.
-
-The mapping is configurable per band in Radio preferences. Defaults are ANT2
-for 160/80/60/17/15/12/10/6 m and ANT1 for 40/30/20 m.
+AutoPilot leaves antenna selection to the operator and the radio. Legacy
+antenna preferences are ignored. Audio attenuation profiles and SWR protection
+remain independent. Selecting another band manually restarts the dwell timer,
+even outside the scan list. At timeout the rotation returns to an allowed
+band. SWR exclusions still apply.
 
 ## Propagation-aware scanning
 
