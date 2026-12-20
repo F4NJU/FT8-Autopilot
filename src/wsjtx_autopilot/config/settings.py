@@ -1,4 +1,6 @@
+import base64
 import json
+import sys
 from copy import deepcopy
 from dataclasses import asdict, dataclass, field
 from enum import StrEnum
@@ -114,7 +116,18 @@ class UserSettings:
     special_calls_refresh_minutes: int = 15
     special_calls_lookback_minutes: int = 1440
     wavelog_api_url: str = ""
-    wavelog_api_token: str = ""
+    wavelog_api_token: str = field(default="", repr=False)
+    autolog_wave: bool = False
+    autolog_wave_profile: int = 0
+    autolog_qrz: bool = False
+    autolog_qrz_api_key: str = field(default="", repr=False)
+    autolog_lotw: bool = False
+    autolog_location: str = ""
+    autolog_tqsl_path: str = ""
+    autolog_udp: bool = False
+    autolog_udp_port: int = 2235
+    autolog_adif: bool = False
+    autolog_adif_path: str = ""
     wavelog_lotw_refresh_minutes: int = 60
     wavelog_unconfirmed_dxcc_only: bool = False
     logging_level: str = "normal"
@@ -137,6 +150,14 @@ class UserSettings:
         self.special_calls_lookback_minutes = max(60, min(2880, int(self.special_calls_lookback_minutes)))
         self.wavelog_api_url = str(self.wavelog_api_url).strip().rstrip("/")
         self.wavelog_api_token = str(self.wavelog_api_token).strip()
+        for name in ("autolog_wave", "autolog_qrz", "autolog_lotw", "autolog_udp", "autolog_adif"):
+            setattr(self, name, getattr(self, name) is True)
+        for name in ("autolog_qrz_api_key", "autolog_location", "autolog_tqsl_path", "autolog_adif_path"):
+            value = getattr(self, name)
+            setattr(self, name, value.strip() if isinstance(value, str) else "")
+        for name in ("autolog_wave_profile", "autolog_udp_port"):
+            value = getattr(self, name)
+            setattr(self, name, value if type(value) is int and 0 <= value <= 2147483647 else 0)
         self.wavelog_lotw_refresh_minutes = max(5, min(24 * 60, int(self.wavelog_lotw_refresh_minutes)))
         self.wavelog_unconfirmed_dxcc_only = self.wavelog_unconfirmed_dxcc_only is True
         self.exclude_previously_worked_calls = self.exclude_previously_worked_calls is True
@@ -284,6 +305,26 @@ class UserSettings:
         )
 
 
+_LOG_SECRETS = ("autolog_qrz_api_key", "wavelog_api_token")
+
+
+def _unprotect(value: str) -> str:
+    if not isinstance(value, str):
+        return ""
+    if not value.startswith("dpapi:"):
+        return value
+    if sys.platform != "win32":
+        return ""
+    import pywintypes
+    import win32crypt
+
+    try:
+        protected = base64.b64decode(value[6:], validate=True)
+        return win32crypt.CryptUnprotectData(protected, None, None, None, 1)[1].decode()
+    except (ValueError, pywintypes.error):
+        return ""
+
+
 class SettingsStore:
     """Version-tolerant JSON preferences. Runtime arming is never persisted."""
 
@@ -316,6 +357,9 @@ class SettingsStore:
             return UserSettings()
         allowed = UserSettings.__dataclass_fields__
         values = {key: value for key, value in payload.items() if key in allowed}
+        for key in _LOG_SECRETS:
+            if key in values:
+                values[key] = _unprotect(values[key])
         for key in ("preferred_continents", "preferred_dxcc", "blacklist"):
             if key in values:
                 raw_values = values[key]
@@ -353,6 +397,13 @@ class SettingsStore:
     def save(self, settings: UserSettings) -> None:
         settings.normalize()
         payload = asdict(settings)
+        if sys.platform == "win32":
+            import win32crypt
+
+            for key in _LOG_SECRETS:
+                if payload[key]:
+                    encrypted = win32crypt.CryptProtectData(payload[key].encode(), "FT8 AutoPilot", None, None, None, 1)
+                    payload[key] = "dpapi:" + base64.b64encode(encrypted).decode("ascii")
         for key in ("preferred_continents", "preferred_dxcc", "blacklist"):
             payload[key] = sorted(payload[key])
         payload["direct_call_policy"] = DirectCallPolicy(settings.direct_call_policy).value

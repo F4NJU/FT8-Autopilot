@@ -21,6 +21,7 @@ from PySide6.QtWidgets import (
 )
 
 from wsjtx_autopilot.config import ActivityPolicy, DirectCallPolicy, UserSettings
+from wsjtx_autopilot.logbooks import validate as validate_logbooks
 
 from .instruments import symbol
 from .language import Language
@@ -135,6 +136,7 @@ class SettingsDialog(QDialog, SettingsTabsMixin):
 
     def _translate(self):
         self.language.apply(self)
+        self._logbook_status()
         # An unknown Hamlib ID uses a generated caption. Preserve any model search in progress.
         index = self.hamlib_radio.findData(self._settings.hamlib_rig_model)
         if index >= 0:
@@ -189,6 +191,7 @@ class SettingsDialog(QDialog, SettingsTabsMixin):
         self.heading.setText(self.language(self.stack.currentWidget().title))
 
     def _filter(self, text: str) -> None:
+        self._show_wave_fields()
         terms = normalized(text).split()
         visible = []
         current = self.navigation.currentRow()
@@ -275,6 +278,17 @@ class SettingsDialog(QDialog, SettingsTabsMixin):
             wavelog_unconfirmed_dxcc_only=self.unconfirmed_dxcc_only.isChecked(),
             wavelog_api_token=self.wavelog_api_token.text().strip(),
             wavelog_lotw_refresh_minutes=self.wavelog_lotw_refresh.value(),
+            autolog_qrz=self.autolog_qrz.isChecked(),
+            autolog_qrz_api_key=self.autolog_qrz_api_key.text().strip(),
+            autolog_wave=self.autolog_wave.isChecked(),
+            autolog_wave_profile=self.autolog_wave_profile.value(),
+            autolog_lotw=self.autolog_lotw.isChecked(),
+            autolog_location=self.autolog_location.text().strip(),
+            autolog_tqsl_path=self.autolog_tqsl_path.text().strip(),
+            autolog_udp=self.autolog_udp.isChecked(),
+            autolog_udp_port=self.autolog_udp_port.value(),
+            autolog_adif=self.autolog_adif.isChecked(),
+            autolog_adif_path=self.autolog_adif_path.text().strip(),
             logging_level=self.logging_level.currentData(),
         )
 
@@ -290,6 +304,9 @@ class SettingsDialog(QDialog, SettingsTabsMixin):
             changes.update(allow_dupes=values["allow_dupes"], allow_direct_call_dupes=values["allow_direct_call_dupes"])
         if "ftx1_cat2_enabled" in changes or "hamlib_rig_model" in changes:
             changes.update(ftx1_hamlib_enabled=True, ftx1_cat2_confirmed_ftx1=False)
+        for name, path in (("autolog_lotw", "autolog_tqsl_path"), ("autolog_adif", "autolog_adif_path")):
+            if values[name]:
+                changes[path] = values[path]
         changes["wsjtx_executable_path"] = values["wsjtx_executable_path"]
         return replace(self._settings, **changes)
 
@@ -316,6 +333,9 @@ class SettingsDialog(QDialog, SettingsTabsMixin):
             return self._invalid("bands", self.forced_band_bands, "Indique les bandes dans l’ordre de rotation.")
         if settings.ftx1_cat2_enabled and not settings.ftx1_cat2_port.strip():
             return self._invalid("radio", self.ftx1_cat2_port, "Indique le port CAT du poste, par exemple COM5.")
+        if issue := validate_logbooks(settings):
+            name, message = issue
+            return self._invalid("station" if name == "callsign" else "journal", getattr(self, name), message)
         self.settings_applied.emit(settings)
         self._settings = settings
         self._initial = self._values()

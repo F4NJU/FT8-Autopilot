@@ -20,11 +20,12 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from wsjtx_autopilot.config import SettingsStore, UserSettings
+from wsjtx_autopilot.config import AppPaths, SettingsStore, UserSettings
 
 # Kept here because SettingsTabsMixin resolves this symbol at call time, so
 # existing monkeypatches of ``main_window.list_supported_radios`` still apply.
 from wsjtx_autopilot.hamlib import list_supported_radios  # noqa: F401
+from wsjtx_autopilot.logbooks import LOG_FIELDS
 from wsjtx_autopilot.logging_setup import build_metadata, set_file_log_level
 from wsjtx_autopilot.updates import UpdateRelease, feedback_issue_url, version_key
 
@@ -34,6 +35,7 @@ from .hunt import HuntPanel, PskReporterMqttPoller, SpaceWeatherPoller, SpecialC
 from .instruments import DecodeScale, UtcClock, symbol
 from .integrations import IntegrationPanelMixin
 from .language import Language, StationStatusBar
+from .logbook_queue import LogbookQueue
 from .session_map import SessionQsoMapDialog
 from .settings_dialog import SettingsDialog
 from .style import apply_main_window_style, fit_control_buttons
@@ -114,6 +116,10 @@ class MainWindow(
 
             populate(self)
             return
+        self.logbooks = LogbookQueue(AppPaths.from_environment().data_dir / "logbook-queue.sqlite3", self.language, self)
+        self.logbooks.notice.connect(lambda message: self.statusBar().showMessage(message, 10000))
+        self.logbooks.stopped.connect(self.close, Qt.ConnectionType.QueuedConnection)
+        self.logbooks.configure(self._settings)
         self._thread = QThread(self)
         self._worker = BackendWorker(self._settings)
         self._worker.moveToThread(self._thread)
@@ -153,6 +159,7 @@ class MainWindow(
         self._worker.hunt_changed.connect(self._show_hunt_state)
         self._worker.rare_station_worked.connect(self._add_rare_station_worked)
         self._worker.session_qso_logged.connect(self._add_session_qso_map_point)
+        self._worker.logbook_qso.connect(self.logbooks.received)
         self._worker.wavelog_lotw_changed.connect(self._show_wavelog_lotw_state)
         self._worker.diagnostics_changed.connect(self._show_session_diagnostics)
         self._worker.error.connect(self._show_error)
@@ -551,6 +558,15 @@ class MainWindow(
             return
         self._settings = settings
         self._store.save(settings)
+        if changed & (LOG_FIELDS | {"local_callsign", "wavelog_api_url", "wavelog_api_token", "udp_port", "wsjtx_log_path"}):
+            self.logbooks.configure(settings)
+        if changed <= LOG_FIELDS | {"wavelog_api_url", "wavelog_api_token", "wavelog_lotw_refresh_minutes"}:
+            if "wavelog_lotw_refresh_minutes" in changed:
+                self._restart_wavelog_refresh_timer()
+            if settings.wavelog_unconfirmed_dxcc_only and changed & {"wavelog_api_url", "wavelog_api_token"}:
+                self._refresh_wavelog_lotw()
+            self.statusBar().showMessage("Carnets mis à jour.", 5000)
+            return
         self.callsign.setText(settings.local_callsign or "—")
         self._update_reply_mode_summary()
         live = {
@@ -633,6 +649,7 @@ class MainWindow(
             event.accept()
             return
         LOGGER.info("[SHUTDOWN] requested")
+        self.logbooks.closing = True
         self._special_refresh_timer.stop()
         self._wavelog_refresh_timer.stop()
         self._space_weather_refresh_timer.stop()
@@ -686,6 +703,11 @@ class MainWindow(
         if lingering:
             LOGGER.error("[SHUTDOWN] pollers still running: %s", ", ".join(self.language(name) for name in lingering))
             self.statusBar().showMessage(self.language("Arrêt en cours · Services encore actifs · {}", ", ".join(self.language(name) for name in lingering)))
+            event.ignore()
+            return
+        if not self.logbooks.stop():
+            self.statusBar().showMessage("Envoi au carnet en cours. Fermeture automatique après l’envoi.")
+            self.logbooks.close_when_done = True
             event.ignore()
             return
         LOGGER.info("[SHUTDOWN] complete")

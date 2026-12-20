@@ -44,6 +44,7 @@ class BackendWorker(QObject):
     hunt_changed = Signal(bool, str)
     rare_station_worked = Signal(str, str)
     session_qso_logged = Signal(object)
+    logbook_qso = Signal(object, str)
     unconfirmed_dxcc_spotted = Signal(object)
     wavelog_lotw_changed = Signal(int, int, bool, str)
     diagnostics_changed = Signal(object)
@@ -365,6 +366,8 @@ class BackendWorker(QObject):
             if isinstance(packet, QsoLoggedPacket):
                 band = BandResolver().resolve(packet.tx_frequency) or "—"
                 self.session_qso_logged.emit(SessionQsoMapPoint.from_qso_logged(packet, band))
+                if not self._runtime.status.instance_id or packet.header.instance_id == self._runtime.status.instance_id:
+                    self.logbook_qso.emit(packet, received.endpoint[0])
             if isinstance(packet, QsoLoggedPacket) and packet.dx_call.strip().upper() in self._special_calls:
                 band = BandResolver().resolve(packet.tx_frequency) or "—"
                 self.rare_station_worked.emit(packet.dx_call.strip().upper(), band)
@@ -561,7 +564,11 @@ class BackendWorker(QObject):
 
     def _persist_ftx1_band_profiles(self, profiles: dict[str, dict[str, int]]) -> None:
         self._settings.ftx1_band_profiles = deepcopy(profiles)
-        SettingsStore().save(self._settings)
+        # Live logbook changes do not restart this worker. Never overwrite them with its old snapshot.
+        store = SettingsStore()
+        current = store.load() if store.path.is_file() else deepcopy(self._settings)
+        current.ftx1_band_profiles = deepcopy(profiles)
+        store.save(current)
         self.ftx1_band_profiles_changed.emit(deepcopy(profiles))
 
     def _on_engine_event(self, event: EngineEvent) -> None:

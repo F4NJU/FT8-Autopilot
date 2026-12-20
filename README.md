@@ -80,10 +80,32 @@ préremplis. Décris le bug rencontré ou l'amélioration souhaitée ; pour un
 problème lié à la radio ou au WSJT-X, joins le dernier journal
 `FT8-AutoPilot_*.log` et précise la bande et la version du WSJT-X.
 
-Pour le filtre **DXCC non validés LoTW uniquement**, renseigner également
-l'URL de l'API v2 Wavelog et un jeton `wl2_` ayant l'autorisation
-`confirmation:read` dans **Préférences > Réponses > Wavelog et LoTW**. L'AutoPilot ne lit que
-les confirmations LoTW ; il ne modifie jamais le carnet Wavelog.
+## Enregistrement automatique des QSO
+
+Dans **Préférences > Journal et outils > Enregistrement automatique**, coche les destinations souhaitées et enregistre.
+Tout est désactivé par défaut. Seuls les nouveaux messages `QSOLogged` de WSJT-X sur ce PC (127.0.0.1)
+avec le même indicatif de station sont pris en compte, même si AutoPilot est désarmé. Un décodage, un 73
+ou l’import de l’historique au démarrage ne déclenchent aucun envoi. Les données transmises comprennent
+les indicatifs, les locators et, si renseignés dans WSJT-X, le nom et les commentaires du QSO.
+
+| Destination | À configurer |
+| --- | --- |
+| [QRZ Logbook](https://www.qrz.com/docs/logbook/QRZLogbookAPI.html) | Clé API du carnet et abonnement compatible. AutoPilot demande une insertion sans remplacement. |
+| [Wavelog](https://docs.wavelog.org/developer/api-v2/qso/) | URL HTTPS de l’API v2 (HTTP possible sur localhost), jeton avec le droit `qso:write` et numéro du profil de station. |
+| [LoTW](https://lotw.arrl.org/lotw-help/cmdline/) | TQSL installé, certificat valide et nom exact de la station dans TQSL. Tester d’abord la signature dans TQSL. Un certificat protégé peut demander son mot de passe. |
+| [Log4OM](https://www.log4om.com/l4ong/usermanual/Log4OMNG_ENU_ADV.pdf#page=87) | Créer une entrée UDP `ADIF_MESSAGE` sur le même port local (2235 proposé). Laisser Log4OM ouvert. L’envoi UDP ne garantit pas la réception. |
+| Fichier ADIF séparé | Sélectionner un fichier .adi ou .adif distinct du journal WSJT-X. Chaque nouveau contact est ajouté à la fin. |
+
+Le filtre **Réponses > Priorité aux DXCC non confirmés sur LoTW** utilise le même compte Wavelog,
+avec le droit supplémentaire `confirmation:read`. La lecture des confirmations ne nécessite pas de cocher
+l’envoi Wavelog. Sous Windows, les clés QRZ et Wavelog sont protégées pour le compte Windows courant.
+
+**À tester avec un vrai QSO.** Désactiver tout autre transfert vers le même carnet, enregistrer un contact
+dans WSJT-X et vérifier l’indicatif, la bande, le mode et l’heure UTC dans chaque destination. Pour LoTW,
+vérifier aussi la liste des fichiers reçus. AutoPilot mémorise les envois par contact et par destination.
+Après un redémarrage, les envois encore en attente reprennent avec la même configuration. En cas d’échec,
+vérifier le carnet avant de cliquer sur **Réessayer les envois non confirmés**. Une nouvelle clé ou un nouveau
+profil ne récupère pas les envois d’un autre compte. Le journal de WSJT-X reste la source de référence.
 
 ## Configuration obligatoire dans WSJT-X
 
@@ -128,10 +150,10 @@ Le bouton **Réglages Reply** ouvre directement la rubrique **Réponses**.
 | Rubrique | Réglages |
 | --- | --- |
 | Station | Indicatif, UDP, démarrage de WSJT-X et Discord |
-| Réponses | Filtres, doublons, priorités, fin de QSO, Wavelog, LoTW et afu.tools |
+| Réponses | Filtres, doublons, priorités, fin de QSO, filtre LoTW et afu.tools |
 | Bandes | Bandes autorisées, rotation, délais, cycle TX et propagation |
 | Radio | Poste, port CAT, Hamlib, ALC, SWR et accord externe |
-| Journal et outils | Fichiers ADIF et cty.dat, journaux et diagnostic ZIP |
+| Journal et outils | Carnets automatiques, compte Wavelog, fichiers ADIF et cty.dat, diagnostic ZIP |
 
 Dans **Bandes**, le mode **Manuel** coupe la rotation automatique.
 **Selon l’activité** utilise les bandes cochées. **Rotation programmée**

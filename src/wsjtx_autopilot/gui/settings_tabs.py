@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
     QGridLayout,
     QHBoxLayout,
     QLineEdit,
+    QMessageBox,
     QPushButton,
     QSizePolicy,
     QSpinBox,
@@ -23,6 +24,7 @@ from PySide6.QtWidgets import (
 )
 
 from wsjtx_autopilot.config import AppPaths, DirectCallPolicy
+from wsjtx_autopilot.logbooks import tqsl_default
 from wsjtx_autopilot.logging_setup import current_logging_session, export_diagnostic
 
 from .settings_pages import SettingsPage, hint
@@ -161,7 +163,7 @@ class SettingsTabsMixin:
     def _reply_tab(self) -> SettingsPage:
         s = self._settings
         page = SettingsPage("Réponses", "Réponses et filtres")
-        form = page.group("Choix des stations", "reply priorité rares PSK Reporter MQTT Wavelog")
+        form = page.group("Choix des stations", "reply priorité rares PSK Reporter MQTT")
         self.special_call_priority = _check(
             "Priorité aux indicatifs spéciaux",
             s.prioritize_special_calls_in_reply,
@@ -241,15 +243,6 @@ class SettingsTabsMixin:
         form.addRow("Ignorer temporairement", self.ignore_minutes)
         form.addRow("Cycles sans progression", self.max_no_progress)
         form.addRow("Répétitions du 73", self.max_final_retries)
-
-        form = page.group("Wavelog et LoTW", "API clé jeton DXCC confirmation", folded=True)
-        self.wavelog_api_url = QLineEdit(s.wavelog_api_url)
-        self.wavelog_api_url.setPlaceholderText("https://wavelog.example/index.php/api/v2")
-        self.wavelog_api_token = _secret(s.wavelog_api_token, "Jeton avec le droit confirmation:read")
-        self.wavelog_lotw_refresh = _number(s.wavelog_lotw_refresh_minutes, 5, 1440, " min")
-        form.addRow("URL de l’API v2", self.wavelog_api_url)
-        form.addRow("Jeton", self.wavelog_api_token)
-        form.addRow("Actualisation", self.wavelog_lotw_refresh)
 
         form = page.group("Indicatifs spéciaux et chasse DX", "API afu.tools clé rare FT8", folded=True)
         self.special_calls_api_key = _secret(s.special_calls_api_key, "Clé gratuite afu.tools")
@@ -444,9 +437,102 @@ class SettingsTabsMixin:
         refresh()
         return page
 
+    def _logbook_controls(self, page):
+        s = self._settings
+        form = page.group("Enregistrement automatique", "carnets logbook ADIF qrz wavelog tqsl lotw log4om clé jeton export")
+        form.addRow(hint("Chaque nouveau QSO enregistré par WSJT-X sur ce PC est envoyé aux carnets cochés. "
+                         "Évite d’activer deux envois vers le même carnet."))
+        self.autolog_qrz = _check("QRZ Logbook", s.autolog_qrz)
+        self.autolog_qrz_api_key = _secret(s.autolog_qrz_api_key, "Clé du carnet QRZ (abonnement requis)")
+        self.autolog_wave = _check("Wavelog", s.autolog_wave)
+        self.wavelog_api_url = QLineEdit(s.wavelog_api_url)
+        self.wavelog_api_url.setPlaceholderText("https://wavelog.example/index.php/api/v2")
+        self.wavelog_api_token = _secret(s.wavelog_api_token, "qso:write / confirmation:read")
+        self.wavelog_lotw_refresh = _number(s.wavelog_lotw_refresh_minutes, 5, 1440, " min")
+        self.autolog_wave_profile = _number(s.autolog_wave_profile, 0, 2147483647)
+        self.autolog_wave_profile.setSpecialValueText("À renseigner")
+        self.autolog_lotw = _check("LoTW · TQSL", s.autolog_lotw)
+        self.autolog_location = QLineEdit(s.autolog_location)
+        self.autolog_location.setPlaceholderText("Nom exact dans TQSL")
+        self.autolog_tqsl_path = QLineEdit(s.autolog_tqsl_path or tqsl_default())
+        self.autolog_udp = _check("Log4OM", s.autolog_udp)
+        self.autolog_udp_port = _number(s.autolog_udp_port, 1, 65535)
+        self.autolog_adif = _check("Fichier ADIF séparé", s.autolog_adif)
+        self.autolog_adif_path = QLineEdit(s.autolog_adif_path or str(AppPaths.from_environment().data_dir / "AutoPilot.adi"))
+
+        def rows(option, *items):
+            form.addRow(option)
+            for label, field in items:
+                if label:
+                    form.addRow(label, field)
+                else:
+                    form.addRow(field)
+                option.toggled.connect(lambda checked, w=field: form.setRowVisible(w, checked))
+                form.setRowVisible(field, option.isChecked())
+
+        rows(self.autolog_qrz, ("Clé API", self.autolog_qrz_api_key))
+        rows(self.autolog_wave, ("Profil de station", self.autolog_wave_profile))
+        form.addRow("URL de l’API v2", self.wavelog_api_url)
+        form.addRow("Jeton", self.wavelog_api_token)
+        form.addRow("Actualisation LoTW", self.wavelog_lotw_refresh)
+        wave_help = hint("Droits Wavelog requis · qso:write pour l’envoi, confirmation:read pour le filtre LoTW.")
+        form.addRow(wave_help)
+
+        def wave_fields():
+            read = self.unconfirmed_dxcc_only.isChecked()
+            show = self.autolog_wave.isChecked() or read or (
+                hasattr(self, "search") and "wavelog" in self.search.text().lower()
+            )
+            for field in (self.wavelog_api_url, self.wavelog_api_token, wave_help):
+                form.setRowVisible(field, show)
+            form.setRowVisible(self.wavelog_lotw_refresh, read)
+
+        self._show_wave_fields = wave_fields
+        self.autolog_wave.toggled.connect(wave_fields)
+        self.unconfirmed_dxcc_only.toggled.connect(wave_fields)
+        wave_fields()
+        rows(self.autolog_lotw, ("Station TQSL", self.autolog_location),
+             ("TQSL", _path_picker(self, self.autolog_tqsl_path, "TQSL (tqsl.exe)")),
+             ("", hint("TQSL signe et envoie les QSO avec ton certificat. Aucun mot de passe n’est enregistré.")))
+        rows(self.autolog_udp, ("Port local", self.autolog_udp_port),
+             ("", hint("Dans Log4OM, ajoute une entrée ADIF_MESSAGE sur ce port. L’UDP ne confirme pas la réception.")))
+        rows(self.autolog_adif, ("Destination", _path_picker(self, self.autolog_adif_path, "ADIF (*.adi *.adif)", save=True)),
+             ("", hint("Ajout en fin de fichier. Choisis un fichier distinct du journal WSJT-X.")))
+        self.logbook_status = hint("")
+        self.retry_logs = QPushButton("Réessayer les envois non confirmés")
+        self.retry_logs.setAutoDefault(False)
+        form.addRow(self.logbook_status)
+        form.addRow(self.retry_logs)
+        self.log_queue = getattr(self.parent(), "logbooks", None)
+        if self.log_queue:
+            self.log_queue.changed.connect(self._logbook_status)
+            self.retry_logs.clicked.connect(self._retry_logs)
+        self._logbook_status()
+
+    def _logbook_status(self):
+        queue = self.log_queue
+        message = queue.summary() if queue else ""
+        if queue and queue.failure_count:
+            message += "   " + self.language("Envois à vérifier · {}", queue.failure_count)
+        self.logbook_status.setText(message.strip())
+        self.logbook_status.setVisible(bool(message))
+        self.retry_logs.setVisible(bool(queue and queue.failure_count))
+        self.retry_logs.setEnabled(bool(queue and not queue.active))
+
+    def _retry_logs(self):
+        if self.settings() != self._settings:
+            Prompt.warning(self, "Carnets", "Applique d’abord les changements de préférences.")
+            return
+        answer = Prompt.question(self, "Carnets", "Vérifie les carnets avant de renvoyer les QSO non confirmés. Continuer ?",
+                                 QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
+                                 QMessageBox.StandardButton.Cancel)
+        if answer == QMessageBox.StandardButton.Yes:
+            self.log_queue.retry()
+
     def _journal_tab(self) -> SettingsPage:
         s = self._settings
         page = SettingsPage("Journal et outils", "Journal et outils")
+        self._logbook_controls(page)
         form = page.group("Carnet de trafic", "log ADIF WSJT-X cty.dat fichiers historique")
         self.adif_path = QLineEdit(s.wsjtx_log_path or "")
         self.adif_path.setPlaceholderText("Journal WSJT-X par défaut")

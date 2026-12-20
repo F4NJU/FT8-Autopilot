@@ -19,11 +19,13 @@ class IntegrationPanelMixin:
         self._wavelog_refresh_timer.start()
 
     def _refresh_wavelog_lotw(self) -> None:
+        if self._settings.autolog_wave and not self._settings.wavelog_unconfirmed_dxcc_only:
+            return
         if self._wavelog_lotw_poller is not None and self._wavelog_lotw_poller.isRunning():
             return
         if not self._settings.wavelog_api_url or not self._settings.wavelog_api_token:
             if self._settings.wavelog_unconfirmed_dxcc_only:
-                self.statusBar().showMessage("DXCC LoTW : renseigne l’URL et le jeton dans Préférences → Réponses → Wavelog et LoTW", 7000)
+                self.statusBar().showMessage("DXCC LoTW : renseigne l’URL et le jeton dans Préférences → Journal et outils → Wavelog", 7000)
             return
         from wsjtx_autopilot.wavelog import WavelogLotwCatalog
 

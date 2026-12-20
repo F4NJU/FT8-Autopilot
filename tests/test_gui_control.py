@@ -1119,7 +1119,7 @@ def test_preferences_search_opens_groups_without_searching_private_values() -> N
             ("SWR", "radio", dialog.ftx1_swr_limit),
             ("propagation", "bands", dialog.ftx1_propagation_filter),
             ("indicatifs speciaux", "reply", dialog.special_calls_api_key),
-            ("wavelog", "reply", dialog.wavelog_api_token),
+            ("wavelog", "journal", dialog.wavelog_api_token),
             ("adif", "journal", dialog.adif_path),
             ("udp", "station", dialog.udp_port),
         ):

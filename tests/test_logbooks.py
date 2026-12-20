@@ -1,0 +1,268 @@
+import json
+import socket
+import sys
+import time
+from dataclasses import replace
+from datetime import datetime, timedelta, timezone
+from io import BytesIO
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
+from urllib.parse import parse_qs
+
+import pytest
+from PySide6.QtWidgets import QApplication, QLineEdit
+
+from wsjtx_autopilot import logbooks
+from wsjtx_autopilot.config import SettingsStore, UserSettings
+from wsjtx_autopilot.gui.language import Language
+from wsjtx_autopilot.gui.logbook_queue import LogbookQueue, Outbox
+from wsjtx_autopilot.gui.main_window import MainWindow, SettingsDialog
+from wsjtx_autopilot.gui.window_frame import Prompt
+from wsjtx_autopilot.gui.worker import BackendWorker
+from wsjtx_autopilot.logging_setup import sanitize
+from wsjtx_autopilot.wsjtx.listener import ReceivedPacket
+from wsjtx_autopilot.wsjtx.models import PacketHeader, QsoLoggedPacket
+
+START = datetime(2026, 12, 21, 0, 59, 45, tzinfo=timezone(timedelta(hours=1)))
+QSO = QsoLoggedPacket(
+    PacketHeader(3, 5, "WSJT-X"), START + timedelta(seconds=45), "DL1ABC", "JO61", 14075123, "FT8",
+    "+02", "-12", "10", "Café <EOR>\n", "Jörg", START, "F4NJU", "F4NJU", "JN29", "", "", "",
+)
+
+
+@pytest.fixture
+def app():
+    return QApplication.instance() or QApplication([])
+
+
+def drain(app, queue):
+    end = time.monotonic() + 4
+    while queue.active or queue.timer.isActive():
+        app.processEvents()
+        time.sleep(0.005)
+        assert time.monotonic() < end
+
+
+def test_adif_utc_midnight_power_reports_and_ft4():
+    key, adi = logbooks.record(QSO, "f4nju")
+    assert key == "F4NJU|DL1ABC|20261220235945|20m|FT8"
+    assert "<QSO_DATE:8>20261220<TIME_ON:6>235945<QSO_DATE_OFF:8>20261221<TIME_OFF:6>000030" in adi
+    assert "<BAND:3>20m<FREQ:9>14.075123<MODE:3>FT8" in adi
+    assert "<RST_SENT:3>+02<RST_RCVD:3>-12" in adi
+    assert "<TX_PWR:2>10<NAME:4>Jorg" in adi
+    assert adi.isascii() and adi.count("<EOR>") == 1
+    assert "<MODE:4>MFSK<SUBMODE:3>FT4" in logbooks.record(replace(QSO, mode="FT4"), "F4NJU")[1]
+
+
+@pytest.mark.parametrize("changes", [
+    {"my_call": ""}, {"my_call": "F0XXX"}, {"dx_call": ""}, {"tx_frequency": 0},
+    {"time_off": START - timedelta(seconds=10)}, {"dx_call": "DL1<EOR>"},
+])
+def test_bad_or_foreign_qso_never_reaches_a_logbook(changes):
+    with pytest.raises(ValueError):
+        logbooks.record(replace(QSO, **changes), "F4NJU")
+
+
+def test_online_requests_and_responses_do_not_overwrite_or_expose_keys():
+    s = UserSettings(autolog_qrz=True, autolog_qrz_api_key="secret+key&", autolog_wave=True,
+                     wavelog_api_url="https://example.test/radio/index.php/api/v2", wavelog_api_token="private",
+                     autolog_wave_profile=7)
+    assert logbooks.validate(s) is None
+    qrz, wave = logbooks.destinations(s)
+    adi = logbooks.record(QSO, s.local_callsign)[1]
+    with patch.object(logbooks, "build_opener") as build:
+        send = build.return_value.open
+        send.side_effect = [
+            BytesIO(b"RESULT=OK&COUNT=1&LOGID=38"), BytesIO(b"RESULT=FAIL&REASON=duplicate"),
+            BytesIO(b"RESULT=AUTH"), BytesIO(b'{"data":{"imported":1,"skipped":0}}'),
+            BytesIO(b'{"data":{"imported":0,"skipped":1}}'), BytesIO(b"not-json"), TimeoutError("private"),
+        ]
+        assert logbooks.deliver(qrz, adi) == "ok"
+        request = send.call_args.args[0]
+        assert request.full_url == "https://logbook.qrz.com/api"
+        assert request.get_method() == "POST" and request.get_header("User-agent").startswith("FT8-AutoPilot/")
+        assert parse_qs(request.data.decode()) == {"ACTION": ["INSERT"], "ADIF": [adi], "KEY": ["secret+key&"]}
+        assert logbooks.deliver(qrz, adi) == "rejected"
+        assert logbooks.deliver(qrz, adi) == "auth"
+        assert logbooks.deliver(wave, adi) == "ok"
+        request = send.call_args.args[0]
+        assert request.full_url == "https://example.test/radio/index.php/api/v2/qso"
+        assert request.get_header("Authorization") == "Bearer private"
+        assert json.loads(request.data) == {"station_profile_id": 7, "import_type": "adif", "adif": adi}
+        assert logbooks.deliver(wave, adi) == "duplicate"
+        assert logbooks.deliver(wave, adi) == "invalid"
+        assert logbooks.deliver(wave, adi) == "offline"
+    assert "private" not in repr(wave) and "secret+key" not in repr(qrz)
+    assert "private" not in str(sanitize(s)) and "secret+key" not in str(sanitize(s))
+    assert logbooks._NoRedirect().redirect_request(None, None, 307, "", {}, "https://example.test") is None
+
+
+def test_log4om_loopback_sends_a_single_adif_record():
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as receiver:
+        receiver.bind(("127.0.0.1", 0))
+        receiver.settimeout(2)
+        dest = logbooks.Destination("udp", str(receiver.getsockname()[1]))
+        adi = logbooks.record(QSO, "F4NJU")[1]
+        assert logbooks.deliver(dest, adi) == "sent"
+        assert receiver.recv(8192) == adi.encode("ascii")
+
+
+def test_tqsl_uses_selected_location_and_no_cleartext_password(tmp_path, monkeypatch):
+    # No TQSL process, private certificate or network is used.
+    monkeypatch.setattr(logbooks.tempfile, "tempdir", str(tmp_path))
+    adi = logbooks.record(QSO, "F4NJU")[1]
+    target = logbooks.Destination("lotw", "C:/Program Files/TrustedQSL/tqsl.exe", profile="Home QTH")
+    paths = []
+
+    def run(args, **kwargs):
+        assert args[:-1] == [target.address, "-d", "-u", "-a", "compliant", "-x", "-l", "Home QTH"]
+        paths.append(Path(args[-1]))
+        assert paths[-1].read_text().strip() == adi
+        assert kwargs["timeout"] and not kwargs.get("shell")
+        return SimpleNamespace(returncode=0)
+
+    with patch.object(logbooks.subprocess, "run", run):
+        assert logbooks.deliver(target, adi) == "ok"
+    assert not paths[0].exists()
+
+
+def test_log_settings_validation_and_windows_secret_storage(tmp_path):
+    store = SettingsStore(tmp_path / "settings.json")
+    s = UserSettings()
+    assert not logbooks.destinations(s)
+    assert logbooks.validate(replace(s, autolog_udp=True, autolog_udp_port=s.udp_port))[0] == "autolog_udp_port"
+    for url in ("http://example.test", "https://user:pw@example.test", "https://[bad", ""):
+        assert logbooks.validate(replace(s, autolog_wave=True, wavelog_api_url=url))[0] == "wavelog_api_url"
+    assert logbooks.validate(replace(s, autolog_adif=True, autolog_adif_path=str(tmp_path / "wsjtx_log.adi")))
+    s.autolog_qrz = True
+    s.autolog_qrz_api_key = "private-qrZ"
+    s.wavelog_api_token = "private-wave"
+    store.save(s)
+    assert store.load() == s
+    if sys.platform == "win32":
+        assert "private-" not in store.path.read_text()
+    store.path.write_text('{"autolog_qrz":"false", "autolog_qrz_api_key":"dpapi:broken"}')
+    assert not store.load().autolog_qrz and not store.load().autolog_qrz_api_key
+
+
+def test_queue_restarts_without_replay_or_sending_to_another_account(tmp_path):
+    db = tmp_path / "queue.sqlite"
+    key, adi = logbooks.record(QSO, "F4NJU")
+    old = logbooks.Destination("qrz", "https://example.test", "private-key")
+    new = replace(old, token="other")
+    original, changed = old.identity("F4NJU"), new.identity("F4NJU")
+    out = Outbox(db)
+    out.enqueue([original, "adif"], key, adi)
+    out = Outbox(db)
+    assert not out.take([changed])
+    assert out.take([original]) == (original, key, adi)
+    assert not out.take([original])
+    out.finish(original, key, "offline")
+    assert out.take(["adif"]) == ("adif", key, adi)
+    out.finish("adif", key, "ok")
+    out.enqueue([original, "adif"], key, adi)
+    assert not out.take([original, "adif"])
+    assert out.failures([changed], retry=True) == 0
+    assert out.failures([original], retry=True) == 1
+    assert out.take([original]) == (original, key, adi)
+    out.finish(original, key, "ok")
+    assert not out.take([original, "adif"])
+    assert b"private-key" not in db.read_bytes()
+
+
+def test_only_new_local_qsos_are_delivered_and_failure_is_independent(tmp_path, app):
+    queue = LogbookQueue(tmp_path / "out.sqlite", Language())
+    settings = UserSettings(autolog_adif=True, autolog_adif_path=str(tmp_path / "out.adi"),
+                            autolog_qrz=True, autolog_qrz_api_key="not-real")
+    queue.configure(UserSettings())
+    queue.received(QSO, "127.0.0.1")
+    assert not queue.outbox.path.exists()
+    queue.configure(settings)
+    queue.received(QSO, "192.0.2.15")
+    queue.received(replace(QSO, my_call="OTHER"), "127.0.0.1")
+    with patch.object(logbooks, "_post", side_effect=["offline", "ok"]) as post:
+        queue.received(QSO, "127.0.0.1")
+        queue.received(QSO, "127.0.0.1")
+        drain(app, queue)
+        assert post.call_count == queue.failure_count == 1
+        assert "non confirmé" in queue.summary()
+        queue.language.choose("en")
+        assert "unconfirmed" in queue.summary()
+        queue.retry()
+        drain(app, queue)
+        assert post.call_count == 2 and queue.failure_count == 0
+    assert (tmp_path / "out.adi").read_text().count("<EOR>") == 1
+    assert queue.stop()
+
+
+def test_preferences_validate_credentials_and_retranslate(app):
+    dialog = SettingsDialog(UserSettings())
+    dialog.show_page("journal")
+    dialog.show()
+    try:
+        assert dialog.autolog_qrz_api_key.isHidden()
+        dialog.autolog_qrz.click()
+        with patch.object(Prompt, "warning") as warn:
+            assert not dialog._apply()
+            assert warn.called
+        dialog.autolog_qrz_api_key.setText("not-real")
+        assert dialog.autolog_qrz_api_key.echoMode() == QLineEdit.EchoMode.Password
+        s = dialog.settings()
+        dialog.language.choose("en")
+        assert dialog.settings() == s and dialog.autolog_adif.text() == "Separate ADIF file"
+        assert dialog._apply()
+    finally:
+        dialog.close()
+
+
+def test_worker_to_file_without_radio_restart_or_duplicate(tmp_path, monkeypatch, app):
+    monkeypatch.setenv("APPDATA", str(tmp_path / "roaming"))
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local"))
+    monkeypatch.setattr(BackendWorker, "start", lambda self: None)
+    for name in ("_refresh_special_calls", "_start_pskreporter_mqtt", "_refresh_space_weather", "_check_for_updates"):
+        monkeypatch.setattr(MainWindow, name, lambda self: None)
+    store = SettingsStore(tmp_path / "settings.json")
+    store.save(UserSettings(udp_port=0, discord_presence_enabled=False))
+    main = MainWindow(store)
+    restarts = []
+    main.apply_settings_requested.connect(restarts.append)
+    path = tmp_path / "output.adi"
+    try:
+        main._apply_settings(replace(main._settings, autolog_adif=True, autolog_adif_path=str(path)))
+        assert not restarts
+        source = BackendWorker(UserSettings(udp_port=0, discord_presence_enabled=False,
+                                            launch_wsjtx_with_autopilot=False, sync_adif_on_startup=False))
+        source.logbook_qso.connect(main.logbooks.received)
+        source._open_backend()
+        try:
+            for _ in range(2):
+                packet = ReceivedPacket(QSO, ("127.0.0.1", 2222))
+                source._publish_runtime_state(packet, START)
+        finally:
+            source._close_backend()
+        drain(app, main.logbooks)
+        assert path.read_text().count("<EOR>") == 1
+        assert main.logbooks.summary().startswith("ADIF DL1ABC")
+    finally:
+        main.close()
+        app.processEvents()
+
+
+def test_missing_tqsl_does_not_block_another_logbook(tmp_path, app):
+    queue = LogbookQueue(tmp_path / "out.sqlite", Language())
+    queue.configure(UserSettings(autolog_lotw=True, autolog_adif=True, autolog_adif_path=str(tmp_path / "other.adi")))
+    queue.received(QSO, "127.0.0.1")
+    drain(app, queue)
+    assert (tmp_path / "other.adi").read_text().endswith("<EOR>\n")
+    assert queue.stop()
+
+
+def test_radio_profile_write_preserves_logbook_configuration(tmp_path, monkeypatch, app):
+    monkeypatch.setenv("APPDATA", str(tmp_path / "roaming"))
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local"))
+    backend = BackendWorker(UserSettings())
+    store = SettingsStore()
+    store.save(UserSettings(autolog_qrz=True, autolog_qrz_api_key="new-key"))
+    backend._persist_ftx1_band_profiles({"20m": {"tx_audio_attenuation": 25}})
+    assert store.load().autolog_qrz_api_key == "new-key"
