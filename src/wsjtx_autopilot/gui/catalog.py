@@ -418,4 +418,9 @@ ENGLISH = {
     "inconnue": "unknown",
     "Défilement à gauche": "Scroll Left",
     "Défilement à droite": "Scroll Right",
+    "Appel direct": "Direct call",
+    "Indicatif spécial": "Special callsign",
+    "Nouveau DXCC LoTW": "New LoTW DXCC",
+    "Score de base": "Base score",
+    "Priorité {}": "Priority {}",
 }

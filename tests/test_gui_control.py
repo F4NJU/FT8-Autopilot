@@ -886,6 +886,8 @@ def test_main_window_displays_adaptive_state_and_emits_reset(tmp_path, monkeypat
     application = QApplication.instance() or QApplication([])
     store = SettingsStore(tmp_path / "settings.json")
     store.save(UserSettings(udp_port=0))
+    # Keep the startup snapshot from racing the simulated AP1 state below.
+    monkeypatch.setattr(BackendWorker, "start", lambda self: None)
     window = MainWindow(store)
     resets = []
     window.reset_adaptive_requested.connect(lambda: resets.append(True))
@@ -919,6 +921,11 @@ def test_main_window_displays_adaptive_state_and_emits_reset(tmp_path, monkeypat
         assert window.opportunity_status.text() == (
             "Viables  2     ·     Sans nouvelle station  00:47 / 03:00     ·     Bascule  02:13"
         )
+        window.language.choose("en")
+        assert window.ap1_status.text() == "AP1 available"
+        assert window.next_band_status.text() == "Next band  ·  17m"
+        assert window.adaptive_status.text() == "20m → 17m"
+        window.language.choose("fr")
         next(button for button in window.findChildren(type(window.arm_button)) if button.text() == "Réinitialiser la stratégie").click()
         assert resets == [True]
     finally:

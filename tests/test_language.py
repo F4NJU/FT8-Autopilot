@@ -98,3 +98,16 @@ def test_confirmation_keeps_cancel_default_in_english(window):
     assert answer == buttons.Cancel
     assert labels[0] == "Band changes" and labels[2] == "Cancel"
     assert "20m" in labels[1] and "expirée" not in labels[1]
+
+
+def test_live_candidate_message_follows_language_and_preserves_callsign(window):
+    status = window.statusBar()
+    status.show_candidate("F4ABC", "DIRECT_CALLER")
+    assert "Appel direct prioritaire" in status.currentMessage()
+    window.language.choose("en")
+    assert "F4ABC (Priority direct call)" in status.currentMessage()
+    assert window.language.score("PREFERRED_DXCC_ON +1000, SIGNAL +25") == "Priority DXCC ON +1000, Signal +25"
+    status.showMessage("Liaison UDP établie")
+    window.language.choose("fr")
+    assert status.currentMessage() == "Liaison UDP établie"
+    assert window.language.score("DIRECT_CALL +50") == "Appel direct +50"

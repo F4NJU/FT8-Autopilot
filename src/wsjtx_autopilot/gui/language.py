@@ -75,6 +75,25 @@ class Language(QObject):
             return self("activité {} ignorée", reason.removesuffix(" activity ignored"))
         return self(reason)
 
+    def score(self, detail: str) -> str:
+        labels = {
+            "DIRECT_CALL": "Appel direct",
+            "SPECIAL_CALL": "Indicatif spécial",
+            "NEW_LOTW_DXCC": "Nouveau DXCC LoTW",
+            "FAVORABLE_PATH": "Chemin favorable",
+            "SIGNAL": "Signal",
+            "base": "Score de base",
+        }
+        parts = []
+        for component in detail.split(", "):
+            key, space, points = component.partition(" ")
+            if key.startswith("PREFERRED_"):
+                label = self("Priorité {}", key.removeprefix("PREFERRED_").replace("_", " "))
+            else:
+                label = self(labels.get(key, key))
+            parts.append(label + space + points)
+        return ", ".join(parts)
+
     def message(self, source: str) -> str:
         """Localize known lines or diagnostic prefixes, keeping technical details intact."""
         if source.startswith("SWR SAFETY FINAL - "):
@@ -137,15 +156,24 @@ class StationStatusBar(QStatusBar):
         self.language = language
         self._source = ""
         self._temporary = False
+        self._candidate = None
         language.changed.connect(self._refresh)
 
     def showMessage(self, message: str, timeout: int = 0):
+        self._candidate = None
         self._source = message
         self._temporary = bool(timeout)
         super().showMessage(self.language.message(message), timeout)
 
+    def show_candidate(self, station: str, kind: str):
+        self._candidate = (station, kind)
+        label = self.language("Appel direct prioritaire") if kind == "DIRECT_CALLER" else kind
+        super().showMessage(self.language("Station candidate · {} ({}) · En attente du prochain décodage", station, label))
+
     def _refresh(self):
-        if self._temporary:
+        if self._candidate:
+            self.show_candidate(*self._candidate)
+        elif self._temporary:
             self.clearMessage()
         elif self._source:
             self.showMessage(self._source)

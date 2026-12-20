@@ -281,10 +281,7 @@ class ActivityPanelMixin:
         if row is None:
             return
         if event.kind is EngineEventKind.CANDIDATE_ADDED:
-            kind = self.language("Appel direct prioritaire") if row.kind == "DIRECT_CALLER" else row.kind
-            self.statusBar().showMessage(
-                self.language("Station candidate · {} ({}) · En attente du prochain décodage", row.station, kind)
-            )
+            self.statusBar().show_candidate(row.station, row.kind)
         target = self._candidate_rows.get(row.station)
         if target is None:
             target = self.candidates.rowCount()
@@ -303,7 +300,7 @@ class ActivityPanelMixin:
                 item.setBackground(QColor("#173f37"))
             self.candidates.setItem(target, column, item)
         if event.kind is EngineEventKind.CANDIDATE_SELECTED:
-            self.statusBar().showMessage(self.language("Station sélectionnée · {} · {}", row.station, row.score_detail), 8000)
+            self.statusBar().showMessage(self.language("Station sélectionnée · {} · {}", row.station, self.language.score(row.score_detail)), 8000)
 
     def _update_pending_direct_label(self) -> None:
         count = len(self._pending_direct_stations)
