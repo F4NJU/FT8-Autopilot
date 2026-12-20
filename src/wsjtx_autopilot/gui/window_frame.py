@@ -5,10 +5,11 @@ from __future__ import annotations
 from functools import partial
 
 from PySide6.QtCore import QEvent, QSize, Qt
-from PySide6.QtGui import QColor, QIcon, QPainter, QPen, QRegion
-from PySide6.QtWidgets import QApplication, QFrame, QHBoxLayout, QLabel, QMessageBox, QToolButton, QWidget
+from PySide6.QtGui import QActionGroup, QColor, QIcon, QPainter, QPen, QRegion
+from PySide6.QtWidgets import QApplication, QFrame, QHBoxLayout, QLabel, QMenu, QMessageBox, QToolButton, QWidget
 
 from .instruments import station_mark, symbol
+from .language import Language
 
 _FRAME_STYLE = """
 QFrame#pilotBar {
@@ -25,6 +26,14 @@ QFrame#pilotBar QToolButton {
 QFrame#pilotBar QToolButton:hover { background: #304158; }
 QFrame#pilotBar QToolButton:pressed { background: #44546b; }
 QFrame#pilotBar QToolButton:focus { border-color: #ccf866; }
+QFrame#pilotBar QToolButton#languageButton {
+    color: #ccf866; font: bold 12px "Segoe UI"; padding: 4px 6px; border-color: #3a485b;
+}
+QToolButton#languageButton::menu-indicator { image: none; }
+QMenu#languageMenu { background: #1b2330; color: #e7edf5; border: 1px solid #46556b; padding: 4px; }
+QMenu#languageMenu::item { padding: 7px 22px; border-radius: 3px; }
+QMenu#languageMenu::item:checked { color: #ccf866; }
+QMenu#languageMenu::item:selected { background: #304158; }
 QFrame#pilotBar QToolButton#closeWindow:hover { background: #cb3549; }
 QFrame#pilotBar QToolButton#closeWindow:pressed { background: #a42539; }
 QFrame#pilotBar QToolButton#updateButton[available='true'] {
@@ -121,6 +130,7 @@ class WindowBar(QFrame):
         self.setObjectName("pilotBar")
         self.setStyleSheet(_FRAME_STYLE)
         self.setFixedHeight(50 if main else 44)
+        self.language = getattr(owner, "language", None) or Language()
         self._press = None
         self.actions = QHBoxLayout()
         self.actions.setSpacing(4)
@@ -148,9 +158,30 @@ class WindowBar(QFrame):
         row.addWidget(_DragHandle(), 1)
         if main:
             row.addLayout(self.actions)
-            row.addSpacing(6)
+        if not fixed:
+            row.addSpacing(5)
+            self.language_button = QToolButton()
+            self.language_button.setObjectName("languageButton")
+            self.language_button.setIcon(symbol("globe"))
+            self.language_button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+            self.language_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+            menu = QMenu(self.language_button)
+            menu.setObjectName("languageMenu")
+            group = QActionGroup(menu)
+            for code, name in (("fr", "Français"), ("en", "English")):
+                action = group.addAction(name)
+                action.setData(code)
+                action.setCheckable(True)
+                menu.addAction(action)
+            menu.triggered.connect(self._select_language)
+            self.language_button.setMenu(menu)
+            self.language.changed.connect(self._update_language)
+            self._update_language()
+            row.addWidget(self.language_button)
+            row.addSpacing(5)
             row.addWidget(self._divider())
             row.addSpacing(4)
+        if main:
             self.minimize = self._button("minimize", "Réduire", owner.showMinimized)
             row.addWidget(self.minimize)
         self.maximize = None
@@ -161,6 +192,16 @@ class WindowBar(QFrame):
             owner.installEventFilter(self)
         self.close_button = self._button("closeWindow", "Fermer", owner.close)
         row.addWidget(self.close_button)
+
+    def _select_language(self, action):
+        self.language.choose(action.data())
+
+    def _update_language(self):
+        self.language_button.setText(self.language.code.upper())
+        self.language_button.setToolTip(self.language("Langue"))
+        self.language_button.setAccessibleName(self.language("Langue"))
+        for action in self.language_button.menu().actions():
+            action.setChecked(action.data() == self.language.code)
 
     @staticmethod
     def _divider():
@@ -186,7 +227,7 @@ class WindowBar(QFrame):
         kind = event.type()
         if kind in (QEvent.Type.Show, QEvent.Type.WindowStateChange):
             maximized = owner.isMaximized()
-            label = "Restaurer" if maximized else "Agrandir"
+            label = self.language("Restaurer" if maximized else "Agrandir")
             self.maximize.setIcon(symbol("restore" if maximized else "maximize"))
             self.maximize.setToolTip(label)
             self.maximize.setAccessibleName(label)
@@ -203,7 +244,7 @@ class WindowBar(QFrame):
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
-        style = (Qt.ToolButtonStyle.ToolButtonIconOnly if self.width() < 990
+        style = (Qt.ToolButtonStyle.ToolButtonIconOnly if self.width() < 1040
                  else Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
         for i in range(self.actions.count()):
             action = self.actions.itemAt(i).widget()
@@ -250,17 +291,21 @@ class WindowBar(QFrame):
 
 def _message(icon, parent, title, text, buttons=QMessageBox.StandardButton.Ok, default=None):
     """Preserve QMessageBox button roles, escape semantics and confirmation defaults."""
-    box = QMessageBox(icon, title, text, buttons, parent)
+    language = getattr(parent, "language", None) or Language()
+    title = language(title)
+    box = QMessageBox(icon, title, language.message(text), buttons, parent)
+    box.language = language
     box.setOption(QMessageBox.Option.DontUseNativeDialog, True)
     box.setTextFormat(Qt.TextFormat.PlainText)
     for role, name in ((QMessageBox.StandardButton.Yes, "Oui"), (QMessageBox.StandardButton.Cancel, "Annuler"),
                        (QMessageBox.StandardButton.Open, "Ouvrir")):
         if button := box.button(role):
-            button.setText(name)
+            button.setText(language(name))
     if default is not None:
         box.setDefaultButton(default)
     bar = WindowBar(box, caption=title, fixed=True)
     box.layout().setMenuBar(bar)
+    language.apply(box)
     box.setMinimumWidth(bar.minimumSizeHint().width())
     try:
         box.exec()

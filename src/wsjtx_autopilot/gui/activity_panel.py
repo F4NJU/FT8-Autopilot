@@ -80,7 +80,7 @@ class ActivityPanelMixin:
         self._rare_worked_rows: dict[tuple[str, str], int] = {}
         # Candidate events remain handled in the background for status messages,
         # so replacing the visual panel cannot affect radio-control behavior.
-        self.pending_direct_label = QLabel("Pending Direct Calls: 0")
+        self.pending_direct_label = QLabel()
         self._pending_direct_stations: set[str] = set()
         self.candidates = QTableWidget(0, 5)
         self.candidates.setHorizontalHeaderLabels(["CALL", "SNR", "DXCC", "CONT", "SCORE"])
@@ -91,9 +91,9 @@ class ActivityPanelMixin:
         for column in range(5):
             candidate_header.setSectionResizeMode(column, QHeaderView.ResizeMode.ResizeToContents)
         self.candidates.setContextMenuPolicy(Qt.ContextMenuPolicy.ActionsContextMenu)
-        ignore = QAction(f"Ignore for {self._settings.ignore_minutes} minutes", self.candidates)
+        ignore = QAction(self.candidates)
         ignore.triggered.connect(self._ignore_selected)
-        blacklist = QAction("Add to blacklist", self.candidates)
+        blacklist = QAction(self.candidates)
         blacklist.triggered.connect(self._blacklist_selected)
         self.candidates.addAction(ignore)
         self.candidates.addAction(blacklist)
@@ -102,8 +102,21 @@ class ActivityPanelMixin:
         layout.addWidget(self.rare_worked_summary)
         return panel
 
+    def _translate_activity(self):
+        ignore, blacklist = self.candidates.actions()
+        ignore.setText(self.language("Ignorer pendant {} min", self._settings.ignore_minutes))
+        blacklist.setText(self.language("Ajouter à la liste noire"))
+        self._update_pending_direct_label()
+        self.session_map_button.setText(self.language("Carte QSO · {}", len(self._session_qso_points)))
+        for row in range(self.rare_worked.rowCount()):
+            item = self.rare_worked.item(row, 3)
+            if item:
+                item.setText(self.language(item.data(Qt.ItemDataRole.UserRole)))
+        if self.rare_worked.rowCount():
+            self._update_rare_summary()
+
     def _toggle_diagnostics(self, expanded: bool) -> None:
-        self.show_details.setText("Décisions  −" if expanded else "Décisions  +")
+        self.show_details.setText(self.language("Décisions  −" if expanded else "Décisions  +"))
         self.session_diagnostics.setVisible(expanded)
         self.session_diagnostic_log.setVisible(expanded)
         self._fit_session_details()
@@ -115,6 +128,7 @@ class ActivityPanelMixin:
         self.session_diagnostic_log.setMaximumHeight(16777215 if compact else 59)
 
     def _show_session_diagnostics(self, snapshot: dict[str, object]) -> None:
+        self._last_session = snapshot
         selected = int(snapshot.get("candidates_selected", 0))
         sent = int(snapshot.get("replies_sent", 0))
         completed = int(snapshot.get("qso_completed", 0))
@@ -128,13 +142,17 @@ class ActivityPanelMixin:
         success_text = "—" if success_rate is None else f"{int(success_rate)} %"
         for metric, value in zip(self.metrics, (selected, sent, completed, success_text)):
             metric.setText(str(value))
-        self.session_diagnostics.setText(
-            f"Écartées {refused} (occupées {busy})  ·  Refus WSJT-X {local_rejections}  ·  Échecs {failures}"
-            f"  ·  Watchdogs AutoPilot {auto_watchdog} / WSJT-X {wsjtx_watchdog}"
-        )
+        self.session_diagnostics.setText(self.language(
+            "Écartées {} (occupées {})  ·  Refus WSJT-X {}  ·  Échecs {}  ·  Watchdogs AutoPilot {} / WSJT-X {}",
+            refused, busy, local_rejections, failures, auto_watchdog, wsjtx_watchdog,
+        ))
         recent = snapshot.get("recent", ())
         if isinstance(recent, (tuple, list)):
-            self.session_diagnostic_log.setPlainText("\n".join(str(item) for item in recent[:3]))
+            lines = []
+            for item in recent[:3]:
+                station, sep, decision = str(item).partition(" · ")
+                lines.append(station + sep + self.language(decision) if sep else self.language.message(station))
+            self.session_diagnostic_log.setPlainText("\n".join(lines))
 
     def _add_rare_station_worked(self, callsign: str, band: str) -> None:
         key = (callsign.upper(), band.lower())
@@ -161,7 +179,7 @@ class ActivityPanelMixin:
             self._rare_worked_rows[key] = row
         timestamp = observed_at.strftime("%H:%M") if isinstance(observed_at, datetime) else datetime.now().strftime("%H:%M")
         state = self.rare_worked.item(row, 3)
-        status = state.text() if state is not None and state.text() == "TRAVAILLÉ" else "VU MQTT"
+        status = "TRAVAILLÉ" if state is not None and state.data(Qt.ItemDataRole.UserRole) == "TRAVAILLÉ" else "VU MQTT"
         for column, value in enumerate((timestamp, callsign, band, status)):
             self._set_rare_cell(row, column, value)
         self._update_rare_summary()
@@ -181,7 +199,7 @@ class ActivityPanelMixin:
             self._rare_worked_rows[key] = row
         timestamp = observed_at.strftime("%H:%M") if isinstance(observed_at, datetime) else datetime.now().strftime("%H:%M")
         state = self.rare_worked.item(row, 3)
-        status = state.text() if state is not None and state.text() == "TRAVAILLÉ" else "DXCC MQTT"
+        status = "TRAVAILLÉ" if state is not None and state.data(Qt.ItemDataRole.UserRole) == "TRAVAILLÉ" else "DXCC MQTT"
         for column, value in enumerate((timestamp, callsign, band, status)):
             self._set_rare_cell(row, column, value)
         self._update_rare_summary()
@@ -191,6 +209,8 @@ class ActivityPanelMixin:
         if column != 1:
             item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
         if column == 3:
+            item.setData(Qt.ItemDataRole.UserRole, value)
+            item.setText(self.language(value))
             item.setForeground(QColor({"TRAVAILLÉ": LIME, "VU MQTT": ICE}.get(value, MINT)))
         elif column == 0:
             item.setForeground(QColor("#a9bace"))
@@ -201,20 +221,20 @@ class ActivityPanelMixin:
         rare_seen = sum(
             1
             for row in range(seen)
-            if (item := self.rare_worked.item(row, 3)) is not None and item.text() == "VU MQTT"
+            if (item := self.rare_worked.item(row, 3)) is not None and item.data(Qt.ItemDataRole.UserRole) == "VU MQTT"
         )
         dxcc_seen = sum(
             1
             for row in range(seen)
-            if (item := self.rare_worked.item(row, 3)) is not None and item.text() == "DXCC MQTT"
+            if (item := self.rare_worked.item(row, 3)) is not None and item.data(Qt.ItemDataRole.UserRole) == "DXCC MQTT"
         )
         worked = sum(
             1
             for row in range(seen)
-            if (item := self.rare_worked.item(row, 3)) is not None and item.text() == "TRAVAILLÉ"
+            if (item := self.rare_worked.item(row, 3)) is not None and item.data(Qt.ItemDataRole.UserRole) == "TRAVAILLÉ"
         )
         self.rare_worked_summary.setText(
-            f"MQTT  {rare_seen} rares  ·  {dxcc_seen} DXCC à confirmer  ·  {worked} QSO"
+            self.language("MQTT  {} rares  ·  {} DXCC à confirmer  ·  {} QSO", rare_seen, dxcc_seen, worked)
         )
 
     def _add_activity(self, row: ActivityRow) -> None:
@@ -250,20 +270,20 @@ class ActivityPanelMixin:
         if event.kind is EngineEventKind.PENDING_DIRECT_ADDED:
             self._pending_direct_stations.add(event.station)
             self._update_pending_direct_label()
-            self.statusBar().showMessage(f"Pending Direct Call: {event.station}", 5000)
+            self.statusBar().showMessage(self.language("Appel direct en attente · {}", event.station), 5000)
         elif event.kind is EngineEventKind.PENDING_DIRECT_REMOVED:
             self._pending_direct_stations.discard(event.station)
             self._update_pending_direct_label()
         row = CandidateRow.from_engine_event(event)
         if event.kind is EngineEventKind.CANDIDATE_REFUSED:
-            self.statusBar().showMessage(f"Refused {event.station or '-'}: {event.reason}", 5000)
+            self.statusBar().showMessage(self.language("Station écartée · {} · {}", event.station or "-", self.language.reason(event.reason)), 5000)
             return
         if row is None:
             return
         if event.kind is EngineEventKind.CANDIDATE_ADDED:
-            kind = "DIRECT CALL / priority override" if row.kind == "DIRECT_CALLER" else row.kind
+            kind = self.language("Appel direct prioritaire") if row.kind == "DIRECT_CALLER" else row.kind
             self.statusBar().showMessage(
-                f"Candidate {row.station} ({kind}) - waiting for decode window..."
+                self.language("Station candidate · {} ({}) · En attente du prochain décodage", row.station, kind)
             )
         target = self._candidate_rows.get(row.station)
         if target is None:
@@ -283,16 +303,16 @@ class ActivityPanelMixin:
                 item.setBackground(QColor("#173f37"))
             self.candidates.setItem(target, column, item)
         if event.kind is EngineEventKind.CANDIDATE_SELECTED:
-            self.statusBar().showMessage(f"Selected {row.station}: {row.score_detail}", 8000)
+            self.statusBar().showMessage(self.language("Station sélectionnée · {} · {}", row.station, row.score_detail), 8000)
 
     def _update_pending_direct_label(self) -> None:
         count = len(self._pending_direct_stations)
         next_station = next(iter(sorted(self._pending_direct_stations)), "-")
-        suffix = f" | Next: {next_station}" if count else ""
-        self.pending_direct_label.setText(f"Pending Direct Calls: {count}{suffix}")
+        suffix = self.language("  ·  Suivante {}", next_station) if count else ""
+        self.pending_direct_label.setText(self.language("Appels directs en attente · {}", count) + suffix)
 
     def _show_connection(self, connected: bool) -> None:
-        self.connection.setText("WSJT-X connecté" if connected else "WSJT-X hors ligne")
+        self.connection.setText(self.language("WSJT-X connecté" if connected else "WSJT-X hors ligne"))
         if not connected:
             self.decode_scale.clear()
             self.frequency.setText("— MHz")
@@ -307,8 +327,8 @@ class ActivityPanelMixin:
         if self._armed != armed:
             LOGGER.warning("[GUI] ARM state divergence backend_armed=%s ui_armed=%s; resynchronizing", armed, self._armed)
         self._armed = armed
-        self.arm_button.setText("DÉSARMER" if armed else "ARMER")
-        self.arm_button.setToolTip("Désarmer immédiatement" if armed else "Autoriser le contrôle de WSJT-X après confirmation")
+        self.arm_button.setText(self.language("DÉSARMER" if armed else "ARMER"))
+        self.arm_button.setToolTip(self.language("Désarmer immédiatement" if armed else "Autoriser le contrôle de WSJT-X après confirmation"))
         self.arm_button.setProperty("armed", armed)
         self.arm_button.style().unpolish(self.arm_button)
         self.arm_button.style().polish(self.arm_button)
@@ -328,7 +348,7 @@ class ActivityPanelMixin:
     def _display_tx_state(self, state: str) -> None:
         if state == self.tx_state.property("state"):
             return
-        self.tx_state.setText("TX prêt" if state == "TX ENABLED" else state)
+        self.tx_state.setText(self.language("TX prêt" if state == "TX ENABLED" else state))
         self.tx_state.setProperty("state", state)
         self.tx_state.style().unpolish(self.tx_state)
         self.tx_state.style().polish(self.tx_state)
@@ -346,7 +366,7 @@ class ActivityPanelMixin:
         if not isinstance(point, SessionQsoMapPoint):
             return
         self._session_qso_points.append(point)
-        self.session_map_button.setText(f"Carte QSO · {len(self._session_qso_points)}")
+        self.session_map_button.setText(self.language("Carte QSO · {}", len(self._session_qso_points)))
         self._refresh_session_qso_map()
 
     def _show_session_qso_map(self) -> None:

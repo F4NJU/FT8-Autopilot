@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (
 from wsjtx_autopilot.config import ActivityPolicy, DirectCallPolicy, UserSettings
 
 from .instruments import symbol
+from .language import Language
 from .settings_pages import PREFERENCES_STYLE, hint, normalized
 from .settings_tabs import SettingsTabsMixin
 from .settings_widgets import _csv_set
@@ -48,6 +49,7 @@ class SettingsDialog(QDialog, SettingsTabsMixin):
     def __init__(self, settings: UserSettings, parent: QWidget | None = None, ap1_available: bool = True) -> None:
         super().__init__(parent)
         self.setWindowTitle("Préférences · AutoPilot")
+        self.language = getattr(parent, "language", None) or Language()
         self.title_bar = WindowBar(self, caption="Préférences")
         self.setObjectName("preferences")
         self.setStyleSheet(PREFERENCES_STYLE)
@@ -128,6 +130,28 @@ class SettingsDialog(QDialog, SettingsTabsMixin):
         footer.addWidget(self.buttons)
         root.addLayout(footer)
         self._initial = self._values()
+        self.language.changed.connect(self._translate)
+        self._translate()
+
+    def _translate(self):
+        self.language.apply(self)
+        # An unknown Hamlib ID uses a generated caption. Preserve any model search in progress.
+        index = self.hamlib_radio.findData(self._settings.hamlib_rig_model)
+        if index >= 0:
+            label = self.hamlib_radio.itemText(index)
+            if label in {f"Modèle Hamlib {self._settings.hamlib_rig_model}", f"Hamlib model {self._settings.hamlib_rig_model}"}:
+                current = self.hamlib_radio.currentText()
+                self.hamlib_radio.setItemText(index, self.language("Modèle Hamlib {}", self._settings.hamlib_rig_model))
+                if self.hamlib_radio.currentIndex() == index and current != label:
+                    self.hamlib_radio.setEditText(current)
+        for row, page in enumerate(self.pages.values()):
+            self.navigation.item(row).setText(self.language(page.name))
+            for section in page.sections:
+                if section.toggle:
+                    section.title = self.language(section.title)
+                    section.toggle.setText(("−   " if section.toggle.isChecked() else "+   ") + section.title)
+                section.build_index()
+        self._filter(self.search.text())
 
     @staticmethod
     def _available_size(parent: QWidget | None) -> QSize:
@@ -146,6 +170,7 @@ class SettingsDialog(QDialog, SettingsTabsMixin):
         self.export_button.setEnabled(False)
         self.notice.setText("Aperçu hors connexion. Aucun changement ne sera enregistré.")
         self.show_page("bands")
+        self._translate()
 
     def _focus_search(self):
         self.search.setFocus()
@@ -158,17 +183,17 @@ class SettingsDialog(QDialog, SettingsTabsMixin):
     def _display(self, row: int) -> None:
         if row < 0:
             self.stack.setCurrentWidget(self.empty)
-            self.heading.setText("Aucun réglage trouvé")
+            self.heading.setText(self.language("Aucun réglage trouvé"))
             return
         self.stack.setCurrentIndex(row)
-        self.heading.setText(self.stack.currentWidget().title)
+        self.heading.setText(self.language(self.stack.currentWidget().title))
 
     def _filter(self, text: str) -> None:
         terms = normalized(text).split()
         visible = []
         current = self.navigation.currentRow()
         for row, page in enumerate(self.pages.values()):
-            words = normalized(page.title)
+            words = normalized(page.title + " " + self.language(page.title))
             matches = [section.filter(terms, words) for section in page.sections]
             self.navigation.item(row).setHidden(not any(matches))
             if any(matches):
@@ -294,5 +319,5 @@ class SettingsDialog(QDialog, SettingsTabsMixin):
         self.settings_applied.emit(settings)
         self._settings = settings
         self._initial = self._values()
-        self.notice.setText("Préférences enregistrées. Les changements techniques désarment AutoPilot.")
+        self.notice.setText(self.language("Préférences enregistrées. Les changements techniques désarment AutoPilot."))
         return True

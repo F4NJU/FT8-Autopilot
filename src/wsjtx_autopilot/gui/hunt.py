@@ -36,6 +36,8 @@ from wsjtx_autopilot.special_calls import (
 )
 from wsjtx_autopilot.wavelog import WavelogApiError, WavelogLotwCatalog, WavelogV2Client
 
+from .language import Language
+
 
 class SpecialCallPoller(QThread):
     completed = Signal(object)
@@ -292,8 +294,12 @@ class HuntPanel(QWidget):
     hunt_all_requested = Signal(object)
     stop_requested = Signal()
 
-    def __init__(self, parent: QWidget | None = None) -> None:
+    def __init__(self, parent: QWidget | None = None, *, language=None) -> None:
         super().__init__(parent)
+        self.language = language or Language()
+        self.demo = False
+        self._active_target = None
+        self._has_snapshot = False
         self._snapshot = SpecialCallSnapshot(datetime.now(timezone.utc))
         self._locally_decoded: dict[str, datetime] = {}
         self._remote_spots: dict[str, PskReporterSpot] = {}
@@ -352,12 +358,25 @@ class HuntPanel(QWidget):
 
     def set_snapshot(self, snapshot: SpecialCallSnapshot) -> None:
         self._snapshot = snapshot
+        self._has_snapshot = True
         self._render()
+        self._show_report()
+
+    def translate_activity(self):
+        if self._has_snapshot:
+            if not self.demo and self.refresh_button.isEnabled():
+                self._show_report()
+            self._render()
+        if self._active_target is not None:
+            self._show_target(self._active_target)
+
+    def _show_report(self):
+        snapshot = self._snapshot
         stamp = snapshot.generated_at.astimezone(timezone.utc).strftime("%H:%M UTC")
         stale = " — CACHE" if snapshot.stale else ""
-        warning = f" — {snapshot.warning}" if snapshot.warning else ""
+        warning = f" — {self.language.message(snapshot.warning)}" if snapshot.warning else ""
         self.status.setText(
-            f"{len(snapshot.activities)} station(s) FT8 vérifiée(s) — mise à jour {stamp}{stale}{warning}"
+            self.language("{} station(s) FT8 vérifiée(s) — mise à jour {}", len(snapshot.activities), stamp) + stale + warning
             + (f" — {snapshot.attribution}" if snapshot.attribution else "")
         )
 
@@ -389,14 +408,19 @@ class HuntPanel(QWidget):
     def set_hunting(self, hunting: bool, target: str = "") -> None:
         self.hunt_button.setEnabled(not hunting and bool(self._filtered()))
         self.stop_button.setEnabled(hunting)
+        self._active_target = target if hunting else None
         if hunting:
-            self.details.setText(
-                f"Chasse active{f' — cible {target}' if target else ''}. Décodage local requis. Les appels directs restent prioritaires."
-            )
+            self._show_target(target)
         else:
-            self.details.setText(
+            self.details.setText(self.language(
                 "Double-clique sur une station pour la suivre. Un appel exige un décodage récent par ton WSJT-X."
-            )
+            ))
+
+    def _show_target(self, target):
+        self.details.setText(self.language(
+            "Chasse active{} · Décodage local requis. Les appels directs restent prioritaires.",
+            self.language(" — cible {}", target) if target else "",
+        ))
 
     def _filtered(self) -> tuple[SpecialCallActivity, ...]:
         activities = self._snapshot.activities
@@ -414,18 +438,18 @@ class HuntPanel(QWidget):
             local = activity.callsign in self._locally_decoded
             spot = self._remote_spots.get(activity.callsign)
             if local:
-                status = "DÉCODÉ ICI"
+                status = self.language("DÉCODÉ ICI")
             elif spot is not None:
                 age = max(0, int((datetime.now(timezone.utc) - spot.observed_at).total_seconds() // 60))
-                status = f"VU MQTT {spot.band} · {age} min"
+                status = f"{self.language('VU MQTT')} {spot.band} · {age} min"
             else:
-                status = "FT8 CONFIRMÉ"
+                status = self.language("FT8 CONFIRMÉ")
             values = (
                 activity.callsign,
-                activity.country or activity.dxcc or "-",
+                self.language(activity.country) if activity.country else activity.dxcc or "-",
                 status,
                 activity.best_band or ", ".join(activity.bands) or "-",
-                f"{activity.path_score:03d} / {activity.confidence}",
+                f"{activity.path_score:03d} / {self.language(activity.confidence)}",
                 ", ".join(f"{hour:02d}h" for hour in activity.active_hours_utc) or "-",
                 activity.last_ft8_seen.astimezone(timezone.utc).strftime("%d/%m %H:%M") if activity.last_ft8_seen else "-",
                 activity.end.astimezone(timezone.utc).strftime("%d/%m/%Y") if activity.end else "-",
@@ -435,11 +459,11 @@ class HuntPanel(QWidget):
                 if column != 1:
                     item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
                 item.setData(Qt.ItemDataRole.UserRole, activity.callsign)
-                item.setToolTip("\n".join(activity.evidence) or "Activité FT8 vérifiée")
+                item.setToolTip(self.language.message("\n".join(activity.evidence) or "Activité FT8 vérifiée"))
                 self.table.setItem(row, column, item)
         self.table.setSortingEnabled(True)
-        self.hunt_button.setEnabled(bool(activities) and not self.stop_button.isEnabled())
-        self.details.setToolTip(self._mqtt_state)
+        self.hunt_button.setEnabled(not self.demo and bool(activities) and not self.stop_button.isEnabled())
+        self.details.setToolTip(self.language.message(self._mqtt_state))
 
     def _select_row(self, row: int, _column: int) -> None:
         item = self.table.item(row, 0)

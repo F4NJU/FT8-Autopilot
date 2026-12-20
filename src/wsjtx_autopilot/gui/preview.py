@@ -55,11 +55,10 @@ def populate(window) -> None:
             "last_ft8_seen": when.isoformat(), "path_score": 82 - i * 7, "evidence": ["Données simulées"],
         }))
     hunt = window.hunt_panel
+    hunt.demo = True
     hunt.set_snapshot(SpecialCallSnapshot(now, tuple(calls)))
     hunt.status.setText("Démonstration · Indicatifs et horaires simulés")
     hunt.details.setText("La chasse est désactivée en démonstration.")
-    hunt.filter_country.currentIndexChanged.connect(lambda: hunt.hunt_button.setEnabled(False))
-    hunt.hunt_button.setEnabled(False)
     for i, (call, grid) in enumerate((("JA1XYZ", "PM95"), ("W2ABC", "FN31"), ("F5ABC", "JN05"))):
         window._add_session_qso_map_point(SessionQsoMapPoint(now - timedelta(minutes=12 - i * 5), call, grid, "20m", "FT8"))
     window._show_session_diagnostics({

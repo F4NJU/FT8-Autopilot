@@ -165,7 +165,7 @@ class SettingsTabsMixin:
         self.special_call_priority = _check(
             "Priorité aux indicatifs spéciaux",
             s.prioritize_special_calls_in_reply,
-            "Utilise la liste de Hunt et le suivi PSK Reporter. Un décodage local reste obligatoire.",
+            "Utilise la liste de chasse DX et le suivi PSK Reporter. Un décodage local reste obligatoire.",
         )
         self.rare_stations_only = _check("Stations rares uniquement", s.rare_stations_only, "Ignore les CQ et appels classiques.")
         self.unconfirmed_dxcc_only = _check(
@@ -251,7 +251,7 @@ class SettingsTabsMixin:
         form.addRow("Jeton", self.wavelog_api_token)
         form.addRow("Actualisation", self.wavelog_lotw_refresh)
 
-        form = page.group("Indicatifs spéciaux et Hunt", "API afu.tools clé rare FT8", folded=True)
+        form = page.group("Indicatifs spéciaux et chasse DX", "API afu.tools clé rare FT8", folded=True)
         self.special_calls_api_key = _secret(s.special_calls_api_key, "Clé gratuite afu.tools")
         self.special_calls_refresh = _number(s.special_calls_refresh_minutes, 5, 1440, " min")
         self.special_calls_lookback = _number(s.special_calls_lookback_minutes, 60, 2880, " min")
@@ -321,17 +321,17 @@ class SettingsTabsMixin:
             form.setRowVisible(self.band_dwell, automatic and self.adaptive_enabled.isChecked())
             form.setRowVisible(self.maximum_band_dwell, automatic and not timed)
             if automatic and not self.adaptive_enabled.isChecked():
-                self.band_hint.setText(
+                self.band_hint.setText(self.language(
                     "Recherche adaptative désactivée. Ouvre « Recherche adaptative et cycle TX » pour la réactiver."
-                )
+                ))
             elif mode == "both":
-                self.band_hint.setText("La recherche suit l’activité. À l’échéance, la rotation programmée prend le relais.")
+                self.band_hint.setText(self.language("La recherche suit l’activité. À l’échéance, la rotation programmée prend le relais."))
             elif timed:
-                self.band_hint.setText("Les bandes sont parcourues dans l’ordre indiqué, après la fin du QSO.")
+                self.band_hint.setText(self.language("Les bandes sont parcourues dans l’ordre indiqué, après la fin du QSO."))
             elif automatic:
-                self.band_hint.setText("Un changement manuel relance le décompte. Les bandes exclues pour SWR restent écartées.")
+                self.band_hint.setText(self.language("Un changement manuel relance le décompte. Les bandes exclues pour SWR restent écartées."))
             else:
-                self.band_hint.setText("Aucune rotation automatique des bandes.")
+                self.band_hint.setText(self.language("Aucune rotation automatique des bandes."))
 
         self.band_mode.currentIndexChanged.connect(refresh)
         self.adaptive_enabled.toggled.connect(refresh)
@@ -381,7 +381,7 @@ class SettingsTabsMixin:
         if selected_index < 0:
             self.hamlib_radio.insertItem(
                 0,
-                f"Modèle Hamlib {s.hamlib_rig_model}",
+                self.language("Modèle Hamlib {}", s.hamlib_rig_model),
                 s.hamlib_rig_model,
             )
             selected_index = 0
@@ -417,7 +417,7 @@ class SettingsTabsMixin:
         form = page.group(
             "Accord externe ATU-100", "tuner tune changement bande expérimental", folded=not s.atu100_tune_on_band_change
         )
-        self.atu100_automatic_tune = _check("Demander un Tune après le changement de bande", s.atu100_tune_on_band_change)
+        self.atu100_automatic_tune = _check("Demander un accord après le changement de bande", s.atu100_tune_on_band_change)
         form.addRow(self.atu100_automatic_tune)
         form.addRow(
             hint(
@@ -488,4 +488,4 @@ class SettingsTabsMixin:
             LOGGER.exception("Diagnostic export failed")
             Prompt.critical(self, "Échec de l’export", str(exc))
             return
-        Prompt.information(self, "Diagnostic exporté", f"Fichier ZIP créé dans {path}")
+        Prompt.information(self, "Diagnostic exporté", self.language("Fichier ZIP créé dans {}", path))

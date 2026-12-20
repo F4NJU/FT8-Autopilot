@@ -40,6 +40,7 @@ def station_mark(size: int = 40) -> QPixmap:
 def symbol(name: str) -> QIcon:
     # Single-stroke symbols use the same grid in the toolbar and preferences.
     paths = {
+        "globe": "M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M2 12h20M12 2C6 7 6 17 12 22M12 2c6 5 6 15 0 20",
         "minimize": "M5 12h14",
         "maximize": "M5 5h14v14H5z",
         "restore": "M4 8h12v12H4zM8 8V4h12v12h-4",
@@ -135,7 +136,7 @@ class DecodeScale(QWidget):
                     p.drawText(left + round(width * i * 1000 / span) - 12, base + 15, str(i * 1000))
             p.drawText(right - 45, base + 15, f"{span} Hz")
             if not self.points:
-                p.drawText(self.rect().adjusted(0, 10, 0, -20), Qt.AlignmentFlag.AlignCenter, "Aucun décodage")
+                p.drawText(self.rect().adjusted(0, 10, 0, -20), Qt.AlignmentFlag.AlignCenter, self.window().language("Aucun décodage"))
             for _, df, snr in self.points:
                 if df < 0:
                     continue

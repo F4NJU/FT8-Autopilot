@@ -985,8 +985,8 @@ def test_main_window_compact_layout_keeps_controls_and_working_status_readable(t
         assert [window.candidates.horizontalHeaderItem(column).text() for column in range(window.candidates.columnCount())] == ["CALL", "SNR", "DXCC", "CONT", "SCORE"]
         for label in (
             "Réinitialiser la stratégie",
-            "SAVE CURRENT BAND",
-            "DELETE CURRENT BAND PROFILE",
+            "Enregistrer la bande actuelle",
+            "Supprimer le profil de bande",
             "Effacer les profils ALC",
         ):
             button = next(button for button in window.findChildren(type(window.arm_button)) if button.text() == label)
@@ -995,10 +995,10 @@ def test_main_window_compact_layout_keeps_controls_and_working_status_readable(t
         assert window.candidates.width() > 0
 
         window._show_qso("QSO_ACTIVE", "LZ1ZF", "Bulgaria / LZ / EU", "REPORT", 0, 10, 0, 2, "")
-        assert window.working_status.text() == "QSO  ·  LZ1ZF Bulgaria"
+        assert window.working_status.text() == "QSO  ·  LZ1ZF Bulgarie"
 
         window._show_qso("QSO_ACTIVE", "IU4SQE", "Italy / I / EU / 742 km 128°", "REPORT", 0, 10, 0, 2, "")
-        assert window.working_status.text() == "QSO  ·  IU4SQE Italy 742 km 128°"
+        assert window.working_status.text() == "QSO  ·  IU4SQE Italie 742 km 128°"
         window._show_qso("QSO_ACTIVE", "ZZ9ZZ", "unknown / unknown / unknown", "REPORT", 0, 10, 0, 2, "")
         assert window.working_status.text() == "QSO  ·  ZZ9ZZ"
         window._show_qso("IDLE", "-", "-", "-", 0, 10, 0, 2, "")
@@ -1041,10 +1041,10 @@ def test_gui_displays_pending_direct_call_count(tmp_path, monkeypatch) -> None:
         window._handle_engine_event(
             EngineEvent(EngineEventKind.PENDING_DIRECT_ADDED, "S51DD", "Waiting for current QSO to finish")
         )
-        assert window.pending_direct_label.text() == "Pending Direct Calls: 1 | Next: S51DD"
+        assert window.pending_direct_label.text() == "Appels directs en attente · 1  ·  Suivante S51DD"
 
         window._handle_engine_event(EngineEvent(EngineEventKind.PENDING_DIRECT_REMOVED, "S51DD", "selected"))
-        assert window.pending_direct_label.text() == "Pending Direct Calls: 0"
+        assert window.pending_direct_label.text() == "Appels directs en attente · 0"
     finally:
         window.close()
         application.processEvents()

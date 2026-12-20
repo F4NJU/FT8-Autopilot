@@ -45,13 +45,14 @@ class IntegrationPanelMixin:
         if not available:
             if self._settings.wavelog_unconfirmed_dxcc_only:
                 self.statusBar().showMessage(
-                    f"DXCC LoTW : synchronisation indisponible ({warning or 'aucun cache'}) — appels bloqués par sécurité",
+                    self.language("DXCC LoTW · Synchronisation indisponible ({}) · Appels bloqués par sécurité",
+                                  self.language.message(warning or "aucun cache")),
                     9000,
                 )
             return
         suffix = f" · cache ({warning})" if warning else ""
-        detail = f" · {unresolved} indicatif(s) non résolu(s)" if unresolved else ""
-        self.statusBar().showMessage(f"Wavelog LoTW : {entities} DXCC validés{detail}{suffix}", 7000)
+        detail = self.language(" · {} indicatif(s) non résolu(s)", unresolved) if unresolved else ""
+        self.statusBar().showMessage(self.language("Wavelog LoTW · {} DXCC validés{}{}", entities, detail, suffix), 7000)
 
     def _refresh_special_calls(self) -> None:
         if self._special_call_poller is not None and self._special_call_poller.isRunning():
@@ -60,7 +61,7 @@ class IntegrationPanelMixin:
         from wsjtx_autopilot.special_calls import SpecialCallCatalog
 
         self.hunt_panel.refresh_button.setEnabled(False)
-        self.hunt_panel.status.setText("Vérification des calendriers DX, clusters et PSK Reporter…")
+        self.hunt_panel.status.setText(self.language("Vérification des calendriers DX, clusters et PSK Reporter…"))
         self._special_call_poller = SpecialCallPoller(
             SpecialCallCatalog(paths.data_dir / "special_calls.json"),
             self._settings.special_calls_api_key,
@@ -102,9 +103,9 @@ class IntegrationPanelMixin:
                         f"Kp {float(kp):.1f}" if kp is not None else "",
                     ) if value
                 )
-                self.statusBar().showMessage(f"Reply : chemin favorable — {details}", 6000)
+                self.statusBar().showMessage(self.language("Réponses · Chemin favorable · {}", details), 6000)
             elif warning:
-                self.statusBar().showMessage(f"Reply : chemin favorable sans données NOAA ({warning})", 7000)
+                self.statusBar().showMessage(self.language("Réponses · Chemin favorable sans données NOAA ({})", warning), 7000)
         self._space_weather_poller = None
 
     def _update_reply_mode_summary(self) -> None:
@@ -120,7 +121,7 @@ class IntegrationPanelMixin:
         if self._settings.exclude_previously_worked_calls:
             enabled.append("Historique exclu")
         self.reply_mode_summary.setText(
-            " · ".join(enabled) or "Réponses standard"
+            " · ".join(self.language(label) for label in enabled) or self.language("Réponses standard")
         )
 
     def _unconfirmed_dxcc_discovery_bands(self) -> tuple[str, ...]:
@@ -153,14 +154,14 @@ class IntegrationPanelMixin:
         activities = tuple(item for item in self.hunt_panel.activities() if item.callsign == callsign)
         if activities:
             self.hunt_requested.emit(activities, callsign)
-            self.statusBar().showMessage(f"Hunt ciblé : {callsign} — attente d'un Decode local", 8000)
+            self.statusBar().showMessage(self.language("Chasse ciblée · {} · En attente d’un décodage local", callsign), 8000)
 
     def _start_all_hunt(self, activities) -> None:
         self.hunt_requested.emit(tuple(activities), "")
-        self.statusBar().showMessage("Hunt automatique des indicatifs spéciaux actifs", 8000)
+        self.statusBar().showMessage("Chasse automatique des indicatifs spéciaux actifs", 8000)
 
     def _show_hunt_state(self, active: bool, target: str) -> None:
         self.hunt_panel.set_hunting(active, target)
         if not active:
-            self.statusBar().showMessage("Hunt arrêté", 5000)
+            self.statusBar().showMessage("Chasse arrêtée", 5000)
 

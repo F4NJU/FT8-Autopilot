@@ -14,7 +14,6 @@ from PySide6.QtWidgets import (
     QPushButton,
     QSizePolicy,
     QSplitter,
-    QStatusBar,
     QTabWidget,
     QToolButton,
     QVBoxLayout,
@@ -34,6 +33,7 @@ from .adaptive_panel import AdaptivePanelMixin
 from .hunt import HuntPanel, PskReporterMqttPoller, SpaceWeatherPoller, SpecialCallPoller, WavelogLotwPoller
 from .instruments import DecodeScale, UtcClock, symbol
 from .integrations import IntegrationPanelMixin
+from .language import Language, StationStatusBar
 from .session_map import SessionQsoMapDialog
 from .settings_dialog import SettingsDialog
 from .style import apply_main_window_style, fit_control_buttons
@@ -83,6 +83,8 @@ class MainWindow(
         self._store = settings_store or SettingsStore()
         self._preview = preview
         self._settings = UserSettings(local_callsign="F4NJU") if preview else self._store.load()
+        self.language = Language(None if preview else self._store.path.with_name("interface.ini"))
+        self._last_adaptive = self._last_session = self._last_qso = None
         self._armed = False
         self._ap1_available = False
         self._antenna_reset_available = False
@@ -104,7 +106,9 @@ class MainWindow(
         self.setMinimumSize(820, 540)
         self._build_ui()
         self._apply_style()
-        self._fit_control_buttons()
+        self.language.changed.connect(self._translate)
+        self.language.save_failed.connect(self._language_error)
+        self._translate()
         if preview:
             from .preview import populate
 
@@ -391,7 +395,7 @@ class MainWindow(
         diagnostics_layout.addWidget(self.session_diagnostic_log)
         self._toggle_diagnostics(False)
         reply_layout.addWidget(diagnostics_panel)
-        self.hunt_panel = HuntPanel()
+        self.hunt_panel = HuntPanel(language=self.language)
         if not self._preview:
             self.hunt_panel.refresh_requested.connect(self._refresh_special_calls)
             self.hunt_panel.target_requested.connect(self._start_target_hunt)
@@ -428,9 +432,28 @@ class MainWindow(
         layout.addWidget(working)
         self.setCentralWidget(root)
         self.operation_tabs.setFocus()
-        self.setStatusBar(QStatusBar())
+        self.setStatusBar(StationStatusBar(self.language))
         self.statusBar().setSizeGripEnabled(False)
         self.statusBar().showMessage("En attente de la liaison UDP avec WSJT-X")
+
+    def _language_error(self):
+        self.statusBar().showMessage("Échec de l’enregistrement de la langue.", 7000)
+
+    def _translate(self):
+        self.language.apply(self)
+        self._fit_control_buttons()
+        self._update_reply_mode_summary()
+        self._translate_activity()
+        self.hunt_panel.translate_activity()
+        if self._last_qso:
+            self._display_contact(*self._last_qso)
+        if self._available_update and self.update_button.property("available") and self.update_button.isEnabled():
+            self._update_caption(self._available_update.version)
+        if self._last_adaptive is not None:
+            self._show_adaptive(self._last_adaptive)
+        if self._last_session is not None:
+            self._show_session_diagnostics(self._last_session)
+        self.decode_scale.update()
 
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
@@ -449,13 +472,15 @@ class MainWindow(
         remote_cq_maximum: int,
         notice: str,
     ) -> None:
+        self._last_qso = state, remote, remote_detail
+        self._display_contact(*self._last_qso)
+
+    def _display_contact(self, state, remote, remote_detail):
         if state == "IDLE" or remote == "-":
-            self.working_status.setText("Aucun QSO en cours")
+            self.working_status.setText(self.language("Aucun QSO en cours"))
             return
         details = remote_detail.split(" / ") if remote_detail and remote_detail != "-" else []
-        country = details[0] if details else ""
-        if country.lower() == "unknown":
-            country = ""
+        country = self.language(details[0]) if details and details[0].lower() != "unknown" else ""
         location = details[3] if len(details) > 3 else ""
         self.working_status.setText(f"QSO  ·  {remote}" + (f" {country}" if country else "") + (f" {location}" if location else ""))
 
@@ -577,7 +602,7 @@ class MainWindow(
         self._settings.ftx1_band_profiles = deepcopy(profiles)
         self._store.save(self._settings)
         current_band = self.band_status.text().replace("BAND: ", "")
-        self.statusBar().showMessage(f"Saved {current_band} profile", 5000)
+        self.statusBar().showMessage(self.language("Profil {} enregistré", current_band), 5000)
 
     def _selected_station(self) -> str | None:
         row = self.candidates.currentRow()
@@ -588,7 +613,7 @@ class MainWindow(
         station = self._selected_station()
         if station:
             self.ignore_requested.emit(station)
-            self.statusBar().showMessage(f"Ignoring {station} for {self._settings.ignore_minutes} minutes", 5000)
+            self.statusBar().showMessage(self.language("{} ignoré pendant {} minutes", station, self._settings.ignore_minutes), 5000)
 
     def _blacklist_selected(self) -> None:
         station = self._selected_station()
@@ -597,7 +622,7 @@ class MainWindow(
         self._settings.blacklist.add(station)
         self._store.save(self._settings)
         self.apply_settings_requested.emit(self._settings)
-        self.statusBar().showMessage(f"Blacklisted {station}; backend restarted DISARMED", 5000)
+        self.statusBar().showMessage(self.language("{} ajouté à la liste noire · Redémarrage désarmé", station), 5000)
 
     def _show_error(self, message: str) -> None:
         self.statusBar().showMessage(message)
@@ -659,8 +684,8 @@ class MainWindow(
             if poller is not None and poller.isRunning()
         ]
         if lingering:
-            LOGGER.error("[SHUTDOWN] pollers still running: %s", ", ".join(lingering))
-            self.statusBar().showMessage(f"Arrêt en cours : {', '.join(lingering)} encore actif(s).")
+            LOGGER.error("[SHUTDOWN] pollers still running: %s", ", ".join(self.language(name) for name in lingering))
+            self.statusBar().showMessage(self.language("Arrêt en cours · Services encore actifs · {}", ", ".join(self.language(name) for name in lingering)))
             event.ignore()
             return
         LOGGER.info("[SHUTDOWN] complete")

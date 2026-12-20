@@ -5,9 +5,11 @@ from __future__ import annotations
 
 class AdaptivePanelMixin:
     def _show_adaptive(self, snapshot: dict[str, object]) -> None:
+        self._last_adaptive = snapshot
+        t = self.language
         available = bool(snapshot["ap1_available"])
         self._ap1_available = available
-        self.ap1_status.setText("AP1 actif" if available else "AP1 non détecté")
+        self.ap1_status.setText(t("AP1 actif" if available else "AP1 non détecté"))
         self.ap1_status.setObjectName("adaptiveAvailable" if available else "adaptiveUnavailable")
         self.ap1_status.style().unpolish(self.ap1_status)
         self.ap1_status.style().polish(self.ap1_status)
@@ -25,17 +27,17 @@ class AdaptivePanelMixin:
         adaptive_text = labels.get(state, state)
         if state == "BAND_CHANGING" and changing_to:
             adaptive_text = f"{current_band} → {changing_to}"
-        self.adaptive_status.setText("Stratégie normale" if state == "NORMAL" else adaptive_text)
+        self.adaptive_status.setText(t("Stratégie normale" if state == "NORMAL" else adaptive_text))
         requested = snapshot.get("requested_tx_period")
         current = snapshot.get("current_tx_first")
         period = requested if requested is not None else current
         if period is None:
-            self.tx_period_status.setText("Période TX  —")
+            self.tx_period_status.setText(t("Période TX  —"))
         else:
             text = "1re" if period else "2e"
-            self.tx_period_status.setText(f"Période TX  ·  {text}" + (" (Auto)" if requested is not None else ""))
+            self.tx_period_status.setText(t("Période TX  ·  {}", t(text)) + (" (Auto)" if requested is not None else ""))
         self.band_status.setText(str(current_band))
-        self.next_band_status.setText(f"Bande suivante  ·  {snapshot.get('next_band') or '—'}")
+        self.next_band_status.setText(t("Bande suivante  ·  {}", snapshot.get("next_band") or "—"))
         opportunities = snapshot.get("opportunities")
         if isinstance(opportunities, dict):
             available_calls = tuple(opportunities.get("available") or ())
@@ -54,10 +56,10 @@ class AdaptivePanelMixin:
                 switch_text = "EN ATTENTE"
             else:
                 switch_text = clock(remaining)
-            self.opportunity_status.setText(
-                f"Viables  {viable_count}     ·     Sans nouvelle station  {clock(elapsed)} / {clock(threshold)}"
-                f"     ·     Bascule  {switch_text}"
-            )
+            self.opportunity_status.setText(t(
+                "Viables  {}     ·     Sans nouvelle station  {} / {}     ·     Bascule  {}",
+                viable_count, clock(elapsed), clock(threshold), t(switch_text),
+            ))
         antenna = snapshot.get("antenna_safety")
         if isinstance(antenna, dict):
             level = str(antenna.get("level") or "ok")
@@ -72,7 +74,7 @@ class AdaptivePanelMixin:
             self._antenna_reset_available = level != "ok" or bool(excluded)
             self._update_swr_reset_button()
             exclusion = f"Bande{'s' if len(excluded) > 1 else ''} exclue{'s' if len(excluded) > 1 else ''}"
-            self.excluded_bands.setText(f"{exclusion} · {', '.join(excluded)}" if excluded else "")
+            self.excluded_bands.setText(f"{t(exclusion)} · {', '.join(excluded)}" if excluded else "")
             self.excluded_bands.setVisible(bool(excluded))
             radio = snapshot.get("ftx1")
             if level == "ok" and (
@@ -80,7 +82,7 @@ class AdaptivePanelMixin:
                 or radio.get("swr_protection") not in {"numeric", "alarm"}
             ):
                 labels["ok"] = "SWR —"
-            self.antenna_indicator.setText(labels.get(level, "SWR —"))
+            self.antenna_indicator.setText(t(labels.get(level, "SWR —")))
             self.antenna_indicator.setProperty("level", level)
             self.antenna_indicator.style().unpolish(self.antenna_indicator)
             self.antenna_indicator.style().polish(self.antenna_indicator)
@@ -92,7 +94,7 @@ class AdaptivePanelMixin:
             requested_po = ftx1.get("requested_power_watts")
             att = ftx1.get("current_tx_audio_attenuation")
             fields = [
-                f"{radio_model} {'connectée' if ftx1.get('connected') else 'déconnectée'}",
+                f"{radio_model} {t('en ligne' if ftx1.get('connected') else 'hors ligne')}",
                 f"ATT {att if att is not None else '—'}",
             ]
             if po is not None:
@@ -109,7 +111,7 @@ class AdaptivePanelMixin:
                 "uncertain": "protection SWR incertaine",
             }
             protection_text = protection_labels.get(str(ftx1.get("swr_protection") or "uncertain"), "protection SWR incertaine")
-            fields.extend((protection_text, f"ATT mémorisée {saved_att}" if saved_att is not None else "Sans profil"))
+            fields.extend((t(protection_text), t("ATT mémorisée {}", saved_att) if saved_att is not None else t("Sans profil")))
             self.ftx1_status.setText("  ·  ".join(fields))
             self.ftx1_status.setVisible(True)
             self.save_ftx1_current_band_profile_button.setVisible(False)

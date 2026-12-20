@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
 
 from wsjtx_autopilot.engine.location import grid_to_location
 
+from .language import Language
 from .viewmodels import SessionQsoMapPoint
 from .window_frame import WindowBar
 
@@ -116,6 +117,7 @@ class SessionMapWidget(QWidget):
 
     def paintEvent(self, event: QPaintEvent) -> None:
         del event
+        translate = getattr(self.window(), "language", str)
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         available = QRectF(self.rect().adjusted(10, 12, -10, -24))
@@ -155,13 +157,13 @@ class SessionMapWidget(QWidget):
             painter.setPen(QPen(QColor("#b8ecff"), 2))
             painter.setBrush(QColor("#4ab6ff"))
             painter.drawEllipse(center, 6.5, 6.5)
-            painter.drawText(center + QPointF(9, -8), "VOUS")
+            painter.drawText(center + QPointF(9, -8), translate("VOUS"))
 
         painter.setPen(QColor("#a9bace"))
         painter.drawText(
             available.left(),
             self.height() - 5,
-            "Natural Earth 1:110m · QSO en vert · votre station en bleu",
+            translate("Natural Earth 1:110m · QSO en vert · votre station en bleu"),
         )
 
 
@@ -169,6 +171,7 @@ class SessionQsoMapDialog(QDialog):
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.setWindowTitle("Carte QSO — session en cours")
+        self.language = getattr(parent, "language", None) or Language()
         self.title_bar = WindowBar(self, caption="Carte QSO  ·  Session en cours")
         self.resize(1050, 690)
         self.map_widget = SessionMapWidget()
@@ -194,14 +197,22 @@ class SessionQsoMapDialog(QDialog):
         layout.addWidget(self.map_widget, 3)
         layout.addLayout(details)
         layout.addWidget(self.table, 2)
+        self.language.changed.connect(self._translate)
+        self._translate()
+
+    def _translate(self):
+        self.language.apply(self)
+        self.set_snapshot(self.map_widget._local_grid, self.map_widget._points)
 
     def set_snapshot(self, local_grid: str, points: tuple[SessionQsoMapPoint, ...]) -> None:
         locatable = tuple(point for point in points if grid_to_location(point.grid) is not None)
         missing = len(points) - len(locatable)
         local = grid_to_location(local_grid)
-        station_text = local.grid if local is not None else "locator en attente de WSJT-X"
-        suffix = f" · {missing} sans locator" if missing else ""
-        self.summary.setText(f"Station : {station_text}\nSession : {len(points)} QSO journalisé(s) · {len(locatable)} placé(s){suffix}")
+        station_text = local.grid if local is not None else self.language("locator en attente de WSJT-X")
+        suffix = self.language("  ·  {} sans locator", missing) if missing else ""
+        self.summary.setText(self.language(
+            "Station : {}\nSession : {} QSO journalisé(s) · {} placé(s){}", station_text, len(points), len(locatable), suffix
+        ))
         self.map_widget.set_snapshot(local_grid, points)
         self.table.setRowCount(0)
         for point in reversed(points):

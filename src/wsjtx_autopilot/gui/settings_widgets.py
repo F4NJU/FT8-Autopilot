@@ -30,10 +30,12 @@ def _path_picker(parent: QWidget, line_edit: QLineEdit, file_filter: str, save: 
 
     def browse() -> None:
         start = str(Path(line_edit.text()).parent) if line_edit.text() else ""
+        language = parent.language
+        filters = ";;".join(language(entry) for entry in file_filter.split(";;"))
         if save:
-            selected, _ = QFileDialog.getSaveFileName(parent, "Choisir un fichier", start, file_filter)
+            selected, _ = QFileDialog.getSaveFileName(parent, language("Choisir un fichier"), start, filters)
         else:
-            selected, _ = QFileDialog.getOpenFileName(parent, "Choisir un fichier", start, file_filter)
+            selected, _ = QFileDialog.getOpenFileName(parent, language("Choisir un fichier"), start, filters)
         if selected:
             line_edit.setText(selected)
 
