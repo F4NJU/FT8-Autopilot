@@ -13,6 +13,7 @@ from wsjtx_autopilot.config import AppPaths
 from wsjtx_autopilot.updates import RELEASES_PAGE_URL, UpdateCheckResult, UpdateRelease, version_key
 
 from .updates import UpdateCheckPoller, UpdateDownloadPoller
+from .window_frame import Prompt
 
 LOGGER = logging.getLogger(__name__)
 
@@ -48,6 +49,7 @@ class UpdatePanelMixin:
         if result.available and result.release is not None:
             self._available_update = result.release
             self.update_button.setText(f"MISE À JOUR v{result.release.version}")
+            self.update_button.setToolTip(f"Mise à jour disponible · v{result.release.version}")
             self.update_button.setProperty("available", True)
             self.update_button.style().unpolish(self.update_button)
             self.update_button.style().polish(self.update_button)
@@ -59,6 +61,7 @@ class UpdatePanelMixin:
                 self._offer_update(result.release)
             return
         self.update_button.setText("À JOUR")
+        self.update_button.setToolTip("Vérifier les mises à jour")
         self.update_button.setProperty("available", False)
         self.update_button.style().unpolish(self.update_button)
         self.update_button.style().polish(self.update_button)
@@ -69,7 +72,7 @@ class UpdatePanelMixin:
 
     def _offer_update(self, release: UpdateRelease) -> None:
         if release.installer is None or release.checksums is None:
-            answer = QMessageBox.information(
+            answer = Prompt.information(
                 self,
                 "Mise à jour disponible",
                 f"La version {release.version} est disponible, mais son installateur vérifiable n'est pas encore joint à la release.\n\n"
@@ -80,7 +83,7 @@ class UpdatePanelMixin:
             if answer == QMessageBox.StandardButton.Open:
                 QDesktopServices.openUrl(QUrl(release.release_url))
             return
-        answer = QMessageBox.question(
+        answer = Prompt.question(
             self,
             "Installer la mise à jour ?",
             f"Télécharger et vérifier WSJTX AutoPilot v{release.version} ?\n\n"
@@ -104,14 +107,14 @@ class UpdatePanelMixin:
         self._update_download_poller = None
         self.update_button.setEnabled(True)
         self.update_button.setText("MISE À JOUR")
-        QMessageBox.warning(self, "Mise à jour non installée", message)
+        Prompt.warning(self, "Mise à jour non installée", message)
 
     def _offer_verified_installer(self, installer: object) -> None:
         self._update_download_poller = None
         self.update_button.setEnabled(True)
         self.update_button.setText("MISE À JOUR PRÊTE")
         path = Path(str(installer))
-        answer = QMessageBox.question(
+        answer = Prompt.question(
             self,
             "Mise à jour vérifiée",
             "La somme SHA-256 est correcte. AutoPilot va se fermer, s'installer discrètement, puis redémarrer. Continuer ?",
@@ -128,7 +131,7 @@ class UpdatePanelMixin:
             "/CLOSEAPPLICATIONS",
         ]
         if not QProcess.startDetached(str(path), installer_arguments):
-            QMessageBox.critical(self, "Mise à jour", "Impossible de démarrer l'installateur vérifié.")
+            Prompt.critical(self, "Mise à jour", "Impossible de démarrer l'installateur vérifié.")
             return
         self.statusBar().showMessage("Mise à jour silencieuse lancée : arrêt d'AutoPilot…")
         QTimer.singleShot(0, self.close)

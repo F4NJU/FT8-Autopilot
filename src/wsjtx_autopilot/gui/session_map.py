@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (
 from wsjtx_autopilot.engine.location import grid_to_location
 
 from .viewmodels import SessionQsoMapPoint
+from .window_frame import WindowBar
 
 
 def project_equirectangular(latitude: float, longitude: float, width: float, height: float) -> QPointF:
@@ -168,6 +169,7 @@ class SessionQsoMapDialog(QDialog):
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.setWindowTitle("Carte QSO — session en cours")
+        self.title_bar = WindowBar(self, caption="Carte QSO  ·  Session en cours")
         self.resize(1050, 690)
         self.map_widget = SessionMapWidget()
         self.summary = QLabel()
@@ -188,6 +190,7 @@ class SessionQsoMapDialog(QDialog):
         details.addWidget(QLabel("QSO JOURNALISÉS"))
         details.addWidget(self.summary, 1)
         layout = QVBoxLayout(self)
+        layout.setMenuBar(self.title_bar)
         layout.addWidget(self.map_widget, 3)
         layout.addLayout(details)
         layout.addWidget(self.table, 2)

@@ -40,6 +40,10 @@ def station_mark(size: int = 40) -> QPixmap:
 def symbol(name: str) -> QIcon:
     # Single-stroke symbols use the same grid in the toolbar and preferences.
     paths = {
+        "minimize": "M5 12h14",
+        "maximize": "M5 5h14v14H5z",
+        "restore": "M4 8h12v12H4zM8 8V4h12v12h-4",
+        "closeWindow": "M5 5l14 14M19 5 5 19",
         "settings": "M3 7h4m4 0h10M3 17h10m4 0h4M7 5h4v4H7zM13 15h4v4h-4z",
         "station": "M12 9v12m-5 0 5-9 5 9M8 5a6 6 0 0 0 0 8M16 5a6 6 0 0 1 0 8M5 2a10 10 0 0 0 0 14M19 2a10 10 0 0 1 0 14",
         "reply": "M10 5 3 12l7 7v-5q7 0 11 5Q21 9 10 9z",

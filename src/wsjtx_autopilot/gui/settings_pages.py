@@ -115,7 +115,6 @@ PREFERENCES_STYLE = """
 QDialog#preferences, QWidget { background: #10141c; color: #e7edf5; font: 10pt "Segoe UI"; }
 QFrame#section { background: #181f2b; border: 1px solid #2c3646; border-radius: 8px; }
 QFrame#section QWidget { background: transparent; }
-QLabel#identity { font-size: 17px; font-weight: 750; }
 QLabel#pageTitle { font-size: 21px; font-weight: 650; color: #f2f7fa; }
 QLabel#groupTitle { color: #ccf866; font-size: 14px; font-weight: 650; }
 QLabel#hint, QLabel#logPath { color: #acbbcf; font-size: 12px; }

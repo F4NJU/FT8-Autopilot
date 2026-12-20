@@ -12,7 +12,6 @@ from PySide6.QtWidgets import (
     QFrame,
     QHeaderView,
     QLabel,
-    QMessageBox,
     QTableWidget,
     QTableWidgetItem,
     QVBoxLayout,
@@ -25,6 +24,7 @@ from wsjtx_autopilot.engine.parser import parse_ft8_message
 from .instruments import ICE, LIME, MINT, snr_color
 from .session_map import SessionQsoMapDialog
 from .viewmodels import ActivityRow, CandidateRow, SessionQsoMapPoint, StatusView
+from .window_frame import Prompt
 
 LOGGER = logging.getLogger(__name__)
 
@@ -317,7 +317,7 @@ class ActivityPanelMixin:
         LOGGER.info("[GUI] control state backend_armed=%s ui_armed=%s", armed, self._armed)
 
     def _show_swr_safety_notification(self, message: str) -> None:
-        QMessageBox.critical(
+        Prompt.critical(
             self,
             "Protection SWR — AutoPilot désarmé",
             "AutoPilot a arrêté l’émission et s’est désarmé.\n\n"

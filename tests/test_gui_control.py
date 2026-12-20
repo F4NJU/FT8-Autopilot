@@ -15,6 +15,7 @@ from wsjtx_autopilot.engine.state import QsoState
 from wsjtx_autopilot.ftx1 import FTX1CatController
 from wsjtx_autopilot.gui import main_window as main_window_module
 from wsjtx_autopilot.gui.main_window import MainWindow, SettingsDialog
+from wsjtx_autopilot.gui.window_frame import Prompt
 from wsjtx_autopilot.gui.worker import BackendWorker
 from wsjtx_autopilot.runtime import AutopilotRuntime, HaltTxResult
 from wsjtx_autopilot.wsjtx.models import (
@@ -250,7 +251,7 @@ def test_gui_confirmation_emits_arm_request(tmp_path, monkeypatch) -> None:
     application = QApplication.instance() or QApplication([])
     store = SettingsStore(tmp_path / "settings.json")
     store.save(UserSettings(udp_port=0, worked_store_path=str(tmp_path / "worked.sqlite3")))
-    monkeypatch.setattr(QMessageBox, "warning", lambda *args, **kwargs: QMessageBox.StandardButton.Yes)
+    monkeypatch.setattr(Prompt, "warning", lambda *args, **kwargs: QMessageBox.StandardButton.Yes)
     window = MainWindow(store)
     requested = []
     window.arm_requested.connect(lambda: requested.append(True))
@@ -303,7 +304,7 @@ def test_gui_feedback_button_warns_when_browser_cannot_open(tmp_path, monkeypatc
     store.save(UserSettings(udp_port=0, worked_store_path=str(tmp_path / "worked.sqlite3")))
     monkeypatch.setattr(main_window_module.QDesktopServices, "openUrl", lambda url: False)
     warnings: list[tuple[object, ...]] = []
-    monkeypatch.setattr(QMessageBox, "warning", lambda *args: warnings.append(args))
+    monkeypatch.setattr(Prompt, "warning", lambda *args: warnings.append(args))
     window = MainWindow(store)
     application.processEvents()
     try:
@@ -347,7 +348,7 @@ def test_gui_swr_reset_requires_confirmation_and_emits_request(tmp_path, monkeyp
     store.save(UserSettings(udp_port=0, worked_store_path=str(tmp_path / "worked.sqlite3")))
     prompts = []
     monkeypatch.setattr(
-        QMessageBox,
+        Prompt,
         "warning",
         lambda *args, **kwargs: prompts.append(args) or QMessageBox.StandardButton.Yes,
     )
@@ -870,7 +871,7 @@ def test_band_hop_requires_at_least_one_selected_band(monkeypatch) -> None:
     for checkbox in dialog.auto_band_checkboxes.values():
         checkbox.setChecked(False)
     messages = []
-    monkeypatch.setattr(QMessageBox, "warning", lambda *args: messages.append(args))
+    monkeypatch.setattr(Prompt, "warning", lambda *args: messages.append(args))
 
     dialog.accept()
 
@@ -928,7 +929,7 @@ def test_main_window_displays_adaptive_state_and_emits_reset(tmp_path, monkeypat
 def test_main_window_only_exposes_alc_learning_reset(tmp_path, monkeypatch) -> None:
     monkeypatch.setenv("APPDATA", str(tmp_path / "Roaming"))
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "Local"))
-    monkeypatch.setattr(QMessageBox, "critical", lambda *args: None)
+    monkeypatch.setattr(Prompt, "critical", lambda *args: None)
     application = QApplication.instance() or QApplication([])
     store = SettingsStore(tmp_path / "settings.json")
     store.save(UserSettings(udp_port=0, ftx1_cat2_enabled=True, ftx1_cat2_confirmed_ftx1=True))
@@ -1091,7 +1092,7 @@ def test_swr_safety_disarm_shows_explicit_notification(monkeypatch) -> None:
     QApplication.instance() or QApplication([])
     window = QMainWindow()
     messages: list[tuple[object, ...]] = []
-    monkeypatch.setattr(QMessageBox, "critical", lambda *args: messages.append(args))
+    monkeypatch.setattr(Prompt, "critical", lambda *args: messages.append(args))
 
     MainWindow._show_swr_safety_notification(window, "SWR SAFETY 2.50 - AutoPilot disarmed")
 

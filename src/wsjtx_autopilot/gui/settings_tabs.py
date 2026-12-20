@@ -13,7 +13,6 @@ from PySide6.QtWidgets import (
     QGridLayout,
     QHBoxLayout,
     QLineEdit,
-    QMessageBox,
     QPushButton,
     QSizePolicy,
     QSpinBox,
@@ -28,6 +27,7 @@ from wsjtx_autopilot.logging_setup import current_logging_session, export_diagno
 
 from .settings_pages import SettingsPage, hint
 from .settings_widgets import _activity_policy_combo, _path_picker
+from .window_frame import Prompt
 
 LOGGER = logging.getLogger(__name__)
 
@@ -486,6 +486,6 @@ class SettingsTabsMixin:
             path = export_diagnostic(AppPaths.from_environment().ensure_directories(), self.settings())
         except Exception as exc:
             LOGGER.exception("Diagnostic export failed")
-            QMessageBox.critical(self, "Échec de l’export", str(exc))
+            Prompt.critical(self, "Échec de l’export", str(exc))
             return
-        QMessageBox.information(self, "Diagnostic exporté", f"Fichier ZIP créé dans {path}")
+        Prompt.information(self, "Diagnostic exporté", f"Fichier ZIP créé dans {path}")

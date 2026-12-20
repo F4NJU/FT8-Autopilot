@@ -3,7 +3,7 @@ from copy import deepcopy
 from dataclasses import fields
 
 from PySide6.QtCore import Qt, QThread, QTimer, QUrl, Signal
-from PySide6.QtGui import QCloseEvent, QDesktopServices, QIcon
+from PySide6.QtGui import QCloseEvent, QDesktopServices
 from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (
     QSplitter,
     QStatusBar,
     QTabWidget,
+    QToolButton,
     QVBoxLayout,
     QWidget,
 )
@@ -31,7 +32,7 @@ from wsjtx_autopilot.updates import UpdateRelease, feedback_issue_url, version_k
 from .activity_panel import ActivityPanelMixin
 from .adaptive_panel import AdaptivePanelMixin
 from .hunt import HuntPanel, PskReporterMqttPoller, SpaceWeatherPoller, SpecialCallPoller, WavelogLotwPoller
-from .instruments import DecodeScale, UtcClock, station_mark, symbol
+from .instruments import DecodeScale, UtcClock, symbol
 from .integrations import IntegrationPanelMixin
 from .session_map import SessionQsoMapDialog
 from .settings_dialog import SettingsDialog
@@ -39,6 +40,7 @@ from .style import apply_main_window_style, fit_control_buttons
 from .update_panel import UpdatePanelMixin
 from .updates import UpdateCheckPoller, UpdateDownloadPoller
 from .viewmodels import SessionQsoMapPoint
+from .window_frame import Prompt, WindowBar
 from .worker import BackendWorker
 
 LOGGER = logging.getLogger(__name__)
@@ -183,37 +185,33 @@ class MainWindow(
         layout.setContentsMargins(12, 10, 12, 10)
         layout.setSpacing(8)
 
-        header = QHBoxLayout()
-        header.setSpacing(10)
-        mark = QLabel()
-        mark.setPixmap(station_mark(36))
-        self.setWindowIcon(QIcon(station_mark(64)))
-        title = QLabel("FT8 <span style='color:#ccf866'>AutoPilot</span>")
-        title.setObjectName("appTitle")
+        self.title_bar = WindowBar(self, main=True)
+        self.setMenuWidget(self.title_bar)
         self.callsign = QLabel(self._settings.local_callsign or "—")
         self.callsign.setObjectName("callsign")
         self.callsign.setTextFormat(Qt.TextFormat.PlainText)
-        self.callsign.setWordWrap(True)
-        header.addWidget(mark)
-        header.addWidget(title)
-        header.addWidget(self.callsign)
+        self.callsign.setFixedHeight(24)
+        self.title_bar.identity.addWidget(self.callsign)
         self.connection = QLabel("WSJT-X hors ligne")
         self.connection.setObjectName("statusPill")
-        header.addWidget(self.connection)
-        header.addStretch()
-        self.update_button = QPushButton(symbol("update"), "MISES À JOUR")
+        self.connection.setFixedHeight(28)
+        self.title_bar.identity.addWidget(self.connection)
+        self.update_button = QToolButton()
+        self.update_button.setIcon(symbol("update"))
+        self.update_button.setText("MISES À JOUR")
+        self.update_button.setToolTip("Vérifier les mises à jour")
         self.update_button.setObjectName("updateButton")
         self.update_button.clicked.connect(self._on_update_button_clicked)
         settings_button = QPushButton(symbol("settings"), "Préférences")
         settings_button.clicked.connect(lambda: self._edit_settings())
-        self.feedback_button = QPushButton(symbol("feedback"), "SIGNALER")
+        self.feedback_button = QToolButton()
+        self.feedback_button.setIcon(symbol("feedback"))
+        self.feedback_button.setText("SIGNALER")
         self.feedback_button.setObjectName("feedbackButton")
         self.feedback_button.setToolTip("Signaler un bug ou proposer une amélioration sur GitHub")
         self.feedback_button.clicked.connect(self._open_feedback_form)
-        header.addWidget(self.feedback_button)
-        header.addWidget(self.update_button)
-        header.addWidget(settings_button)
-        layout.addLayout(header)
+        for button in (self.feedback_button, self.update_button, settings_button):
+            self.title_bar.actions.addWidget(button)
 
         console = QFrame()
         console.setObjectName("console")
@@ -431,6 +429,7 @@ class MainWindow(
         self.setCentralWidget(root)
         self.operation_tabs.setFocus()
         self.setStatusBar(QStatusBar())
+        self.statusBar().setSizeGripEnabled(False)
         self.statusBar().showMessage("En attente de la liaison UDP avec WSJT-X")
 
     def resizeEvent(self, event) -> None:
@@ -465,7 +464,7 @@ class MainWindow(
         if self._armed:
             self.disarm_requested.emit("user_request")
             return
-        answer = QMessageBox.warning(
+        answer = Prompt.warning(
             self,
             "Armer AutoPilot ?",
             "AutoPilot pourra envoyer des réponses à WSJT-X et déclencher une émission.\n\n"
@@ -483,7 +482,7 @@ class MainWindow(
         self.reset_swr_safety_button.setEnabled(self._antenna_reset_available and not self._armed)
 
     def _confirm_reset_swr_safety(self) -> None:
-        answer = QMessageBox.warning(
+        answer = Prompt.warning(
             self,
             "Réinitialiser la protection SWR ?",
             "Cette action efface toutes les bandes exclues et l'état d'arrêt SWR, puis réarme AutoPilot.\n\n"
@@ -509,7 +508,7 @@ class MainWindow(
         url = QUrl(feedback_issue_url(self._build_metadata))
         if not QDesktopServices.openUrl(url):
             LOGGER.error("[GUI] unable to open feedback form url=%s", url.toString())
-            QMessageBox.warning(
+            Prompt.warning(
                 self,
                 "Signalement impossible",
                 "Le navigateur n'a pas pu être ouvert. Ouvre manuellement la page des issues du projet sur GitHub.",
@@ -602,7 +601,7 @@ class MainWindow(
 
     def _show_error(self, message: str) -> None:
         self.statusBar().showMessage(message)
-        QMessageBox.critical(self, "AutoPilot backend error", message)
+        Prompt.critical(self, "Erreur du moteur AutoPilot", message)
 
     def closeEvent(self, event: QCloseEvent) -> None:
         if self._preview:

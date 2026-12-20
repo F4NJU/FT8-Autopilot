@@ -13,7 +13,6 @@ QMainWindow, QDialog, QWidget { background: #10141c; color: #e7edf5; font: 13px 
 QLabel, QFrame#panel, QFrame#console, QFrame#qsoPanel, QFrame#telemetry { background: transparent; }
 QFrame#console, QFrame#panel, QFrame#qsoPanel { background: #181f2b; border: 1px solid #2c3646; border-radius: 8px; }
 QFrame#console { background: #1b2330; border-color: #364255; }
-#appTitle { font-size: 22px; font-weight: 750; }
 #callsign { font: bold 15px "Consolas"; color: #c3d0e4; padding-left: 9px; border-left: 1px solid #3b4658; }
 #frequency { font: bold 29px "Consolas"; color: #ccf866; }
 #utc { font: bold 22px "Consolas"; color: #f7f9ff; }
@@ -23,7 +22,7 @@ QFrame#console { background: #1b2330; border-color: #364255; }
 #statusPill, #antennaSafety, #txState { background: #2a3344; color: #bdc9dc; border-radius: 4px; padding: 4px 9px; font-weight: 650; }
 #statusPill[online='true'], #txState[state='RX'] { background: #163c37; color: #66e7c7; }
 #antennaSafety[level='ok'] { background: #233750; color: #9bd2ff; }
-#antennaSafety[level='warning'], #txState[state='TX ENABLED'], #updateButton[available='true'] {
+#antennaSafety[level='warning'], #txState[state='TX ENABLED'] {
     background: #513916; color: #ffd58a; border-color: #9d722c;
 }
 #antennaSafety[level='fault'], #txState[state='TX'] { background: #c33946; color: white; }
@@ -40,9 +39,6 @@ QPushButton:hover { background: #303e52; border-color: #5d7087; }
 QPushButton:focus, QComboBox:focus, QLineEdit:focus { border-color: #ccf866; }
 QPushButton:pressed, QPushButton:checked { background: #394755; color: #ccf866; }
 QPushButton:disabled { color: #8795ab; background: #1e2532; border-color: #293444; }
-QPushButton#feedbackButton, QPushButton#updateButton { background: transparent; border-color: transparent; font-size: 11px; }
-QPushButton#feedbackButton:hover, QPushButton#updateButton:hover, QPushButton#feedbackButton:focus, QPushButton#updateButton:focus { background: #283449; }
-QPushButton#updateButton[available='true'] { background: #513916; color: #ffd58a; border-color: #9d722c; }
 QPushButton#armButton { background: #ccf866; color: #141d0a; border-color: #ccf866; min-width: 94px;
     padding: 14px 10px; font-size: 14px; font-weight: 750; letter-spacing: 0.6px; }
 QPushButton#armButton:hover { background: #e1ffa1; }
