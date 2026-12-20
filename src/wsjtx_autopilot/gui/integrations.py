@@ -120,7 +120,7 @@ class IntegrationPanelMixin:
         if self._settings.exclude_previously_worked_calls:
             enabled.append("Historique exclu")
         self.reply_mode_summary.setText(
-            "MODE STANDARD" if not enabled else "ACTIF : " + " · ".join(enabled)
+            " · ".join(enabled) or "Réponses standard"
         )
 
     def _unconfirmed_dxcc_discovery_bands(self) -> tuple[str, ...]:

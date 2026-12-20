@@ -301,17 +301,17 @@ class HuntPanel(QWidget):
 
         layout = QVBoxLayout(self)
         toolbar = QHBoxLayout()
-        title = QLabel("INDICATIFS SPÉCIAUX ACTIFS EN FT8")
+        title = QLabel("INDICATIFS SPÉCIAUX")
         title.setObjectName("panelTitle")
         self.filter_country = QComboBox()
         self.filter_country.addItem("Tous les pays", "all")
         self.filter_country.addItem("France uniquement", "france")
         self.filter_country.currentIndexChanged.connect(self._render)
-        self.refresh_button = QPushButton("ACTUALISER")
+        self.refresh_button = QPushButton("Actualiser")
         self.refresh_button.clicked.connect(self.refresh_requested.emit)
-        self.hunt_button = QPushButton("HUNT TOUS")
+        self.hunt_button = QPushButton("Suivre tout")
         self.hunt_button.clicked.connect(self._start_all)
-        self.stop_button = QPushButton("STOP HUNT")
+        self.stop_button = QPushButton("Arrêter")
         self.stop_button.setEnabled(False)
         self.stop_button.clicked.connect(self._stop)
         toolbar.addWidget(title)
@@ -326,23 +326,26 @@ class HuntPanel(QWidget):
         self.status.setWordWrap(True)
         layout.addWidget(self.status)
         self.table = QTableWidget(0, 8)
+        self.table.setObjectName("huntTable")
         self.table.setHorizontalHeaderLabels(
-            ["CALL", "PAYS", "STATUT", "BANDE", "CHEMIN", "HEURES UTC", "DERNIÈRE ACTIVITÉ", "FIN"]
+            ["CALL", "PAYS", "STATUT", "BANDE", "CHEMIN", "UTC", "VU EN UTC", "FIN"]
         )
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.table.setSortingEnabled(True)
         self.table.verticalHeader().hide()
+        self.table.horizontalHeaderItem(1).setTextAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
         header = self.table.horizontalHeader()
         for column in range(8):
             header.setSectionResizeMode(column, QHeaderView.ResizeMode.ResizeToContents)
+        header.setMinimumSectionSize(36)
         header.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
         self.table.cellDoubleClicked.connect(self._select_row)
         layout.addWidget(self.table, 1)
 
         self.details = QLabel(
-            "Double-cliquer une station pour la surveiller. Aucun appel n'est émis avant un Decode WSJT-X local récent."
+            "Double-clique sur une station pour la suivre. Un appel exige un décodage récent par ton WSJT-X."
         )
         self.details.setWordWrap(True)
         layout.addWidget(self.details)
@@ -388,11 +391,11 @@ class HuntPanel(QWidget):
         self.stop_button.setEnabled(hunting)
         if hunting:
             self.details.setText(
-                f"Hunt actif{f' — cible {target}' if target else ''}. Appel uniquement après Decode local ; appels directs prioritaires."
+                f"Chasse active{f' — cible {target}' if target else ''}. Décodage local requis. Les appels directs restent prioritaires."
             )
         else:
             self.details.setText(
-                "Double-cliquer une station pour la surveiller. Aucun appel n'est émis avant un Decode WSJT-X local récent."
+                "Double-clique sur une station pour la suivre. Un appel exige un décodage récent par ton WSJT-X."
             )
 
     def _filtered(self) -> tuple[SpecialCallActivity, ...]:
@@ -429,6 +432,8 @@ class HuntPanel(QWidget):
             )
             for column, value in enumerate(values):
                 item = QTableWidgetItem(value)
+                if column != 1:
+                    item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
                 item.setData(Qt.ItemDataRole.UserRole, activity.callsign)
                 item.setToolTip("\n".join(activity.evidence) or "Activité FT8 vérifiée")
                 self.table.setItem(row, column, item)

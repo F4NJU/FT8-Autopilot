@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import replace
 
 from PySide6.QtCore import QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QGuiApplication, QKeySequence, QShortcut
+from PySide6.QtGui import QGuiApplication, QIcon, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QDialog,
     QDialogButtonBox,
@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QLineEdit,
     QListWidget,
+    QListWidgetItem,
     QMessageBox,
     QPushButton,
     QStackedWidget,
@@ -22,6 +23,7 @@ from PySide6.QtWidgets import (
 
 from wsjtx_autopilot.config import ActivityPolicy, DirectCallPolicy, UserSettings
 
+from .instruments import station_mark, symbol
 from .settings_pages import PREFERENCES_STYLE, hint, normalized
 from .settings_tabs import SettingsTabsMixin
 from .settings_widgets import _csv_set
@@ -46,6 +48,7 @@ class SettingsDialog(QDialog, SettingsTabsMixin):
     def __init__(self, settings: UserSettings, parent: QWidget | None = None, ap1_available: bool = True) -> None:
         super().__init__(parent)
         self.setWindowTitle("Préférences · AutoPilot")
+        self.setWindowIcon(QIcon(station_mark(64)))
         self.setObjectName("preferences")
         self.setStyleSheet(PREFERENCES_STYLE)
         available = self._available_size(parent)
@@ -75,8 +78,8 @@ class SettingsDialog(QDialog, SettingsTabsMixin):
         self.stack = QStackedWidget()
         self.heading = QLabel()
         self.heading.setObjectName("pageTitle")
-        for page in self.pages.values():
-            self.navigation.addItem(page.name)
+        for key, page in self.pages.items():
+            self.navigation.addItem(QListWidgetItem(symbol(key), page.name))
             self.stack.addWidget(page)
             for section in page.sections:
                 section.build_index()
@@ -108,6 +111,15 @@ class SettingsDialog(QDialog, SettingsTabsMixin):
         columns = QHBoxLayout()
         columns.setSpacing(18)
         left = QVBoxLayout()
+        brand = QHBoxLayout()
+        logo = QLabel()
+        logo.setPixmap(station_mark(29))
+        brand.addWidget(logo)
+        title = QLabel("FT8 AutoPilot")
+        title.setObjectName("identity")
+        brand.addWidget(title)
+        brand.addStretch()
+        left.addLayout(brand)
         left.addWidget(self.search)
         left.addWidget(self.navigation, 1)
         columns.addLayout(left)

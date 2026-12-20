@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
 from wsjtx_autopilot.engine.models import EngineEvent, EngineEventKind
 from wsjtx_autopilot.engine.parser import parse_ft8_message
 
+from .instruments import ICE, LIME, MINT, snr_color
 from .session_map import SessionQsoMapDialog
 from .viewmodels import ActivityRow, CandidateRow, SessionQsoMapPoint, StatusView
 
@@ -33,14 +34,18 @@ class ActivityPanelMixin:
         panel = QFrame()
         panel.setObjectName("panel")
         layout = QVBoxLayout(panel)
-        label = QLabel("DECODE ACTIVITY")
+        layout.setContentsMargins(0, 7, 0, 0)
+        layout.setSpacing(6)
+        label = QLabel("DÉCODAGES")
         label.setObjectName("panelTitle")
+        label.setIndent(12)
         self.activity = QTableWidget(0, 4)
         self.activity.setHorizontalHeaderLabels(["UTC", "SNR", "DF", "MESSAGE"])
         self.activity.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.activity.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.activity.verticalHeader().hide()
         activity_header = self.activity.horizontalHeader()
+        self.activity.horizontalHeaderItem(3).setTextAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
         activity_header.setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
         activity_header.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
         activity_header.setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
@@ -53,16 +58,21 @@ class ActivityPanelMixin:
         panel = QFrame()
         panel.setObjectName("panel")
         layout = QVBoxLayout(panel)
-        label = QLabel("STATIONS RARES SUIVIES")
+        layout.setContentsMargins(0, 7, 0, 0)
+        layout.setSpacing(6)
+        label = QLabel("STATIONS RARES")
         label.setObjectName("panelTitle")
-        self.rare_worked_summary = QLabel("Aucune station rare reçue par MQTT cette session.")
-        self.rare_worked_summary.setObjectName("infoText")
+        label.setIndent(12)
+        self.rare_worked_summary = QLabel("Aucune station rare reçue par MQTT.")
+        self.rare_worked_summary.setWordWrap(True)
+        self.rare_worked_summary.setObjectName("rareSummary")
         self.rare_worked = QTableWidget(0, 4)
         self.rare_worked.setHorizontalHeaderLabels(["UTC", "CALL", "BANDE", "ÉTAT"])
         self.rare_worked.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.rare_worked.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.rare_worked.verticalHeader().hide()
         rare_header = self.rare_worked.horizontalHeader()
+        self.rare_worked.horizontalHeaderItem(1).setTextAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
         rare_header.setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
         rare_header.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
         rare_header.setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
@@ -88,9 +98,21 @@ class ActivityPanelMixin:
         self.candidates.addAction(ignore)
         self.candidates.addAction(blacklist)
         layout.addWidget(label)
-        layout.addWidget(self.rare_worked_summary)
         layout.addWidget(self.rare_worked)
+        layout.addWidget(self.rare_worked_summary)
         return panel
+
+    def _toggle_diagnostics(self, expanded: bool) -> None:
+        self.show_details.setText("Décisions  −" if expanded else "Décisions  +")
+        self.session_diagnostics.setVisible(expanded)
+        self.session_diagnostic_log.setVisible(expanded)
+        self._fit_session_details()
+
+    def _fit_session_details(self) -> None:
+        # On short screens give the log the table area instead of showing clipped rows.
+        compact = self.height() < 630 and self.show_details.isChecked()
+        self.activity_splitter.setVisible(not compact)
+        self.session_diagnostic_log.setMaximumHeight(16777215 if compact else 59)
 
     def _show_session_diagnostics(self, snapshot: dict[str, object]) -> None:
         selected = int(snapshot.get("candidates_selected", 0))
@@ -104,10 +126,11 @@ class ActivityPanelMixin:
         wsjtx_watchdog = int(snapshot.get("wsjtx_watchdogs", 0))
         success_rate = snapshot.get("reply_success_percent")
         success_text = "—" if success_rate is None else f"{int(success_rate)} %"
+        for metric, value in zip(self.metrics, (selected, sent, completed, success_text)):
+            metric.setText(str(value))
         self.session_diagnostics.setText(
-            f"SÉLECTIONS : {selected} · REPLIES ENVOYÉS : {sent} · QSO TERMINÉS : {completed} · RÉUSSITE : {success_text}\n"
-            f"ÉCARTÉES : {refused} (DÉJÀ OCCUPÉES : {busy}) · REFUS WSJT-X : {local_rejections} · ÉCHECS : {failures}"
-            f" · WATCHDOGS : AutoPilot {auto_watchdog} / WSJT-X {wsjtx_watchdog}"
+            f"Écartées {refused} (occupées {busy})  ·  Refus WSJT-X {local_rejections}  ·  Échecs {failures}"
+            f"  ·  Watchdogs AutoPilot {auto_watchdog} / WSJT-X {wsjtx_watchdog}"
         )
         recent = snapshot.get("recent", ())
         if isinstance(recent, (tuple, list)):
@@ -121,7 +144,7 @@ class ActivityPanelMixin:
             self.rare_worked.insertRow(row)
             self._rare_worked_rows[key] = row
         for column, value in enumerate((datetime.now().strftime("%H:%M"), callsign.upper(), band, "TRAVAILLÉ")):
-            self.rare_worked.setItem(row, column, QTableWidgetItem(value))
+            self._set_rare_cell(row, column, value)
         self._update_rare_summary()
 
     def _add_rare_mqtt_spot(self, spot) -> None:
@@ -140,7 +163,7 @@ class ActivityPanelMixin:
         state = self.rare_worked.item(row, 3)
         status = state.text() if state is not None and state.text() == "TRAVAILLÉ" else "VU MQTT"
         for column, value in enumerate((timestamp, callsign, band, status)):
-            self.rare_worked.setItem(row, column, QTableWidgetItem(value))
+            self._set_rare_cell(row, column, value)
         self._update_rare_summary()
 
     def _add_unconfirmed_dxcc_mqtt_spot(self, spot) -> None:
@@ -160,8 +183,18 @@ class ActivityPanelMixin:
         state = self.rare_worked.item(row, 3)
         status = state.text() if state is not None and state.text() == "TRAVAILLÉ" else "DXCC MQTT"
         for column, value in enumerate((timestamp, callsign, band, status)):
-            self.rare_worked.setItem(row, column, QTableWidgetItem(value))
+            self._set_rare_cell(row, column, value)
         self._update_rare_summary()
+
+    def _set_rare_cell(self, row: int, column: int, value: str) -> None:
+        item = QTableWidgetItem(value)
+        if column != 1:
+            item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
+        if column == 3:
+            item.setForeground(QColor({"TRAVAILLÉ": LIME, "VU MQTT": ICE}.get(value, MINT)))
+        elif column == 0:
+            item.setForeground(QColor("#a9bace"))
+        self.rare_worked.setItem(row, column, item)
 
     def _update_rare_summary(self) -> None:
         seen = self.rare_worked.rowCount()
@@ -181,11 +214,12 @@ class ActivityPanelMixin:
             if (item := self.rare_worked.item(row, 3)) is not None and item.text() == "TRAVAILLÉ"
         )
         self.rare_worked_summary.setText(
-            f"MQTT : {rare_seen} rare(s) suivie(s) · {dxcc_seen} DXCC à confirmer · QSO : {worked}"
+            f"MQTT  {rare_seen} rares  ·  {dxcc_seen} DXCC à confirmer  ·  {worked} QSO"
         )
 
     def _add_activity(self, row: ActivityRow) -> None:
         target = 0
+        self.decode_scale.add(row)
         self.activity.insertRow(target)
         values = [
             row.observed_at.strftime("%H:%M:%S"),
@@ -194,7 +228,18 @@ class ActivityPanelMixin:
             row.message,
         ]
         for column, value in enumerate(values):
-            self.activity.setItem(target, column, QTableWidgetItem(value))
+            item = QTableWidgetItem(value)
+            if column < 3:
+                item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
+                color = "#a9bace"
+                if column == 1:
+                    color = snr_color(row.snr)
+                item.setForeground(QColor(color))
+            elif row.message.startswith("CQ "):
+                item.setForeground(QColor(MINT))
+            elif self._settings.local_callsign and row.message.split(" ", 1)[0] == self._settings.local_callsign:
+                item.setForeground(QColor(LIME))
+            self.activity.setItem(target, column, item)
         while self.activity.rowCount() > 250:
             self.activity.removeRow(self.activity.rowCount() - 1)
         parsed = parse_ft8_message(row.message)
@@ -247,7 +292,13 @@ class ActivityPanelMixin:
         self.pending_direct_label.setText(f"Pending Direct Calls: {count}{suffix}")
 
     def _show_connection(self, connected: bool) -> None:
-        self.connection.setText("WSJT-X ONLINE" if connected else "OFFLINE")
+        self.connection.setText("WSJT-X connecté" if connected else "WSJT-X hors ligne")
+        if not connected:
+            self.decode_scale.clear()
+            self.frequency.setText("— MHz")
+            self.mode.setText("—")
+            self._display_tx_state("—")
+        self.statusBar().showMessage("Liaison UDP établie" if connected else "En attente de la liaison UDP avec WSJT-X")
         self.connection.setProperty("online", connected)
         self.connection.style().unpolish(self.connection)
         self.connection.style().polish(self.connection)
@@ -256,7 +307,8 @@ class ActivityPanelMixin:
         if self._armed != armed:
             LOGGER.warning("[GUI] ARM state divergence backend_armed=%s ui_armed=%s; resynchronizing", armed, self._armed)
         self._armed = armed
-        self.arm_button.setText("DISARM NOW" if armed else "ARM CONTROL")
+        self.arm_button.setText("DÉSARMER" if armed else "ARMER")
+        self.arm_button.setToolTip("Désarmer immédiatement" if armed else "Autoriser le contrôle de WSJT-X après confirmation")
         self.arm_button.setProperty("armed", armed)
         self.arm_button.style().unpolish(self.arm_button)
         self.arm_button.style().polish(self.arm_button)
@@ -273,10 +325,20 @@ class ActivityPanelMixin:
             "Vérifiez l’antenne et l’accord avant de réarmer.",
         )
 
+    def _display_tx_state(self, state: str) -> None:
+        if state == self.tx_state.property("state"):
+            return
+        self.tx_state.setText("TX prêt" if state == "TX ENABLED" else state)
+        self.tx_state.setProperty("state", state)
+        self.tx_state.style().unpolish(self.tx_state)
+        self.tx_state.style().polish(self.tx_state)
+
     def _show_status(self, status: StatusView) -> None:
+        if self.frequency.text() != status.frequency or self.mode.text() != status.mode:
+            self.decode_scale.clear()
         self.frequency.setText(status.frequency)
         self.mode.setText(status.mode)
-        self.tx_state.setText(status.tx_state)
+        self._display_tx_state(status.tx_state)
         self._local_grid = status.local_grid
         self._refresh_session_qso_map()
 
@@ -284,7 +346,7 @@ class ActivityPanelMixin:
         if not isinstance(point, SessionQsoMapPoint):
             return
         self._session_qso_points.append(point)
-        self.session_map_button.setText(f"CARTE QSO ({len(self._session_qso_points)})")
+        self.session_map_button.setText(f"Carte QSO · {len(self._session_qso_points)}")
         self._refresh_session_qso_map()
 
     def _show_session_qso_map(self) -> None:

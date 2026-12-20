@@ -14,6 +14,10 @@ def run_gui() -> int:
     application = QApplication.instance() or QApplication(sys.argv)
     application.setApplicationName("WSJTX AutoPilot")
     application.setOrganizationName("WSJTX AutoPilot")
+    if "--preview-ui" in sys.argv:
+        window = MainWindow(preview=True)
+        window.show()
+        return application.exec()
     if "--preview-settings" in sys.argv:
         dialog = SettingsDialog(SettingsStore().load(), ap1_available=False)
         dialog.preview()

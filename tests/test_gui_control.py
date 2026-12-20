@@ -331,7 +331,7 @@ def test_gui_resynchronizes_armed_visual_state_from_backend_signal(tmp_path, mon
         window._show_armed(False)
 
         assert not window._armed
-        assert window.arm_button.text() == "ARM CONTROL"
+        assert window.arm_button.text() == "ARMER"
         assert "ARM state divergence backend_armed=False ui_armed=True; resynchronizing" in caplog.text
         assert "control state backend_armed=False ui_armed=False" in caplog.text
     finally:
@@ -910,15 +910,15 @@ def test_main_window_displays_adaptive_state_and_emits_reset(tmp_path, monkeypat
             }
         )
         application.processEvents()
-        assert window.ap1_status.text() == "WSJT-X AP1: Available"
-        assert window.adaptive_status.text() == "Adaptive: Changing 20m -> 17m"
-        assert window.tx_period_status.text() == "TX period: Second (Auto)"
-        assert window.band_status.text() == "Band: 20m"
-        assert window.next_band_status.text() == "Next adaptive band: 17m"
+        assert window.ap1_status.text() == "AP1 actif"
+        assert window.adaptive_status.text() == "20m → 17m"
+        assert window.tx_period_status.text() == "Période TX  ·  2e (Auto)"
+        assert window.band_status.text() == "20m"
+        assert window.next_band_status.text() == "Bande suivante  ·  17m"
         assert window.opportunity_status.text() == (
-            "VIABLES : 2   |   SANS NOUVELLE : 00:47 / 03:00   |   PROCHAINE BASCULE : 02:13"
+            "Viables  2     ·     Sans nouvelle station  00:47 / 03:00     ·     Bascule  02:13"
         )
-        next(button for button in window.findChildren(type(window.arm_button)) if button.text() == "RESET ADAPTIVE STRATEGY").click()
+        next(button for button in window.findChildren(type(window.arm_button)) if button.text() == "Réinitialiser la stratégie").click()
         assert resets == [True]
     finally:
         window.close()
@@ -983,10 +983,10 @@ def test_main_window_compact_layout_keeps_controls_and_working_status_readable(t
         assert [window.activity.horizontalHeaderItem(column).text() for column in range(window.activity.columnCount())] == ["UTC", "SNR", "DF", "MESSAGE"]
         assert [window.candidates.horizontalHeaderItem(column).text() for column in range(window.candidates.columnCount())] == ["CALL", "SNR", "DXCC", "CONT", "SCORE"]
         for label in (
-            "RESET ADAPTIVE STRATEGY",
+            "Réinitialiser la stratégie",
             "SAVE CURRENT BAND",
             "DELETE CURRENT BAND PROFILE",
-            "RÉINITIALISER APPRENTISSAGE ALC",
+            "Effacer les profils ALC",
         ):
             button = next(button for button in window.findChildren(type(window.arm_button)) if button.text() == label)
             assert button.minimumWidth() >= button.sizeHint().width()
@@ -994,14 +994,14 @@ def test_main_window_compact_layout_keeps_controls_and_working_status_readable(t
         assert window.candidates.width() > 0
 
         window._show_qso("QSO_ACTIVE", "LZ1ZF", "Bulgaria / LZ / EU", "REPORT", 0, 10, 0, 2, "")
-        assert window.working_status.text() == "Working LZ1ZF Bulgaria"
+        assert window.working_status.text() == "QSO  ·  LZ1ZF Bulgaria"
 
         window._show_qso("QSO_ACTIVE", "IU4SQE", "Italy / I / EU / 742 km 128°", "REPORT", 0, 10, 0, 2, "")
-        assert window.working_status.text() == "Working IU4SQE Italy 742 km 128°"
+        assert window.working_status.text() == "QSO  ·  IU4SQE Italy 742 km 128°"
         window._show_qso("QSO_ACTIVE", "ZZ9ZZ", "unknown / unknown / unknown", "REPORT", 0, 10, 0, 2, "")
-        assert window.working_status.text() == "Working ZZ9ZZ"
+        assert window.working_status.text() == "QSO  ·  ZZ9ZZ"
         window._show_qso("IDLE", "-", "-", "-", 0, 10, 0, 2, "")
-        assert window.working_status.text() == "Working -"
+        assert window.working_status.text() == "Aucun QSO en cours"
         window.showMaximized()
         application.processEvents()
         assert window.isMaximized()

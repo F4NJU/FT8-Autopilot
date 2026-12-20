@@ -58,6 +58,20 @@ vérifie également ce fichier et teste la chaîne génération → vérificatio
 l'artefact construit. Le déroulé complet est décrit dans
 `docs/RELEASE_CHECKLIST.md`.
 
+## Console FT8 AutoPilot
+
+Le bandeau affiche la fréquence de WSJT-X, l’heure UTC, le mode, la bande et les états RX, TX prêt ou TX.
+Le graphique DF place les décodages locaux des 30 dernières secondes selon leur fréquence audio en Hz.
+La hauteur représente le SNR. Les barres sont bleues sous −10 dB, turquoise de −10 à moins de 0 dB et vert clair dès 0 dB.
+Le graphique se vide au changement de fréquence ou de mode et à la perte de liaison.
+
+**Décisions** déplie les trois derniers événements de la session. Sur un petit écran, un second clic ramène les tableaux.
+**Filtres de réponse** ouvre directement la rubrique **Réponses** des préférences.
+Le bouton **Désarmer** agit immédiatement. **Réinitialiser SWR** apparaît en cas d’alerte ou de bande exclue.
+
+Pour explorer la console hors connexion, lancer `Apercu-AutoPilot.cmd` ou l’application avec `--preview-ui`.
+La démonstration emploie des exemples simulés, sans démarrer le moteur radio ni enregistrer de préférences.
+
 ## Signalements et suggestions
 
 Le bouton **SIGNALER** de l'écran principal ouvre le formulaire GitHub des

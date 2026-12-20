@@ -118,9 +118,9 @@ class SessionMapWidget(QWidget):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         available = QRectF(self.rect().adjusted(10, 12, -10, -24))
-        painter.fillRect(available, QColor("#09131e"))
+        painter.fillRect(available, QColor("#101722"))
         viewport = fit_world_viewport(available)
-        painter.setPen(QPen(QColor("#263b4b"), 1))
+        painter.setPen(QPen(QColor("#28374a"), 1))
         for longitude in range(-180, 181, 30):
             point = project_equirectangular(0, longitude, viewport.width(), viewport.height())
             painter.drawLine(viewport.left() + point.x(), viewport.top(), viewport.left() + point.x(), viewport.bottom())
@@ -128,8 +128,8 @@ class SessionMapWidget(QWidget):
             point = project_equirectangular(latitude, 0, viewport.width(), viewport.height())
             painter.drawLine(viewport.left(), viewport.top() + point.y(), viewport.right(), viewport.top() + point.y())
 
-        painter.setPen(QPen(QColor("#426b78"), 0.8))
-        painter.setBrush(QColor("#1c4654"))
+        painter.setPen(QPen(QColor("#4b647b"), 0.8))
+        painter.setBrush(QColor("#253c52"))
         painter.drawPath(_projected_land_path(viewport))
 
         locations: dict[tuple[float, float], list[SessionQsoMapPoint]] = defaultdict(list)
@@ -140,11 +140,11 @@ class SessionMapWidget(QWidget):
         for (latitude, longitude), grouped in locations.items():
             projected = project_equirectangular(latitude, longitude, viewport.width(), viewport.height())
             center = QPointF(viewport.left() + projected.x(), viewport.top() + projected.y())
-            painter.setPen(QPen(QColor("#ffd166"), 1.5))
-            painter.setBrush(QColor("#e88b2c"))
+            painter.setPen(QPen(QColor("#e2ffa3"), 1.5))
+            painter.setBrush(QColor("#ccf866"))
             painter.drawEllipse(center, 4.5, 4.5)
             if len(grouped) > 1:
-                painter.setPen(QColor("#fff4d6"))
+                painter.setPen(QColor("#ebffbd"))
                 painter.drawText(center + QPointF(6, -5), str(len(grouped)))
 
         local = grid_to_location(self._local_grid)
@@ -152,15 +152,15 @@ class SessionMapWidget(QWidget):
             projected = project_equirectangular(local.latitude, local.longitude, viewport.width(), viewport.height())
             center = QPointF(viewport.left() + projected.x(), viewport.top() + projected.y())
             painter.setPen(QPen(QColor("#b8ecff"), 2))
-            painter.setBrush(QColor("#198bd1"))
+            painter.setBrush(QColor("#4ab6ff"))
             painter.drawEllipse(center, 6.5, 6.5)
             painter.drawText(center + QPointF(9, -8), "VOUS")
 
-        painter.setPen(QColor("#71889a"))
+        painter.setPen(QColor("#a9bace"))
         painter.drawText(
             available.left(),
             self.height() - 5,
-            "Natural Earth 1:110m · jaune : QSO journalisé · bleu : votre station",
+            "Natural Earth 1:110m · QSO en vert · votre station en bleu",
         )
 
 
@@ -173,6 +173,8 @@ class SessionQsoMapDialog(QDialog):
         self.summary = QLabel()
         self.summary.setWordWrap(True)
         self.table = QTableWidget(0, 4)
+        self.table.setAlternatingRowColors(True)
+        self.table.setShowGrid(False)
         self.table.setHorizontalHeaderLabels(("UTC", "CALL", "LOCATOR", "BANDE"))
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)

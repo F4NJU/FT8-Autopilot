@@ -275,7 +275,7 @@ class SettingsTabsMixin:
             self.auto_band_checkboxes[band] = check
             grid.addWidget(check, i // 5, i % 5)
         form.addRow(box)
-        form.addRow(hint("Ces bandes servent au mode adaptatif et à Hunt. La rotation programmée suit sa propre liste."))
+        form.addRow(hint("Ces bandes servent au mode adaptatif et à la chasse DX. La rotation programmée suit sa propre liste."))
 
         form = page.group("Changement automatique", "manuel activité adaptatif stagnation inactivité durée délai rotation")
         initial_mode = {

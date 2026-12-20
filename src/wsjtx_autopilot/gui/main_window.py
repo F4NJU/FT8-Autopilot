@@ -3,7 +3,7 @@ from copy import deepcopy
 from dataclasses import fields
 
 from PySide6.QtCore import Qt, QThread, QTimer, QUrl, Signal
-from PySide6.QtGui import QCloseEvent, QDesktopServices
+from PySide6.QtGui import QCloseEvent, QDesktopServices, QIcon
 from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
@@ -31,6 +31,7 @@ from wsjtx_autopilot.updates import UpdateRelease, feedback_issue_url, version_k
 from .activity_panel import ActivityPanelMixin
 from .adaptive_panel import AdaptivePanelMixin
 from .hunt import HuntPanel, PskReporterMqttPoller, SpaceWeatherPoller, SpecialCallPoller, WavelogLotwPoller
+from .instruments import DecodeScale, UtcClock, station_mark, symbol
 from .integrations import IntegrationPanelMixin
 from .session_map import SessionQsoMapDialog
 from .settings_dialog import SettingsDialog
@@ -75,10 +76,11 @@ class MainWindow(
     unconfirmed_dxcc_remote_spot_received = Signal(object)
     stop_requested = Signal()
 
-    def __init__(self, settings_store: SettingsStore | None = None) -> None:
+    def __init__(self, settings_store: SettingsStore | None = None, *, preview: bool = False) -> None:
         super().__init__()
         self._store = settings_store or SettingsStore()
-        self._settings = self._store.load()
+        self._preview = preview
+        self._settings = UserSettings(local_callsign="F4NJU") if preview else self._store.load()
         self._armed = False
         self._ap1_available = False
         self._antenna_reset_available = False
@@ -95,12 +97,17 @@ class MainWindow(
         self._local_grid = ""
         self._session_qso_points: list[SessionQsoMapPoint] = []
         self._session_map_dialog: SessionQsoMapDialog | None = None
-        self.setWindowTitle("WSJTX AutoPilot")
+        self.setWindowTitle("FT8 AutoPilot")
         self.resize(1120, 700)
         self.setMinimumSize(820, 540)
         self._build_ui()
         self._apply_style()
         self._fit_control_buttons()
+        if preview:
+            from .preview import populate
+
+            populate(self)
+            return
         self._thread = QThread(self)
         self._worker = BackendWorker(self._settings)
         self._worker.moveToThread(self._thread)
@@ -177,87 +184,142 @@ class MainWindow(
         layout.setSpacing(8)
 
         header = QHBoxLayout()
-        title_box = QVBoxLayout()
-        title = QLabel("AUTOPILOT")
+        header.setSpacing(10)
+        mark = QLabel()
+        mark.setPixmap(station_mark(36))
+        self.setWindowIcon(QIcon(station_mark(64)))
+        title = QLabel("FT8 <span style='color:#ccf866'>AutoPilot</span>")
         title.setObjectName("appTitle")
-        subtitle = QLabel(f"{self._settings.local_callsign}  /  FT8 OPERATIONS CONSOLE")
-        subtitle.setObjectName("subtitle")
-        title_box.addWidget(title)
-        title_box.addWidget(subtitle)
-        header.addLayout(title_box)
-        header.addStretch()
-        self.connection = QLabel("OFFLINE")
+        self.callsign = QLabel(self._settings.local_callsign or "—")
+        self.callsign.setObjectName("callsign")
+        self.callsign.setTextFormat(Qt.TextFormat.PlainText)
+        self.callsign.setWordWrap(True)
+        header.addWidget(mark)
+        header.addWidget(title)
+        header.addWidget(self.callsign)
+        self.connection = QLabel("WSJT-X hors ligne")
         self.connection.setObjectName("statusPill")
-        self.frequency = QLabel("-")
-        self.mode = QLabel("-")
-        self.update_button = QPushButton("MISES À JOUR")
+        header.addWidget(self.connection)
+        header.addStretch()
+        self.update_button = QPushButton(symbol("update"), "MISES À JOUR")
         self.update_button.setObjectName("updateButton")
         self.update_button.clicked.connect(self._on_update_button_clicked)
-        settings_button = QPushButton("PRÉFÉRENCES")
+        settings_button = QPushButton(symbol("settings"), "Préférences")
         settings_button.clicked.connect(lambda: self._edit_settings())
-        self.feedback_button = QPushButton("SIGNALER")
+        self.feedback_button = QPushButton(symbol("feedback"), "SIGNALER")
         self.feedback_button.setObjectName("feedbackButton")
-        self.feedback_button.setToolTip("Signaler un bug ou proposer une amélioration (formulaire GitHub).")
+        self.feedback_button.setToolTip("Signaler un bug ou proposer une amélioration sur GitHub")
         self.feedback_button.clicked.connect(self._open_feedback_form)
-        self.antenna_indicator = QLabel("●  OK")
-        self.antenna_indicator.setObjectName("antennaSafety")
-        self.antenna_indicator.setProperty("level", "ok")
-        self.reset_swr_safety_button = QPushButton("RÉINITIALISER SWR")
-        self.reset_swr_safety_button.setObjectName("resetSwrSafetyButton")
-        self.reset_swr_safety_button.setEnabled(False)
-        self.reset_swr_safety_button.clicked.connect(self._confirm_reset_swr_safety)
-        self.arm_button = QPushButton("ARM CONTROL")
-        self.arm_button.setObjectName("armButton")
-        self.arm_button.clicked.connect(self._toggle_arm)
-        header.addWidget(self.connection)
-        header.addWidget(self.frequency)
-        header.addWidget(self.mode)
-        header.addWidget(self.antenna_indicator)
-        header.addWidget(self.reset_swr_safety_button)
+        header.addWidget(self.feedback_button)
         header.addWidget(self.update_button)
         header.addWidget(settings_button)
-        header.addWidget(self.feedback_button)
-        header.addWidget(self.arm_button)
         layout.addLayout(header)
 
-        adaptive = QFrame()
-        adaptive.setObjectName("panel")
-        adaptive_layout = QVBoxLayout(adaptive)
-        adaptive_layout.setContentsMargins(10, 8, 10, 8)
-        adaptive_layout.setSpacing(6)
-        operational_row = QHBoxLayout()
-        operational_row.setSpacing(12)
-        self.ap1_status = QLabel("WSJT-X AP1: Not detected")
+        console = QFrame()
+        console.setObjectName("console")
+        instruments = QHBoxLayout(console)
+        instruments.setContentsMargins(15, 9, 15, 9)
+        instruments.setSpacing(16)
+        dial = QVBoxLayout()
+        dial.setSpacing(0)
+        self.frequency = QLabel("— MHz")
+        self.frequency.setObjectName("frequency")
+        dial.addWidget(self.frequency)
+        context = QHBoxLayout()
+        context.setSpacing(12)
+        self.mode = QLabel("—")
+        self.mode.setObjectName("mode")
+        self.band_status = QLabel("—")
+        self.band_status.setObjectName("mode")
+        self.ap1_status = QLabel("AP1 non détecté")
         self.ap1_status.setObjectName("adaptiveUnavailable")
-        self.adaptive_status = QLabel("Adaptive: Normal")
-        self.tx_period_status = QLabel("TX period: Unknown")
-        self.band_status = QLabel("Band: —")
-        self.next_band_status = QLabel("Next adaptive band: —")
-        self.ftx1_status = QLabel("")
-        self.ftx1_status.setVisible(False)
-        reset_adaptive = QPushButton("RESET ADAPTIVE STRATEGY")
+        for field in (self.mode, self.band_status, self.ap1_status):
+            context.addWidget(field)
+        context.addStretch()
+        dial.addLayout(context)
+        instruments.addLayout(dial)
+        self.decode_scale = DecodeScale()
+        instruments.addWidget(self.decode_scale, 1)
+        time_box = QVBoxLayout()
+        time_box.setSpacing(0)
+        clock_title = QLabel("UTC")
+        clock_title.setObjectName("panelTitle")
+        time_box.addWidget(clock_title)
+        time_box.addWidget(UtcClock())
+        instruments.addLayout(time_box)
+        states = QVBoxLayout()
+        states.setSpacing(4)
+        self.tx_state = QLabel("—")
+        self.tx_state.setObjectName("txState")
+        self.tx_state.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.antenna_indicator = QLabel("SWR  —")
+        self.antenna_indicator.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.antenna_indicator.setObjectName("antennaSafety")
+        states.addWidget(self.tx_state)
+        states.addWidget(self.antenna_indicator)
+        instruments.addLayout(states)
+        self.arm_button = QPushButton("ARMER")
+        self.arm_button.setObjectName("armButton")
+        self.arm_button.setToolTip("Autoriser AutoPilot à commander WSJT-X après confirmation")
+        self.arm_button.clicked.connect(self._toggle_arm)
+        instruments.addWidget(self.arm_button)
+        layout.addWidget(console)
+
+        adaptive = QFrame()
+        adaptive.setObjectName("telemetry")
+        adaptive_layout = QVBoxLayout(adaptive)
+        adaptive_layout.setContentsMargins(6, 0, 6, 0)
+        adaptive_layout.setSpacing(4)
+        operational_row = QHBoxLayout()
+        operational_row.setSpacing(15)
+        self.adaptive_status = QLabel("Stratégie en attente")
+        self.adaptive_status.setWordWrap(True)
+        self.adaptive_status.setMinimumWidth(146)
+        self.tx_period_status = QLabel("Période TX  —")
+        self.next_band_status = QLabel("Bande suivante  —")
+        self.opportunity_status = QLabel("En attente des premiers décodages")
+        self.opportunity_status.setObjectName("opportunityStatus")
+        self.opportunity_status.setWordWrap(True)
+        reset_adaptive = QPushButton("Réinitialiser la stratégie")
         reset_adaptive.clicked.connect(self.reset_adaptive_requested.emit)
-        self.ftx1_status.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
-        operational_row.addWidget(self.ap1_status)
         operational_row.addWidget(self.adaptive_status)
         operational_row.addWidget(self.tx_period_status)
-        operational_row.addWidget(self.band_status)
         operational_row.addWidget(self.next_band_status)
-        operational_row.addWidget(self.ftx1_status, 1)
+        operational_row.addStretch()
+        operational_row.addWidget(reset_adaptive)
+        adaptive_layout.addLayout(operational_row)
+        safety_row = QHBoxLayout()
+        safety_row.addWidget(self.opportunity_status, 1)
+        self.excluded_bands = QLabel()
+        self.excluded_bands.setWordWrap(True)
+        self.excluded_bands.setTextFormat(Qt.TextFormat.PlainText)
+        self.excluded_bands.setObjectName("excluded")
+        self.excluded_bands.hide()
+        safety_row.addWidget(self.excluded_bands)
+        self.reset_swr_safety_button = QPushButton("Réinitialiser SWR")
+        self.reset_swr_safety_button.setObjectName("resetSwrSafetyButton")
+        self.reset_swr_safety_button.setEnabled(False)
+        self.reset_swr_safety_button.hide()
+        self.reset_swr_safety_button.clicked.connect(self._confirm_reset_swr_safety)
+        safety_row.addWidget(self.reset_swr_safety_button)
+        adaptive_layout.addLayout(safety_row)
+        self.ftx1_status = QLabel("")
+        self.ftx1_status.setWordWrap(True)
+        self.ftx1_status.setTextFormat(Qt.TextFormat.PlainText)
+        self.ftx1_status.setObjectName("radioDetail")
+        self.ftx1_status.hide()
         self.save_ftx1_current_band_profile_button = QPushButton("SAVE CURRENT BAND")
         self.save_ftx1_current_band_profile_button.clicked.connect(self.save_ftx1_current_band_profile_requested.emit)
         self.save_ftx1_current_band_profile_button.setVisible(False)
         self.delete_ftx1_current_band_profile_button = QPushButton("DELETE CURRENT BAND PROFILE")
         self.delete_ftx1_current_band_profile_button.clicked.connect(self.delete_ftx1_current_band_profile_requested.emit)
         self.delete_ftx1_current_band_profile_button.setVisible(False)
-        self.reset_all_ftx1_band_profiles_button = QPushButton("RÉINITIALISER APPRENTISSAGE ALC")
+        self.reset_all_ftx1_band_profiles_button = QPushButton("Effacer les profils ALC")
+        self.reset_all_ftx1_band_profiles_button.setToolTip("Réinitialiser l’apprentissage ALC de toutes les bandes")
         self.reset_all_ftx1_band_profiles_button.clicked.connect(self.reset_all_ftx1_band_profiles_requested.emit)
         self.reset_all_ftx1_band_profiles_button.setVisible(False)
         controls_row = QHBoxLayout()
-        self.opportunity_status = QLabel("VIABLES : —   |   SANS NOUVELLE : — / 03:00   |   PROCHAINE BASCULE : —")
-        self.opportunity_status.setObjectName("opportunityStatus")
-        controls_row.addWidget(self.opportunity_status)
-        controls_row.addStretch()
+        controls_row.addWidget(self.ftx1_status, 1)
         self._profile_control_buttons = (
             reset_adaptive,
             self.save_ftx1_current_band_profile_button,
@@ -266,12 +328,16 @@ class MainWindow(
         )
         for button in self._profile_control_buttons:
             button.setSizePolicy(QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Preferred)
-            controls_row.addWidget(button)
-        adaptive_layout.addLayout(operational_row)
+            if button is not reset_adaptive:
+                controls_row.addWidget(button)
         adaptive_layout.addLayout(controls_row)
         layout.addWidget(adaptive)
 
         splitter = QSplitter(Qt.Orientation.Horizontal)
+        self.activity_splitter = splitter
+        splitter.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Ignored)
+        splitter.setMinimumHeight(56)
+        splitter.setHandleWidth(8)
         splitter.addWidget(self._activity_panel())
         splitter.addWidget(self._rare_worked_panel())
         splitter.setStretchFactor(0, 3)
@@ -281,44 +347,58 @@ class MainWindow(
         reply_page = QWidget()
         reply_layout = QVBoxLayout(reply_page)
         reply_layout.setContentsMargins(0, 0, 0, 0)
-        reply_options = QHBoxLayout()
-        self.reply_options_button = QPushButton("RÉGLAGES REPLY")
-        self.reply_options_button.setToolTip("Ouvrir les préférences de réponse et les filtres")
+        reply_layout.setSpacing(8)
+        reply_options = QWidget()
+        buttons = QHBoxLayout(reply_options)
+        buttons.setContentsMargins(0, 0, 0, 4)
+        self.reply_options_button = QPushButton(symbol("settings"), "Filtres de réponse")
         self.reply_options_button.clicked.connect(lambda: self._edit_settings("reply"))
-        self.session_map_button = QPushButton("CARTE QSO (0)")
-        self.session_map_button.setToolTip("Ouvre la carte des QSO journalisés pendant cette session AutoPilot.")
+        self.session_map_button = QPushButton(symbol("map"), "Carte QSO · 0")
+        self.session_map_button.setToolTip("QSO journalisés pendant cette session AutoPilot")
         self.session_map_button.clicked.connect(self._show_session_qso_map)
-        self.reply_mode_summary = QLabel()
-        self.reply_mode_summary.setObjectName("infoText")
-        reply_options.addWidget(self.reply_options_button)
-        reply_options.addWidget(self.session_map_button)
-        reply_options.addWidget(self.reply_mode_summary, 1)
-        reply_layout.addLayout(reply_options)
+        buttons.addWidget(self.reply_options_button)
+        buttons.addWidget(self.session_map_button)
+        reply_layout.addWidget(splitter, 1)
+
         diagnostics_panel = QFrame()
         diagnostics_panel.setObjectName("panel")
-        diagnostics_panel.setMaximumHeight(108)
         diagnostics_layout = QVBoxLayout(diagnostics_panel)
-        diagnostics_layout.setContentsMargins(10, 6, 10, 6)
-        diagnostics_layout.setSpacing(3)
-        diagnostics_title = QLabel("DÉCISIONS SESSION")
-        diagnostics_title.setObjectName("panelTitle")
+        diagnostics_layout.setContentsMargins(12, 6, 12, 6)
+        diagnostics_layout.setSpacing(4)
+        counters = QHBoxLayout()
+        self.metrics = []
+        for caption in ("Sélections", "Réponses", "QSO terminés", "Réussite"):
+            label = QLabel(caption)
+            label.setObjectName("infoText")
+            value = QLabel("—")
+            value.setObjectName("metric")
+            self.metrics.append(value)
+            counters.addWidget(label)
+            counters.addWidget(value)
+            counters.addStretch()
+        self.show_details = QPushButton("Décisions  +")
+        self.show_details.setCheckable(True)
+        self.show_details.toggled.connect(self._toggle_diagnostics)
+        counters.addWidget(self.show_details)
+        diagnostics_layout.addLayout(counters)
         self.session_diagnostics = QLabel("En attente des premiers décodages.")
         self.session_diagnostics.setObjectName("infoText")
         self.session_diagnostics.setWordWrap(True)
         self.session_diagnostic_log = QPlainTextEdit()
         self.session_diagnostic_log.setReadOnly(True)
-        self.session_diagnostic_log.setMaximumHeight(46)
-        self.session_diagnostic_log.setPlaceholderText("Les trois dernières décisions utiles apparaîtront ici.")
-        diagnostics_layout.addWidget(diagnostics_title)
+        self.session_diagnostic_log.setMinimumHeight(36)
+        self.session_diagnostic_log.setMaximumHeight(59)
+        self.session_diagnostic_log.setPlaceholderText("Les trois dernières décisions apparaîtront ici.")
         diagnostics_layout.addWidget(self.session_diagnostics)
         diagnostics_layout.addWidget(self.session_diagnostic_log)
+        self._toggle_diagnostics(False)
         reply_layout.addWidget(diagnostics_panel)
-        reply_layout.addWidget(splitter)
         self.hunt_panel = HuntPanel()
-        self.hunt_panel.refresh_requested.connect(self._refresh_special_calls)
-        self.hunt_panel.target_requested.connect(self._start_target_hunt)
-        self.hunt_panel.hunt_all_requested.connect(self._start_all_hunt)
-        self.hunt_panel.stop_requested.connect(self.hunt_stop_requested.emit)
+        if not self._preview:
+            self.hunt_panel.refresh_requested.connect(self._refresh_special_calls)
+            self.hunt_panel.target_requested.connect(self._start_target_hunt)
+            self.hunt_panel.hunt_all_requested.connect(self._start_all_hunt)
+            self.hunt_panel.stop_requested.connect(self.hunt_stop_requested.emit)
         cq_page = QWidget()
         cq_layout = QVBoxLayout(cq_page)
         cq_message = QLabel("CQ — À VENIR")
@@ -326,27 +406,37 @@ class MainWindow(
         cq_message.setObjectName("comingSoon")
         cq_layout.addWidget(cq_message, 1)
         self.operation_tabs = QTabWidget()
-        self.operation_tabs.addTab(reply_page, "Reply")
-        self.operation_tabs.addTab(self.hunt_panel, "Hunt")
-        self.operation_tabs.addTab(cq_page, "CQ")
+        self.operation_tabs.addTab(reply_page, symbol("reply"), "Réponses")
+        self.operation_tabs.addTab(self.hunt_panel, symbol("hunt"), "Chasse DX")
+        self.operation_tabs.addTab(cq_page, symbol("station"), "CQ")
+        self.operation_tabs.setCornerWidget(reply_options, Qt.Corner.TopRightCorner)
+        self.operation_tabs.currentChanged.connect(lambda index: reply_options.setVisible(index == 0))
         layout.addWidget(self.operation_tabs, 1)
 
         working = QFrame()
         working.setObjectName("qsoPanel")
         qso_layout = QHBoxLayout(working)
-        qso_layout.setContentsMargins(10, 6, 10, 6)
-        qso_layout.addWidget(QLabel("WORKING"))
-        self.working_status = QLabel("Working -")
+        qso_layout.setContentsMargins(12, 6, 12, 6)
+        self.working_status = QLabel("Aucun QSO en cours")
         self.working_status.setObjectName("qsoState")
-        self.tx_state = QLabel("RX")
-        qso_layout.addWidget(self.working_status)
-        qso_layout.addStretch()
-        qso_layout.addWidget(self.tx_state)
+        self.working_status.setTextFormat(Qt.TextFormat.PlainText)
+        self.working_status.setWordWrap(True)
+        qso_layout.addWidget(self.working_status, 1)
+        self.reply_mode_summary = QLabel()
+        self.reply_mode_summary.setObjectName("infoText")
+        self.reply_mode_summary.setWordWrap(True)
+        self.reply_mode_summary.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        qso_layout.addWidget(self.reply_mode_summary)
         layout.addWidget(working)
-
         self.setCentralWidget(root)
+        self.operation_tabs.setFocus()
         self.setStatusBar(QStatusBar())
-        self.statusBar().showMessage("Waiting for WSJT-X UDP traffic")
+        self.statusBar().showMessage("En attente de la liaison UDP avec WSJT-X")
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        if hasattr(self, "show_details"):
+            self._fit_session_details()
 
     def _show_qso(
         self,
@@ -361,14 +451,14 @@ class MainWindow(
         notice: str,
     ) -> None:
         if state == "IDLE" or remote == "-":
-            self.working_status.setText("Working -")
+            self.working_status.setText("Aucun QSO en cours")
             return
         details = remote_detail.split(" / ") if remote_detail and remote_detail != "-" else []
         country = details[0] if details else ""
         if country.lower() == "unknown":
             country = ""
         location = details[3] if len(details) > 3 else ""
-        self.working_status.setText(f"Working {remote}" + (f" {country}" if country else "") + (f" {location}" if location else ""))
+        self.working_status.setText(f"QSO  ·  {remote}" + (f" {country}" if country else "") + (f" {location}" if location else ""))
 
     def _toggle_arm(self) -> None:
         LOGGER.info("[GUI] ARM button clicked current_ui_state=%s", self._armed)
@@ -377,9 +467,9 @@ class MainWindow(
             return
         answer = QMessageBox.warning(
             self,
-            "Arm automatic control?",
-            "Armed control can send WSJT-X Reply packets and may initiate transmission.\n\n"
-            "Control remains armed until DISARM, connection loss, shutdown, or a safety fault. Continue?",
+            "Armer AutoPilot ?",
+            "AutoPilot pourra envoyer des réponses à WSJT-X et déclencher une émission.\n\n"
+            "Le contrôle restera armé jusqu’au désarmement, à la perte de liaison, à la fermeture ou à un défaut de sécurité. Continuer ?",
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
             QMessageBox.StandardButton.Cancel,
         )
@@ -389,6 +479,7 @@ class MainWindow(
             self.arm_requested.emit()
 
     def _update_swr_reset_button(self) -> None:
+        self.reset_swr_safety_button.setVisible(self._antenna_reset_available)
         self.reset_swr_safety_button.setEnabled(self._antenna_reset_available and not self._armed)
 
     def _confirm_reset_swr_safety(self) -> None:
@@ -406,8 +497,11 @@ class MainWindow(
 
     def _edit_settings(self, page: str = "station") -> None:
         dialog = SettingsDialog(self._settings, self, self._ap1_available)
+        if self._preview:
+            dialog.preview()
+        else:
+            dialog.settings_applied.connect(self._apply_settings)
         dialog.show_page(page)
-        dialog.settings_applied.connect(self._apply_settings)
         dialog.exec()
         dialog.deleteLater()
 
@@ -433,6 +527,7 @@ class MainWindow(
             return
         self._settings = settings
         self._store.save(settings)
+        self.callsign.setText(settings.local_callsign or "—")
         self._update_reply_mode_summary()
         live = {
             "rare_stations_only": self.rare_stations_only_requested,
@@ -510,6 +605,9 @@ class MainWindow(
         QMessageBox.critical(self, "AutoPilot backend error", message)
 
     def closeEvent(self, event: QCloseEvent) -> None:
+        if self._preview:
+            event.accept()
+            return
         LOGGER.info("[SHUTDOWN] requested")
         self._special_refresh_timer.stop()
         self._wavelog_refresh_timer.stop()
