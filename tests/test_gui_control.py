@@ -1190,3 +1190,28 @@ def test_preview_never_starts_the_station_or_writes_settings(tmp_path, monkeypat
         window.assert_not_called()
         save.assert_not_called()
     assert not (tmp_path / "Roaming" / "WSJTX-AutoPilot" / "settings.json").exists()
+
+
+def test_enter_in_preferences_search_never_saves_or_closes() -> None:
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+
+    app = QApplication.instance() or QApplication([])
+    dialog = SettingsDialog(UserSettings())
+    applied = []
+    dialog.settings_applied.connect(applied.append)
+    dialog.show()
+    try:
+        app.processEvents()
+        dialog.search.setFocus()
+        QTest.keyClicks(dialog.search, "LoTW")
+        QTest.keyClick(dialog.search, Qt.Key.Key_Return)
+        assert dialog.stack.currentWidget() is dialog.pages["reply"]
+        assert dialog.isVisible()
+        assert not applied
+        dialog.search.setFocus()
+        QTest.keyClick(dialog.search, Qt.Key.Key_Escape)
+        assert not dialog.search.text()
+        assert dialog.isVisible()
+    finally:
+        dialog.close()

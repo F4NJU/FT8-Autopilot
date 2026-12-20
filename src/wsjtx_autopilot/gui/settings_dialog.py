@@ -27,6 +27,19 @@ from .settings_tabs import SettingsTabsMixin
 from .settings_widgets import _csv_set
 
 
+class SettingsSearch(QLineEdit):
+    def keyPressEvent(self, event):
+        # A QDialogButtonBox can promote Save to the default when shown.
+        if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
+            self.returnPressed.emit()
+            event.accept()
+        elif event.key() == Qt.Key.Key_Escape and self.text():
+            self.clear()
+            event.accept()
+        else:
+            super().keyPressEvent(event)
+
+
 class SettingsDialog(QDialog, SettingsTabsMixin):
     settings_applied = Signal(object)
 
@@ -47,7 +60,7 @@ class SettingsDialog(QDialog, SettingsTabsMixin):
             "radio": self._radio_tab(),
             "journal": self._journal_tab(),
         }
-        self.search = QLineEdit()
+        self.search = SettingsSearch()
         self.search.setPlaceholderText("Rechercher…")
         self.search.setAccessibleName("Rechercher un réglage")
         self.search.setClearButtonEnabled(True)
