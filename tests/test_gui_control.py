@@ -615,10 +615,11 @@ def test_preferences_dialog_is_resizable_scrollable_and_keeps_buttons_visible() 
 
     assert dialog.minimumWidth() == 650
     assert dialog.minimumHeight() == 450
-    assert isinstance(dialog.scroll_area, QScrollArea)
-    assert dialog.scroll_area.widget() is dialog.tabs
-    assert not dialog.scroll_area.isAncestorOf(dialog.buttons)
-    assert dialog._size_for_available_geometry(QSize(1366, 768)) == QSize(750, 700)
+    assert all(isinstance(page, QScrollArea) for page in dialog.pages.values())
+    assert not dialog.stack.isAncestorOf(dialog.buttons)
+    assert not dialog.stack.isAncestorOf(dialog.navigation)
+    assert [page.name for page in dialog.pages.values()] == ["Station", "Réponses", "Bandes", "Radio", "Journal et outils"]
+    assert dialog._size_for_available_geometry(QSize(1366, 768)) == QSize(860, 680)
     dialog.resize(650, 450)
     assert dialog.size() == QSize(650, 450)
 
@@ -676,6 +677,7 @@ def test_preferences_expose_all_reply_options() -> None:
     dialog = SettingsDialog(
         UserSettings(
             rare_stations_only=True,
+            pskreporter_mqtt_enabled=True,
             prioritize_favorable_path_in_reply=True,
             exclude_previously_worked_calls=True,
             wavelog_unconfirmed_dxcc_only=True,
@@ -700,16 +702,17 @@ def test_preferences_expose_all_reply_options() -> None:
 
 def test_preferences_rare_tracking_flag_follows_the_reply_checkboxes() -> None:
     QApplication.instance() or QApplication([])
-    dialog = SettingsDialog(UserSettings(prioritize_special_calls_in_reply=True), ap1_available=True)
-
+    dialog = SettingsDialog(UserSettings(), ap1_available=True)
+    dialog.special_call_priority.setChecked(True)
     assert dialog.settings().pskreporter_mqtt_enabled
+    assert dialog._apply()
 
     dialog.special_call_priority.setChecked(False)
 
     assert not dialog.settings().pskreporter_mqtt_enabled
 
 
-def test_apply_settings_synchronizes_reply_menu_without_reemitting_toggles(tmp_path, monkeypatch) -> None:
+def test_reply_shortcut_and_preferences_share_one_dialog_and_live_update_path(tmp_path, monkeypatch) -> None:
     monkeypatch.setenv("APPDATA", str(tmp_path / "Roaming"))
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "Local"))
     application = QApplication.instance() or QApplication([])
@@ -720,26 +723,35 @@ def test_apply_settings_synchronizes_reply_menu_without_reemitting_toggles(tmp_p
     monkeypatch.setattr(window, "_stop_pskreporter_mqtt", lambda: None)
     monkeypatch.setattr(window, "_refresh_space_weather", lambda: None)
     application.processEvents()
-    toggled: list[bool] = []
-    window.rare_stations_only_action.toggled.connect(lambda checked: toggled.append(checked))
+    restarts, toggles, tracking = [], [], []
+    window.apply_settings_requested.connect(restarts.append)
+    window.rare_stations_only_requested.connect(toggles.append)
+    window.reply_rare_tracking_requested.connect(lambda enabled, score: tracking.append((enabled, score)))
+    monkeypatch.setattr(window, "_refresh_wavelog_lotw", lambda: None)
     try:
-        window._apply_settings(
-            UserSettings(
-                udp_port=0,
-                pskreporter_mqtt_enabled=True,
-                rare_stations_only=True,
-                prioritize_favorable_path_in_reply=True,
-                exclude_previously_worked_calls=True,
-                wavelog_unconfirmed_dxcc_only=True,
-            )
-        )
-
-        assert window.rare_reply_tracking_action.isChecked()
-        assert window.rare_stations_only_action.isChecked()
-        assert window.favorable_path_priority_action.isChecked()
-        assert window.exclude_worked_history_action.isChecked()
-        assert window.unconfirmed_dxcc_only_action.isChecked()
-        assert toggled == []
+        assert window.reply_options_button.menu() is None
+        with patch.object(window, "_edit_settings") as edit:
+            window.reply_options_button.click()
+            edit.assert_called_once_with("reply")
+        dialog = SettingsDialog(window._settings)
+        dialog.settings_applied.connect(window._apply_settings)
+        dialog.rare_stations_only.setChecked(True)
+        dialog.favorable_path_priority.setChecked(True)
+        dialog.exclude_worked_history.setChecked(True)
+        dialog.unconfirmed_dxcc_only.setChecked(True)
+        assert dialog._apply()
+        assert dialog._apply()
+        assert store.load().rare_stations_only
+        assert "Rares uniquement" in window.reply_mode_summary.text()
+        assert "DXCC LoTW" in window.reply_mode_summary.text()
+        assert "Historique exclu" in window.reply_mode_summary.text()
+        assert "Chemin favorable" in window.reply_mode_summary.text()
+        assert toggles == [True]
+        assert tracking == [(True, False)]
+        assert not restarts
+        dialog.udp_port.setValue(2345)
+        assert dialog._apply()
+        assert len(restarts) == 1
     finally:
         window.close()
         application.processEvents()
@@ -754,8 +766,8 @@ def test_adaptive_controls_require_ap1_and_preserve_band_order() -> None:
 
     assert list(dialog.auto_band_checkboxes) == ["160m", "80m", "40m", "30m", "20m", "17m", "15m", "12m", "10m", "6m"]
     assert dialog.auto_band_checkboxes["40m"].isChecked()
-    assert dialog.auto_band_hop.isEnabled()
-    assert dialog.auto_band_hop.toolTip() == ""
+    assert dialog.band_mode.isEnabled()
+    assert not dialog.adaptive_parity.isEnabled()
     assert dialog.settings().allowed_auto_hop_bands == ["40m", "20m"]
 
 
@@ -807,7 +819,7 @@ def test_profile_auto_apply_is_independent_from_alc_control() -> None:
 def test_manual_profile_table_is_hidden() -> None:
     QApplication.instance() or QApplication([])
     dialog = SettingsDialog(UserSettings(), ap1_available=True)
-    assert not dialog.ftx1_profiles_table.isVisible()
+    assert not hasattr(dialog, "ftx1_profiles_table")
 
 
 def test_propagation_remains_editable_without_antenna_controls() -> None:
@@ -846,7 +858,7 @@ def test_worker_profile_persistence_and_main_window_model_refresh(tmp_path, monk
 
         assert window._settings.ftx1_band_profiles == profiles
         assert store.load().ftx1_band_profiles == profiles
-        assert refreshed.ftx1_profile_fields["20m"].text() == "24"
+        assert refreshed.settings().ftx1_band_profiles == profiles
     finally:
         window.close()
 
@@ -854,7 +866,7 @@ def test_worker_profile_persistence_and_main_window_model_refresh(tmp_path, monk
 def test_band_hop_requires_at_least_one_selected_band(monkeypatch) -> None:
     QApplication.instance() or QApplication([])
     dialog = SettingsDialog(UserSettings(), ap1_available=True)
-    dialog.auto_band_hop.setChecked(True)
+    dialog.band_mode.setCurrentIndex(dialog.band_mode.findData("auto"))
     for checkbox in dialog.auto_band_checkboxes.values():
         checkbox.setChecked(False)
     messages = []
@@ -863,7 +875,8 @@ def test_band_hop_requires_at_least_one_selected_band(monkeypatch) -> None:
     dialog.accept()
 
     assert messages
-    assert "Select at least one allowed band" in messages[0][2]
+    assert "au moins une bande" in messages[0][2]
+    assert dialog.stack.currentWidget() is dialog.pages["bands"]
 
 
 def test_main_window_displays_adaptive_state_and_emits_reset(tmp_path, monkeypatch) -> None:
@@ -1087,3 +1100,93 @@ def test_swr_safety_disarm_shows_explicit_notification(monkeypatch) -> None:
     assert "arrêté l’émission" in messages[0][2]
     assert "SWR SAFETY 2.50" in messages[0][2]
 
+
+
+def test_preferences_search_opens_groups_without_searching_private_values() -> None:
+    app = QApplication.instance() or QApplication([])
+    dialog = SettingsDialog(UserSettings(wavelog_api_token="sensitive-value"))
+    dialog.show()
+    try:
+        for query, page_name, field in (
+            ("SWR", "radio", dialog.ftx1_swr_limit),
+            ("propagation", "bands", dialog.ftx1_propagation_filter),
+            ("indicatifs speciaux", "reply", dialog.special_calls_api_key),
+            ("wavelog", "reply", dialog.wavelog_api_token),
+            ("adif", "journal", dialog.adif_path),
+            ("udp", "station", dialog.udp_port),
+        ):
+            dialog.search.setText(query)
+            app.processEvents()
+            assert dialog.stack.currentWidget() is dialog.pages[page_name]
+            assert field.isVisible()
+        dialog.search.setText("sensitive-value")
+        assert dialog.stack.currentWidget() is dialog.empty
+        dialog.show_page("reply")
+        assert not dialog.wavelog_api_token.isVisible()
+        assert dialog.special_call_priority.isVisible()
+    finally:
+        dialog.close()
+
+
+def test_band_modes_keep_independent_lists_and_hide_irrelevant_timers() -> None:
+    app = QApplication.instance() or QApplication([])
+    settings = UserSettings(
+        allowed_auto_hop_bands=["20m", "80m", "40m"], forced_band_hop_bands=["40m", "15m"],
+        forced_band_hop_interval_minutes=19.25, maximum_band_dwell_minutes=30.25,
+        automatic_band_hopping_enabled=True, forced_band_hopping_enabled=True,
+    )
+    dialog = SettingsDialog(settings)
+    dialog.show_page("bands")
+    dialog.show()
+    try:
+        assert dialog.band_mode.currentData() == "both"
+        for mode, auto, timed in (("manual", False, False), ("timed", False, True),
+                                  ("auto", True, False), ("both", True, True)):
+            dialog.band_mode.setCurrentIndex(dialog.band_mode.findData(mode))
+            app.processEvents()
+            result = dialog.settings()
+            assert result.automatic_band_hopping_enabled is auto
+            assert result.forced_band_hopping_enabled is timed
+            assert dialog.band_dwell.isVisible() is auto
+            assert dialog.maximum_band_dwell.isVisible() is (auto and not timed)
+            assert dialog.forced_band_bands.isVisible() is timed
+            assert result.allowed_auto_hop_bands == ["20m", "80m", "40m"]
+            assert result.forced_band_hop_bands == ["40m", "15m"]
+        assert dialog.settings() == settings
+    finally:
+        dialog.close()
+
+
+def test_unrelated_edit_preserves_hidden_settings_and_learned_profiles() -> None:
+    from dataclasses import replace
+    QApplication.instance() or QApplication([])
+    previous = UserSettings(
+        direct_reply_patched=True, ftx1_hamlib_enabled=False, ftx1_cat2_confirmed_ftx1=True,
+        ftx1_meter_poll_seconds=0.37, ftx1_swr_limit=2.15, stalled_qso_cooldown_seconds=132.8,
+        ftx1_band_profiles={"20m": {"tx_audio_attenuation": 25}}, pskreporter_mqtt_enabled=True,
+        allowed_auto_hop_bands=["20m", "40m", "60m"], max_final_retries=13,
+    )
+    dialog = SettingsDialog(previous)
+    assert dialog.settings() == previous
+    dialog.callsign.setText("F4ABC")
+    assert dialog.settings() == replace(previous, local_callsign="F4ABC")
+
+
+def test_preview_never_starts_the_station_or_writes_settings(tmp_path, monkeypatch) -> None:
+    from wsjtx_autopilot.gui import app
+
+    monkeypatch.setenv("APPDATA", str(tmp_path / "Roaming"))
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "Local"))
+    monkeypatch.setattr(app.sys, "argv", ["autopilot", "--preview-settings"])
+    with patch.object(app, "MainWindow") as window, patch.object(SettingsStore, "save") as save:
+        def inspect(dialog):
+            assert dialog.stack.currentWidget() is dialog.pages["bands"]
+            assert dialog.buttons.standardButtons() == QDialogButtonBox.StandardButton.Cancel
+            assert not dialog.export_button.isEnabled()
+            dialog.callsign.setText("TEST")
+            dialog.reject()
+        monkeypatch.setattr(SettingsDialog, "exec", inspect)
+        assert app.run_gui() == 0
+        window.assert_not_called()
+        save.assert_not_called()
+    assert not (tmp_path / "Roaming" / "WSJTX-AutoPilot" / "settings.json").exists()

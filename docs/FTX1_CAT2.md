@@ -16,8 +16,8 @@ never changes USB MOD GAIN.
 Profiles contain only the WSJT-X `tx_audio_attenuation` used for each band.
 The old `usb_mod_gain` settings field is read only for compatibility with
 existing configuration files and is never applied to the radio.
-Use SAVE CURRENT BAND, DELETE CURRENT BAND PROFILE, RESET ALL BAND PROFILES,
-and AUTO APPLY BAND PROFILES to manage them. If a forced hop cannot restore a
+In **Préférences > Radio > Émission**, enable the option to restore the saved
+audio attenuation for each band. If a forced hop cannot restore a
 profile, automatic TX stays blocked until an explicit operator ARM. A failed
 radio frequency command does not discard the calls already heard.
 
@@ -37,7 +37,7 @@ remain in a short probe round. Two distinct recent decodes on such a band make
 it favorable again for the session, so a band like 15 m can still be used at
 night when it is really open. Daytime probes are 160/80/60 m; nighttime probes
 are 15/12/10/6 m. The option and the decode threshold are configurable in
-Radio preferences.
+**Préférences > Bandes > Propagation**.
 
 During a transmission, AutoPilot ignores the first 1.5 seconds, then samples
 Hamlib ALC, SWR, and RF power. At the end of the transmit period it adjusts the

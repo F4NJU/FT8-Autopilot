@@ -1,14 +1,14 @@
 import logging
 from copy import deepcopy
+from dataclasses import fields
 
-from PySide6.QtCore import QSignalBlocker, Qt, QThread, QTimer, QUrl, Signal
+from PySide6.QtCore import Qt, QThread, QTimer, QUrl, Signal
 from PySide6.QtGui import QCloseEvent, QDesktopServices
 from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
     QLabel,
     QMainWindow,
-    QMenu,
     QMessageBox,
     QPlainTextEdit,
     QPushButton,
@@ -64,7 +64,7 @@ class MainWindow(
     hunt_requested = Signal(object, str)
     hunt_stop_requested = Signal()
     special_calls_updated_requested = Signal(object)
-    reply_rare_tracking_requested = Signal(bool)
+    reply_rare_tracking_requested = Signal(bool, bool)
     favorable_path_priority_requested = Signal(bool)
     rare_stations_only_requested = Signal(bool)
     unconfirmed_dxcc_only_requested = Signal(bool)
@@ -149,11 +149,6 @@ class MainWindow(
         # the worker context instead so the event loop can really terminate.
         self._worker.stopped.connect(self._thread.quit, Qt.ConnectionType.DirectConnection)
         self._thread.start()
-        self.rare_reply_tracking_action.toggled.connect(self._set_reply_rare_tracking)
-        self.favorable_path_priority_action.toggled.connect(self._set_favorable_path_priority)
-        self.rare_stations_only_action.toggled.connect(self._set_rare_stations_only)
-        self.unconfirmed_dxcc_only_action.toggled.connect(self._set_unconfirmed_dxcc_only)
-        self.exclude_worked_history_action.toggled.connect(self._set_exclude_worked_history)
         self._update_reply_mode_summary()
         self._special_refresh_timer = QTimer(self)
         self._special_refresh_timer.timeout.connect(self._refresh_special_calls)
@@ -198,8 +193,8 @@ class MainWindow(
         self.update_button = QPushButton("MISES À JOUR")
         self.update_button.setObjectName("updateButton")
         self.update_button.clicked.connect(self._on_update_button_clicked)
-        settings_button = QPushButton("PREFERENCES")
-        settings_button.clicked.connect(self._edit_settings)
+        settings_button = QPushButton("PRÉFÉRENCES")
+        settings_button.clicked.connect(lambda: self._edit_settings())
         self.feedback_button = QPushButton("SIGNALER")
         self.feedback_button.setObjectName("feedbackButton")
         self.feedback_button.setToolTip("Signaler un bug ou proposer une amélioration (formulaire GitHub).")
@@ -287,35 +282,9 @@ class MainWindow(
         reply_layout = QVBoxLayout(reply_page)
         reply_layout.setContentsMargins(0, 0, 0, 0)
         reply_options = QHBoxLayout()
-        self.reply_options_button = QPushButton("OPTIONS REPLY")
-        reply_menu = QMenu(self.reply_options_button)
-        self.rare_reply_tracking_action = reply_menu.addAction("Priorité rares et suivi MQTT PSK Reporter")
-        self.rare_reply_tracking_action.setCheckable(True)
-        self.rare_reply_tracking_action.setChecked(self._settings.pskreporter_mqtt_enabled)
-        self.rare_reply_tracking_action.setToolTip(
-            "Suit les indicatifs spéciaux FT8. Un spot distant ne provoque jamais une émission : un Decode local reste obligatoire."
-        )
-        self.rare_stations_only_action = reply_menu.addAction("Stations rares uniquement")
-        self.rare_stations_only_action.setCheckable(True)
-        self.rare_stations_only_action.setChecked(self._settings.rare_stations_only)
-        self.rare_stations_only_action.setToolTip("Ignore les CQ et appels classiques.")
-        self.unconfirmed_dxcc_only_action = reply_menu.addAction("Priorité DXCC non validés LoTW")
-        self.unconfirmed_dxcc_only_action.setCheckable(True)
-        self.unconfirmed_dxcc_only_action.setChecked(self._settings.wavelog_unconfirmed_dxcc_only)
-        self.unconfirmed_dxcc_only_action.setToolTip("Priorise les entités DXCC non confirmées dans LoTW selon Wavelog.")
-        self.favorable_path_priority_action = reply_menu.addAction("Priorité chemin favorable (SFI / Kp)")
-        self.favorable_path_priority_action.setCheckable(True)
-        self.favorable_path_priority_action.setChecked(self._settings.prioritize_favorable_path_in_reply)
-        self.favorable_path_priority_action.setToolTip(
-            "Départage les CQ ordinaires avec la distance, l'heure, le SFI et le Kp. "
-            "Ne bloque aucun CQ et ne prévaut jamais sur un appel direct."
-        )
-        reply_menu.addSeparator()
-        self.exclude_worked_history_action = reply_menu.addAction("Exclure les stations déjà contactées")
-        self.exclude_worked_history_action.setCheckable(True)
-        self.exclude_worked_history_action.setChecked(self._settings.exclude_previously_worked_calls)
-        self.exclude_worked_history_action.setToolTip("Écarte une station présente dans l'historique ADIF/WSJT-X, même un autre jour ou sur une autre bande.")
-        self.reply_options_button.setMenu(reply_menu)
+        self.reply_options_button = QPushButton("RÉGLAGES REPLY")
+        self.reply_options_button.setToolTip("Ouvrir les préférences de réponse et les filtres")
+        self.reply_options_button.clicked.connect(lambda: self._edit_settings("reply"))
         self.session_map_button = QPushButton("CARTE QSO (0)")
         self.session_map_button.setToolTip("Ouvre la carte des QSO journalisés pendant cette session AutoPilot.")
         self.session_map_button.clicked.connect(self._show_session_qso_map)
@@ -435,10 +404,12 @@ class MainWindow(
         if answer == QMessageBox.StandardButton.Yes:
             self.reset_swr_safety_requested.emit()
 
-    def _edit_settings(self) -> None:
+    def _edit_settings(self, page: str = "station") -> None:
         dialog = SettingsDialog(self._settings, self, self._ap1_available)
+        dialog.show_page(page)
         dialog.settings_applied.connect(self._apply_settings)
         dialog.exec()
+        dialog.deleteLater()
 
     def _open_feedback_form(self) -> None:
         url = QUrl(feedback_issue_url(self._build_metadata))
@@ -455,35 +426,45 @@ class MainWindow(
 
     def _apply_settings(self, settings: UserSettings) -> None:
         previous = self._settings
-        self.hunt_panel.set_hunting(False)
-        self.hunt_stop_requested.emit()
+        # The worker may have learned a new attenuation while the dialog was open.
+        settings.ftx1_band_profiles = deepcopy(previous.ftx1_band_profiles)
+        changed = {f.name for f in fields(settings) if getattr(previous, f.name) != getattr(settings, f.name)}
+        if not changed:
+            return
         self._settings = settings
-        self._store.save(self._settings)
-        set_file_log_level(self._settings.logging_level)
-        self.apply_settings_requested.emit(self._settings)
-        self._restart_special_refresh_timer()
-        self._restart_wavelog_refresh_timer()
-        self._refresh_special_calls()
-        self._refresh_wavelog_lotw()
-        self._sync_reply_actions()
-        self._reconcile_reply_pollers(previous)
-        self.statusBar().showMessage("Preferences saved; backend restarted DISARMED", 6000)
-
-    def _sync_reply_actions(self) -> None:
-        """Mirror Preferences into the Reply menu without re-emitting toggles."""
-
-        settings = self._settings
-        for action, checked in (
-            (self.rare_reply_tracking_action, settings.pskreporter_mqtt_enabled),
-            (self.rare_stations_only_action, settings.rare_stations_only),
-            (self.unconfirmed_dxcc_only_action, settings.wavelog_unconfirmed_dxcc_only),
-            (self.favorable_path_priority_action, settings.prioritize_favorable_path_in_reply),
-            (self.exclude_worked_history_action, settings.exclude_previously_worked_calls),
-        ):
-            if action.isChecked() != bool(checked):
-                with QSignalBlocker(action):
-                    action.setChecked(bool(checked))
+        self._store.save(settings)
         self._update_reply_mode_summary()
+        live = {
+            "rare_stations_only": self.rare_stations_only_requested,
+            "prioritize_favorable_path_in_reply": self.favorable_path_priority_requested,
+            "wavelog_unconfirmed_dxcc_only": self.unconfirmed_dxcc_only_requested,
+            "exclude_previously_worked_calls": self.exclude_worked_history_requested,
+        }
+        tracking = {"prioritize_special_calls_in_reply", "pskreporter_mqtt_enabled"}
+        if changed <= live.keys() | tracking:
+            # The former Reply menu could be used during a QSO. Keep this path
+            # independent of the full backend restart and its safety disarm.
+            if changed & tracking:
+                self.reply_rare_tracking_requested.emit(
+                    settings.pskreporter_mqtt_enabled, settings.prioritize_special_calls_in_reply
+                )
+            for field, signal in live.items():
+                if field in changed:
+                    signal.emit(getattr(settings, field))
+            if "wavelog_unconfirmed_dxcc_only" in changed and settings.wavelog_unconfirmed_dxcc_only:
+                self._refresh_wavelog_lotw()
+            self.statusBar().showMessage("Filtres de réponse mis à jour.", 5000)
+        else:
+            self.hunt_panel.set_hunting(False)
+            self.hunt_stop_requested.emit()
+            set_file_log_level(settings.logging_level)
+            self.apply_settings_requested.emit(settings)
+            self._restart_special_refresh_timer()
+            self._restart_wavelog_refresh_timer()
+            self._refresh_special_calls()
+            self._refresh_wavelog_lotw()
+            self.statusBar().showMessage("Préférences enregistrées. AutoPilot redémarre désarmé.", 6000)
+        self._reconcile_reply_pollers(previous)
 
     def _reconcile_reply_pollers(self, previous: UserSettings) -> None:
         settings = self._settings
@@ -491,6 +472,8 @@ class MainWindow(
         was_mqtt = previous.pskreporter_mqtt_enabled or previous.wavelog_unconfirmed_dxcc_only
         if needs_mqtt and (not was_mqtt or self._pskreporter_mqtt is None):
             self._start_pskreporter_mqtt()
+        elif needs_mqtt and self._pskreporter_mqtt is not None:
+            self._pskreporter_mqtt.set_discovery_bands(self._unconfirmed_dxcc_discovery_bands())
         elif not needs_mqtt and was_mqtt:
             self._stop_pskreporter_mqtt()
         if settings.prioritize_favorable_path_in_reply and not previous.prioritize_favorable_path_in_reply:

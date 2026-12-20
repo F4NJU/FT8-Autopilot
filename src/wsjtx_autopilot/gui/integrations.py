@@ -22,8 +22,8 @@ class IntegrationPanelMixin:
         if self._wavelog_lotw_poller is not None and self._wavelog_lotw_poller.isRunning():
             return
         if not self._settings.wavelog_api_url or not self._settings.wavelog_api_token:
-            if self.unconfirmed_dxcc_only_action.isChecked():
-                self.statusBar().showMessage("DXCC LoTW : configure l'URL et le jeton API Wavelog v2", 7000)
+            if self._settings.wavelog_unconfirmed_dxcc_only:
+                self.statusBar().showMessage("DXCC LoTW : renseigne l’URL et le jeton dans Préférences → Réponses → Wavelog et LoTW", 7000)
             return
         from wsjtx_autopilot.wavelog import WavelogLotwCatalog
 
@@ -43,7 +43,7 @@ class IntegrationPanelMixin:
 
     def _show_wavelog_lotw_state(self, entities: int, unresolved: int, available: bool, warning: str) -> None:
         if not available:
-            if self.unconfirmed_dxcc_only_action.isChecked():
+            if self._settings.wavelog_unconfirmed_dxcc_only:
                 self.statusBar().showMessage(
                     f"DXCC LoTW : synchronisation indisponible ({warning or 'aucun cache'}) — appels bloqués par sécurité",
                     9000,
@@ -81,66 +81,6 @@ class IntegrationPanelMixin:
             self._pskreporter_mqtt.set_discovery_bands(self._unconfirmed_dxcc_discovery_bands())
         self._special_call_poller = None
 
-    def _set_reply_rare_tracking(self, enabled: bool) -> None:
-        self._settings.pskreporter_mqtt_enabled = bool(enabled)
-        # This main-screen mode deliberately combines tracking and scoring:
-        # a rare locally decoded CQ is ahead of ordinary CQ candidates.
-        self._settings.prioritize_special_calls_in_reply = bool(enabled)
-        self._store.save(self._settings)
-        self.reply_rare_tracking_requested.emit(bool(enabled))
-        if enabled:
-            self._start_pskreporter_mqtt()
-            self.statusBar().showMessage("Reply : indicatifs rares prioritaires, suivi MQTT PSK Reporter activé", 7000)
-        else:
-            if self.rare_stations_only_action.isChecked():
-                self.rare_stations_only_action.setChecked(False)
-            if not self.unconfirmed_dxcc_only_action.isChecked():
-                self._stop_pskreporter_mqtt()
-            self.statusBar().showMessage("Reply : suivi MQTT des indicatifs rares désactivé", 5000)
-        self._update_reply_mode_summary()
-
-    def _set_rare_stations_only(self, enabled: bool) -> None:
-        if enabled and not self.rare_reply_tracking_action.isChecked():
-            self.rare_reply_tracking_action.setChecked(True)
-        self._settings.rare_stations_only = bool(enabled)
-        self._store.save(self._settings)
-        self.rare_stations_only_requested.emit(bool(enabled))
-        self.statusBar().showMessage(
-            "Reply : stations rares uniquement" if enabled else "Reply : stations classiques à nouveau autorisées",
-            5000,
-        )
-        self._update_reply_mode_summary()
-
-    def _set_unconfirmed_dxcc_only(self, enabled: bool) -> None:
-        self._settings.wavelog_unconfirmed_dxcc_only = bool(enabled)
-        self._store.save(self._settings)
-        self.unconfirmed_dxcc_only_requested.emit(bool(enabled))
-        if enabled:
-            self._start_pskreporter_mqtt()
-            self._refresh_wavelog_lotw()
-            self.statusBar().showMessage(
-                "Reply : priorité aux DXCC non validés LoTW — synchronisation Wavelog en attente",
-                7000,
-            )
-        else:
-            if self._pskreporter_mqtt is not None:
-                self._pskreporter_mqtt.set_discovery_bands(())
-            if not self.rare_reply_tracking_action.isChecked():
-                self._stop_pskreporter_mqtt()
-            self.statusBar().showMessage("Reply : priorité DXCC LoTW désactivée", 5000)
-        self._update_reply_mode_summary()
-
-    def _set_favorable_path_priority(self, enabled: bool) -> None:
-        self._settings.prioritize_favorable_path_in_reply = bool(enabled)
-        self._store.save(self._settings)
-        self.favorable_path_priority_requested.emit(bool(enabled))
-        if enabled:
-            self._refresh_space_weather()
-            self.statusBar().showMessage("Reply : priorité chemin favorable activée (SFI / Kp en cours de mise à jour)", 7000)
-        else:
-            self.statusBar().showMessage("Reply : priorité chemin favorable désactivée", 5000)
-        self._update_reply_mode_summary()
-
     def _refresh_space_weather(self) -> None:
         if self._space_weather_poller is not None and self._space_weather_poller.isRunning():
             return
@@ -151,7 +91,7 @@ class IntegrationPanelMixin:
 
     def _space_weather_updated(self, snapshot: object) -> None:
         self.space_weather_updated_requested.emit(snapshot)
-        if self.favorable_path_priority_action.isChecked():
+        if self._settings.prioritize_favorable_path_in_reply:
             solar_flux = getattr(snapshot, "solar_flux", None)
             kp = getattr(snapshot, "kp", None)
             warning = str(getattr(snapshot, "warning", ""))
@@ -167,34 +107,24 @@ class IntegrationPanelMixin:
                 self.statusBar().showMessage(f"Reply : chemin favorable sans données NOAA ({warning})", 7000)
         self._space_weather_poller = None
 
-    def _set_exclude_worked_history(self, enabled: bool) -> None:
-        self._settings.exclude_previously_worked_calls = bool(enabled)
-        self._store.save(self._settings)
-        self.exclude_worked_history_requested.emit(bool(enabled))
-        self.statusBar().showMessage(
-            "Reply : historique des contacts exclu" if enabled else "Reply : stations déjà contactées à nouveau autorisées",
-            5000,
-        )
-        self._update_reply_mode_summary()
-
     def _update_reply_mode_summary(self) -> None:
         enabled: list[str] = []
-        if self.rare_reply_tracking_action.isChecked():
-            enabled.append("Rares + MQTT")
-        if self.rare_stations_only_action.isChecked():
+        if self._settings.prioritize_special_calls_in_reply:
+            enabled.append("Priorité rares")
+        if self._settings.rare_stations_only:
             enabled.append("Rares uniquement")
-        if self.unconfirmed_dxcc_only_action.isChecked():
+        if self._settings.wavelog_unconfirmed_dxcc_only:
             enabled.append("DXCC LoTW")
-        if self.favorable_path_priority_action.isChecked():
+        if self._settings.prioritize_favorable_path_in_reply:
             enabled.append("Chemin favorable")
-        if self.exclude_worked_history_action.isChecked():
+        if self._settings.exclude_previously_worked_calls:
             enabled.append("Historique exclu")
         self.reply_mode_summary.setText(
             "MODE STANDARD" if not enabled else "ACTIF : " + " · ".join(enabled)
         )
 
     def _unconfirmed_dxcc_discovery_bands(self) -> tuple[str, ...]:
-        if not self.unconfirmed_dxcc_only_action.isChecked():
+        if not self._settings.wavelog_unconfirmed_dxcc_only:
             return ()
         return tuple(self._settings.allowed_auto_hop_bands)
 

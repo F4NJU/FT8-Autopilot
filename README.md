@@ -31,7 +31,7 @@ le profil WSJT-X d'origine. Un profil AP1 déjà configuré est toujours conserv
 
 L’onglet **Hunt** nécessite également une clé API gratuite **afu.tools**.
 La clé s’obtient sur [afu.tools/api](https://afu.tools/api), puis se renseigne
-dans **Preferences > Diagnostic > Clé activité DX/FT8 (afu.tools)**.
+dans **Préférences > Réponses > Indicatifs spéciaux et Hunt**.
 
 ## Mises à jour
 
@@ -68,7 +68,7 @@ problème lié à la radio ou au WSJT-X, joins le dernier journal
 
 Pour le filtre **DXCC non validés LoTW uniquement**, renseigner également
 l'URL de l'API v2 Wavelog et un jeton `wl2_` ayant l'autorisation
-`confirmation:read` dans **Preferences > Diagnostic**. L'AutoPilot ne lit que
+`confirmation:read` dans **Préférences > Réponses > Wavelog et LoTW**. L'AutoPilot ne lit que
 les confirmations LoTW ; il ne modifie jamais le carnet Wavelog.
 
 ## Configuration obligatoire dans WSJT-X
@@ -90,12 +90,11 @@ Le port UDP configuré dans AutoPilot doit être identique à celui de WSJT-X.
 ## Première utilisation
 
 1. Lancer `WSJTX-AutoPilot.exe`.
-2. La version intégrée d'AP1 démarre automatiquement. Dans **Preferences >
-   Station & UDP**, ce comportement peut être désactivé ou un chemin AP1
+2. La version intégrée d'AP1 démarre automatiquement. Dans **Préférences > Station**, ce comportement peut être désactivé ou un chemin AP1
    externe peut être choisi manuellement.
-3. Ouvrir **Preferences** et renseigner l'indicatif, le port UDP, la radio et
+3. Ouvrir **Préférences** et renseigner l'indicatif, le port UDP, la radio et
    les bandes autorisées. Pour utiliser **Hunt**, renseigner aussi la clé API
-   **afu.tools** dans l’onglet **Diagnostic**.
+   **afu.tools** dans **Réponses > Indicatifs spéciaux et Hunt**.
 4. Vérifier que **WSJT-X AP1: Available** apparaît. En démarrage intégré,
    attendre cet état avant de cliquer sur **ARM**.
 5. Cliquer sur **ARM** pour autoriser AutoPilot à répondre.
@@ -105,6 +104,26 @@ activé. Tant que le contrôle est armé, AutoPilot peut enchaîner les réponse
 il n'existe plus de limite du nombre de réponses par QSO ni d'arrêt automatique
 après un certain nombre de réponses. **DISARM** reste le moyen de reprendre la
 main, avec les arrêts de sécurité (SWR, perte de connexion, arrêt de WSJT-X).
+
+## Retrouver un réglage
+
+Ouvre **Préférences**, puis utilise **Ctrl+F** pour chercher un mot comme
+« SWR », « LoTW » ou « rotation ». Les sections correspondantes se déplient.
+Le bouton **Réglages Reply** ouvre directement la rubrique **Réponses**.
+
+| Rubrique | Réglages |
+| --- | --- |
+| Station | Indicatif, UDP, démarrage de WSJT-X et Discord |
+| Réponses | Filtres, doublons, priorités, fin de QSO, Wavelog, LoTW et afu.tools |
+| Bandes | Bandes autorisées, rotation, délais, cycle TX et propagation |
+| Radio | Poste, port CAT, Hamlib, ALC, SWR et accord externe |
+| Journal et outils | Fichiers ADIF et cty.dat, journaux et diagnostic ZIP |
+
+Dans **Bandes**, le mode **Manuel** coupe la rotation automatique.
+**Selon l’activité** utilise les bandes cochées. **Rotation programmée**
+suit la liste ordonnée et son intervalle. **Activité et rotation** combine
+les deux, avec l’intervalle programmé à la place de la durée maximale.
+Les listes et les délais sont conservés quand tu changes de mode.
 
 ## Fonctions principales
 
@@ -116,10 +135,10 @@ main, avec les arrêts de sécurité (SWR, perte de connexion, arrêt de WSJT-X)
 - filtre optionnel **DXCC non validés LoTW uniquement**, basé sur les
   confirmations LoTW visibles dans Wavelog ;
 - option pour prioriser en mode **Reply** les indicatifs spéciaux FT8 actifs vérifiés dans **Hunt** ;
-- option **Priorité chemin favorable (SFI / Kp)** dans **OPTIONS REPLY** :
+- option **Privilégier les trajets favorables (SFI / Kp)** dans **Préférences > Réponses** :
   départage les CQ ordinaires selon la distance, l'heure, la bande, le SFI et
   le Kp ; elle ne bloque aucun CQ et ne passe jamais devant un appel direct ;
-- option **Exclure les stations déjà contactées** dans **OPTIONS REPLY**, sur
+- option **Exclure tout l’historique, toutes bandes confondues** dans **Préférences > Réponses**, sur
   l'historique ADIF/WSJT-X, même un autre jour ou sur une autre bande ;
 - changement automatique de cycle TX puis de bande quand les contacts viables
   sont épuisés ;
@@ -140,7 +159,7 @@ indicatifs français et elle est triée selon la fraîcheur, la bande, les heure
 d’activité et une estimation simple de la probabilité de chemin radio.
 
 Le service actuel utilise une clé API gratuite **afu.tools**, à renseigner dans
-**Preferences > Diagnostic**. En cas d’indisponibilité du service, le dernier
+**Préférences > Réponses > Indicatifs spéciaux et Hunt**. En cas d’indisponibilité du service, le dernier
 cache connu est affiché clairement comme tel.
 
 Un double-clic surveille une seule station ; **HUNT TOUS** parcourt la liste.

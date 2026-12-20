@@ -16,8 +16,8 @@ def _csv_set(value: str) -> set[str]:
 def _activity_policy_combo(selected: ActivityPolicy) -> QComboBox:
     combo = QComboBox()
     combo.addItem("Normal", ActivityPolicy.NORMAL)
-    combo.addItem("Priority", ActivityPolicy.PRIORITY)
-    combo.addItem("Ignore", ActivityPolicy.IGNORE)
+    combo.addItem("Priorité", ActivityPolicy.PRIORITY)
+    combo.addItem("Ignorer", ActivityPolicy.IGNORE)
     combo.setCurrentIndex(max(0, combo.findData(selected)))
     return combo
 
@@ -26,14 +26,14 @@ def _path_picker(parent: QWidget, line_edit: QLineEdit, file_filter: str, save: 
     widget = QWidget()
     layout = QHBoxLayout(widget)
     layout.setContentsMargins(0, 0, 0, 0)
-    button = QPushButton("Browse")
+    button = QPushButton("Parcourir…")
 
     def browse() -> None:
         start = str(Path(line_edit.text()).parent) if line_edit.text() else ""
         if save:
-            selected, _ = QFileDialog.getSaveFileName(parent, "Select file", start, file_filter)
+            selected, _ = QFileDialog.getSaveFileName(parent, "Choisir un fichier", start, file_filter)
         else:
-            selected, _ = QFileDialog.getOpenFileName(parent, "Select file", start, file_filter)
+            selected, _ = QFileDialog.getOpenFileName(parent, "Choisir un fichier", start, file_filter)
         if selected:
             line_edit.setText(selected)
 

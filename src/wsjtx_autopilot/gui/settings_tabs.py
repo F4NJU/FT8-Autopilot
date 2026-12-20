@@ -1,550 +1,491 @@
-"""Settings tab builders extracted verbatim from :mod:`main_window`.
-
-The methods live in a mixin so every widget remains an attribute of the
-``SettingsDialog`` instance: public names used by callers and tests therefore
-do not change.
-"""
+"""Preferences grouped by operating task."""
 
 from __future__ import annotations
 
 import logging
 
 from PySide6.QtCore import Qt, QUrl
-from PySide6.QtGui import QDesktopServices, QIntValidator
+from PySide6.QtGui import QColor, QDesktopServices, QPainter, QPen
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
     QDoubleSpinBox,
-    QFileDialog,
-    QFormLayout,
     QGridLayout,
-    QGroupBox,
     QHBoxLayout,
-    QHeaderView,
-    QLabel,
     QLineEdit,
     QMessageBox,
     QPushButton,
+    QSizePolicy,
     QSpinBox,
-    QTableWidget,
-    QTableWidgetItem,
-    QVBoxLayout,
+    QStyle,
+    QStyleOptionButton,
+    QStyleOptionSpinBox,
     QWidget,
 )
 
 from wsjtx_autopilot.config import AppPaths, DirectCallPolicy
 from wsjtx_autopilot.logging_setup import current_logging_session, export_diagnostic
 
+from .settings_pages import SettingsPage, hint
 from .settings_widgets import _activity_policy_combo, _path_picker
 
 LOGGER = logging.getLogger(__name__)
 
 
-def _supported_radio_models(rigctld_path: str):
-    """Late-bound lookup so patching ``main_window.list_supported_radios`` works."""
+class PreferenceCheckBox(QCheckBox):
+    """Keep the native input behaviour, with a mark visible on the dark theme."""
 
-    from . import main_window  # noqa: PLC0415
+    def paintEvent(self, event):
+        super().paintEvent(event)
+        if not self.isChecked():
+            return
+        option = QStyleOptionButton()
+        self.initStyleOption(option)
+        rect = self.style().subElementRect(QStyle.SubElement.SE_CheckBoxIndicator, option, self)
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.translate(rect.center())
+        painter.setPen(QPen(QColor("#092a23"), 2, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+        painter.drawLine(-4, 0, -1, 3)
+        painter.drawLine(-1, 3, 5, -3)
+        painter.end()
 
-    return main_window.list_supported_radios(rigctld_path)
+
+def _check(text, value, tooltip=""):
+    box = PreferenceCheckBox(text)
+    box.setChecked(value)
+    box.setToolTip(tooltip)
+    return box
+
+
+class StepButtons:
+    def paintEvent(self, event):
+        super().paintEvent(event)
+        option = QStyleOptionSpinBox()
+        self.initStyleOption(option)
+        painter = QPainter(self)
+        painter.setPen(QPen(QColor("#dde8ef" if self.isEnabled() else "#8195a3"), 1.4))
+        for button in (QStyle.SubControl.SC_SpinBoxUp, QStyle.SubControl.SC_SpinBoxDown):
+            rect = self.style().subControlRect(QStyle.ComplexControl.CC_SpinBox, option, button, self)
+            x, y = rect.center().toTuple()
+            painter.drawLine(x - 3, y, x + 3, y)
+            if button == QStyle.SubControl.SC_SpinBoxUp:
+                painter.drawLine(x, y - 3, x, y + 3)
+        painter.end()
+
+    def wheelEvent(self, event):
+        # Scrolling the preferences must not silently change a threshold.
+        if self.hasFocus():
+            super().wheelEvent(event)
+        else:
+            event.ignore()
+
+
+class IntegerField(StepButtons, QSpinBox):
+    pass
+
+
+class DecimalField(StepButtons, QDoubleSpinBox):
+    pass
+
+
+class ChoiceField(QComboBox):
+    def wheelEvent(self, event):
+        if self.hasFocus():
+            super().wheelEvent(event)
+        else:
+            event.ignore()
+
+
+def _number(value, low, high, suffix="", *, digits=0):
+    field = DecimalField() if digits else IntegerField()
+    field.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+    if digits:
+        field.setDecimals(digits)
+        field.setSingleStep(0.1 if high <= 5 else 1)
+    field.setButtonSymbols(QSpinBox.ButtonSymbols.PlusMinus)
+    field.setRange(low, high)
+    field.setSuffix(suffix)
+    field.setValue(value if digits else int(value))
+    return field
+
+
+def _choice(items, value):
+    field = ChoiceField()
+    field.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+    for label, key in items:
+        field.addItem(label, key)
+    field.setCurrentIndex(max(0, field.findData(value)))
+    return field
+
+
+def _secret(value, placeholder):
+    field = QLineEdit(value)
+    field.setEchoMode(QLineEdit.EchoMode.Password)
+    field.setPlaceholderText(placeholder)
+    return field
 
 
 class SettingsTabsMixin:
-    def _station_tab(self) -> QWidget:
-        widget = QWidget()
-        form = QFormLayout(widget)
-        self.callsign = QLineEdit(self._settings.local_callsign)
-        self.bind_address = QLineEdit(self._settings.bind_address)
-        self.udp_port = QSpinBox()
-        self.udp_port.setRange(1, 65_535)
-        self.udp_port.setValue(self._settings.udp_port)
-        form.addRow("Local callsign", self.callsign)
-        form.addRow("UDP bind address", self.bind_address)
-        form.addRow("UDP port", self.udp_port)
-        self.manage_wsjtx = QCheckBox("Démarrer AP1 intégré avec AutoPilot (réduit)")
-        self.manage_wsjtx.setChecked(self._settings.launch_wsjtx_with_autopilot)
-        self.wsjtx_executable_path = QLineEdit(self._settings.wsjtx_executable_path)
-        self.wsjtx_executable_path.setPlaceholderText("AP1 intégré (détection automatique)")
-        self.wsjtx_browse = QPushButton("Parcourir…")
-        executable_row = QWidget()
-        executable_layout = QHBoxLayout(executable_row)
-        executable_layout.setContentsMargins(0, 0, 0, 0)
-        executable_layout.addWidget(self.wsjtx_executable_path, 1)
-        executable_layout.addWidget(self.wsjtx_browse)
-        self.wsjtx_browse.clicked.connect(self._choose_wsjtx_executable)
-        self.manage_wsjtx.toggled.connect(self.wsjtx_executable_path.setEnabled)
-        self.manage_wsjtx.toggled.connect(self.wsjtx_browse.setEnabled)
-        self.wsjtx_executable_path.setEnabled(self.manage_wsjtx.isChecked())
-        self.wsjtx_browse.setEnabled(self.manage_wsjtx.isChecked())
+    def _station_tab(self) -> SettingsPage:
+        s = self._settings
+        page = SettingsPage("Station", "Station et WSJT-X")
+        form = page.group("Ma station", "callsign indicatif UDP adresse réseau IP")
+        self.callsign = QLineEdit(s.local_callsign)
+        self.bind_address = QLineEdit(s.bind_address)
+        self.udp_port = _number(s.udp_port, 0 if s.udp_port == 0 else 1, 65535)
+        form.addRow("Indicatif", self.callsign)
+        form.addRow("Adresse UDP", self.bind_address)
+        form.addRow("Port UDP", self.udp_port)
+        form.addRow(hint("Utilise le même port dans WSJT-X et AutoPilot. Le port par défaut est 2237."))
+
+        form = page.group("Démarrage de WSJT-X", "AP1 chemin exécutable")
+        self.manage_wsjtx = _check("Lancer WSJT-X réduit avec AutoPilot", s.launch_wsjtx_with_autopilot)
+        self.wsjtx_executable_path = QLineEdit(s.wsjtx_executable_path)
+        self.wsjtx_executable_path.setPlaceholderText("AP1 intégré")
+        row = _path_picker(self, self.wsjtx_executable_path, "WSJT-X (wsjtx.exe);;Programmes (*.exe)")
+        self.wsjtx_browse = row.findChild(QPushButton)
+        self.manage_wsjtx.toggled.connect(row.setEnabled)
+        row.setEnabled(self.manage_wsjtx.isChecked())
         form.addRow(self.manage_wsjtx)
-        form.addRow("Fichier WSJT-X", executable_row)
-        note = QLabel(
-            "AutoPilot démarre WSJT-X réduit et ne ferme que l’instance qu’il a lancée. "
-            "Une instance ouverte manuellement reste intacte."
-        )
-        note.setWordWrap(True)
-        form.addRow(note)
-        return widget
+        form.addRow("Programme", row)
+        form.addRow(hint("Laisse ce champ vide pour utiliser AP1 intégré. Une instance ouverte à la main reste ouverte."))
 
-    def _choose_wsjtx_executable(self) -> None:
-        filename, _ = QFileDialog.getOpenFileName(
-            self,
-            "Sélectionner wsjtx.exe",
-            self.wsjtx_executable_path.text().strip(),
-            "WSJT-X (wsjtx.exe);;Programmes (*.exe)",
-        )
-        if filename:
-            self.wsjtx_executable_path.setText(filename)
+        form = page.group("Présence sur Discord", folded=True)
+        self.discord_presence_enabled = _check("Afficher mon activité FT8 sur Discord", s.discord_presence_enabled)
+        self.discord_application_id = QLineEdit(s.discord_application_id)
+        form.addRow(self.discord_presence_enabled)
+        form.addRow("Identifiant de l’application", self.discord_application_id)
+        return page
 
-    def _priority_tab(self) -> QWidget:
-        widget = QWidget()
-        form = QFormLayout(widget)
-        self.continents = QLineEdit(", ".join(sorted(self._settings.preferred_continents)))
-        self.dxcc = QLineEdit(", ".join(sorted(self._settings.preferred_dxcc)))
-        self.direct_policy = QComboBox()
-        self.direct_policy.addItem("Always priority", DirectCallPolicy.ALWAYS_PRIORITY)
-        self.direct_policy.addItem("Compete by score", DirectCallPolicy.NORMAL)
-        self.direct_policy.addItem("Ignore", DirectCallPolicy.IGNORE)
-        self.direct_policy.setCurrentIndex(max(0, self.direct_policy.findData(self._settings.direct_call_policy)))
-        self.minimum_snr = QSpinBox()
-        self.minimum_snr.setRange(-51, 30)
-        self.minimum_snr.setSpecialValueText("Disabled")
-        self.minimum_snr.setValue(self._settings.minimum_snr if self._settings.minimum_snr is not None else -51)
-        self.strong_signals = QCheckBox("Add a bounded SNR bonus")
-        self.strong_signals.setChecked(self._settings.favor_strong_signals)
-        self.pota_policy = _activity_policy_combo(self._settings.pota_policy)
-        self.sota_policy = _activity_policy_combo(self._settings.sota_policy)
-        self.qrp_policy = _activity_policy_combo(self._settings.qrp_policy)
-        self.special_call_priority = QCheckBox("Prioriser les indicatifs spéciaux actifs en mode Reply")
-        self.special_call_priority.setChecked(self._settings.prioritize_special_calls_in_reply)
-        self.special_call_priority.setToolTip(
-            "Utilise la liste FT8 vérifiée de l'onglet Hunt. Les appels directs qui vous sont adressés restent prioritaires."
+    def _reply_tab(self) -> SettingsPage:
+        s = self._settings
+        page = SettingsPage("Réponses", "Réponses et filtres")
+        form = page.group("Choix des stations", "reply priorité rares PSK Reporter MQTT Wavelog")
+        self.special_call_priority = _check(
+            "Priorité aux indicatifs spéciaux",
+            s.prioritize_special_calls_in_reply,
+            "Utilise la liste de Hunt et le suivi PSK Reporter. Un décodage local reste obligatoire.",
         )
-        self.rare_stations_only = QCheckBox("Stations rares uniquement")
-        self.rare_stations_only.setChecked(self._settings.rare_stations_only)
-        self.rare_stations_only.setToolTip("Ignore les CQ et appels classiques.")
-        self.favorable_path_priority = QCheckBox("Priorité chemin favorable (SFI / Kp)")
-        self.favorable_path_priority.setChecked(self._settings.prioritize_favorable_path_in_reply)
-        self.favorable_path_priority.setToolTip(
-            "Départage les CQ ordinaires avec la distance, l'heure, le SFI et le Kp. "
-            "Ne bloque aucun CQ et ne prévaut jamais sur un appel direct."
+        self.rare_stations_only = _check("Stations rares uniquement", s.rare_stations_only, "Ignore les CQ et appels classiques.")
+        self.unconfirmed_dxcc_only = _check(
+            "Priorité aux DXCC non confirmés sur LoTW", s.wavelog_unconfirmed_dxcc_only, "Utilise les confirmations de Wavelog."
         )
-        self.exclude_worked_history = QCheckBox("Exclure les stations déjà contactées")
-        self.exclude_worked_history.setChecked(self._settings.exclude_previously_worked_calls)
-        self.exclude_worked_history.setToolTip(
-            "Écarte une station présente dans l'historique ADIF/WSJT-X, même un autre jour ou sur une autre bande."
+        self.favorable_path_priority = _check(
+            "Privilégier les trajets favorables (SFI / Kp)", s.prioritize_favorable_path_in_reply
         )
-        self.respond_cq_dx = QCheckBox("Respond to relative CQ DX calls")
-        self.respond_cq_dx.setChecked(self._settings.respond_to_cq_dx)
-        form.addRow("Preferred continents", self.continents)
-        form.addRow("Preferred DXCC prefixes", self.dxcc)
-        form.addRow("Direct calls", self.direct_policy)
-        form.addRow("Minimum SNR", self.minimum_snr)
-        form.addRow("Signal scoring", self.strong_signals)
+        self.respond_cq_dx = _check("Répondre aux CQ DX compatibles avec ma station", s.respond_to_cq_dx)
+        for option in (
+            self.special_call_priority,
+            self.rare_stations_only,
+            self.unconfirmed_dxcc_only,
+            self.favorable_path_priority,
+            self.respond_cq_dx,
+        ):
+            form.addRow(option)
+
+        form = page.group("Stations déjà contactées", "doublons historique QSO")
+        self.exclude_worked_history = _check(
+            "Exclure tout l’historique, toutes bandes confondues", s.exclude_previously_worked_calls
+        )
+        self.dupe_policy = _choice(
+            [
+                ("Jamais", "never"),
+                ("Si la station m’appelle", "direct"),
+                ("Toujours", "all"),
+            ],
+            "all" if s.allow_dupes else "direct" if s.allow_direct_call_dupes else "never",
+        )
+        form.addRow(self.exclude_worked_history)
+        form.addRow("Recontacter le même jour", self.dupe_policy)
+        self.exclude_worked_history.toggled.connect(self.dupe_policy.setDisabled)
+        self.dupe_policy.setDisabled(self.exclude_worked_history.isChecked())
+
+        form = page.group("Appels directs, signal et zones", "SNR dB DXCC continents score CQ", folded=True)
+        self.direct_policy = _choice(
+            [
+                ("Toujours prioritaires", DirectCallPolicy.ALWAYS_PRIORITY),
+                ("Selon le score", DirectCallPolicy.NORMAL),
+                ("Ignorer", DirectCallPolicy.IGNORE),
+            ],
+            s.direct_call_policy,
+        )
+        self.minimum_snr = _number(s.minimum_snr if s.minimum_snr is not None else -51, -51, 30, " dB")
+        self.minimum_snr.setSpecialValueText("Sans limite")
+        self.strong_signals = _check("Favoriser les signaux forts", s.favor_strong_signals)
+        self.continents = QLineEdit(", ".join(sorted(s.preferred_continents)))
+        self.dxcc = QLineEdit(", ".join(sorted(s.preferred_dxcc)))
+        self.continents.setPlaceholderText("EU, NA, AS")
+        self.dxcc.setPlaceholderText("F, DL, JA")
+        form.addRow("Appels directs", self.direct_policy)
+        form.addRow("SNR minimum", self.minimum_snr)
+        form.addRow(self.strong_signals)
+        form.addRow("Continents préférés", self.continents)
+        form.addRow("Préfixes DXCC préférés", self.dxcc)
+
+        form = page.group("POTA, SOTA et QRP", folded=True)
+        self.pota_policy = _activity_policy_combo(s.pota_policy)
+        self.sota_policy = _activity_policy_combo(s.sota_policy)
+        self.qrp_policy = _activity_policy_combo(s.qrp_policy)
         form.addRow("POTA", self.pota_policy)
         form.addRow("SOTA", self.sota_policy)
         form.addRow("QRP", self.qrp_policy)
-        form.addRow("Indicatifs spéciaux", self.special_call_priority)
-        form.addRow("Stations rares", self.rare_stations_only)
-        form.addRow("Chemin favorable", self.favorable_path_priority)
-        form.addRow("Historique", self.exclude_worked_history)
-        form.addRow("CQ DX", self.respond_cq_dx)
-        return widget
 
-    def _safety_tab(self) -> QWidget:
-        widget = QWidget()
-        form = QFormLayout(widget)
-        self.dupe_policy = QComboBox()
-        self.dupe_policy.addItem("Jamais", "never")
-        self.dupe_policy.addItem("Seulement si la station m'appelle", "direct")
-        self.dupe_policy.addItem("Toujours", "all")
-        selected_dupe_policy = "all" if self._settings.allow_dupes else "direct" if self._settings.allow_direct_call_dupes else "never"
-        self.dupe_policy.setCurrentIndex(max(0, self.dupe_policy.findData(selected_dupe_policy)))
-        self.blacklist = QLineEdit(", ".join(sorted(self._settings.blacklist)))
-        self.ignore_minutes = QSpinBox()
-        self.ignore_minutes.setRange(1, 24 * 60)
-        self.ignore_minutes.setValue(self._settings.ignore_minutes)
-        self.max_no_progress = QSpinBox()
-        self.max_no_progress.setRange(1, 100)
-        self.max_no_progress.setValue(self._settings.max_no_progress_periods)
-        self.stalled_cooldown = QSpinBox()
-        self.stalled_cooldown.setRange(0, 86_400)
-        self.stalled_cooldown.setSuffix(" seconds")
-        self.stalled_cooldown.setValue(int(self._settings.stalled_qso_cooldown_seconds))
-        self.remote_busy_cooldown = QSpinBox()
-        self.remote_busy_cooldown.setRange(0, 86_400)
-        self.remote_busy_cooldown.setSuffix(" seconds")
-        self.remote_busy_cooldown.setValue(int(self._settings.remote_busy_cooldown_seconds))
-        self.max_remote_cq = QSpinBox()
-        self.max_remote_cq.setRange(1, 10)
-        self.max_remote_cq.setValue(self._settings.max_remote_cq_during_attempt)
-        self.remote_cq_cooldown = QSpinBox()
-        self.remote_cq_cooldown.setRange(0, 86_400)
-        self.remote_cq_cooldown.setSuffix(" seconds")
-        self.remote_cq_cooldown.setValue(int(self._settings.remote_returned_to_cq_cooldown_seconds))
-        self.finalization_hold = QSpinBox()
-        self.finalization_hold.setRange(1, 5)
-        self.finalization_hold.setSuffix(" RX period(s)")
-        self.finalization_hold.setValue(self._settings.finalization_hold_periods)
-        self.final_tx_timeout = QSpinBox()
-        self.final_tx_timeout.setRange(1, 10)
-        self.final_tx_timeout.setSuffix(" period(s)")
-        self.final_tx_timeout.setValue(self._settings.final_tx_timeout_periods)
-        self.max_final_retries = QSpinBox()
-        self.max_final_retries.setRange(0, 10)
-        self.max_final_retries.setValue(self._settings.max_final_retries)
-        self.adaptive_enabled = QCheckBox("Enable anti-stagnation")
-        self.adaptive_enabled.setChecked(self._settings.adaptive_operation_enabled)
-        self.stagnation_window = QSpinBox()
-        self.stagnation_window.setRange(1, 50)
-        self.stagnation_window.setValue(self._settings.stagnation_attempt_window)
-        self.stagnation_failed = QSpinBox()
-        self.stagnation_failed.setRange(1, 50)
-        self.stagnation_failed.setValue(self._settings.stagnation_min_failed_attempts)
-        self.stagnation_unique = QSpinBox()
-        self.stagnation_unique.setRange(1, 20)
-        self.stagnation_unique.setValue(self._settings.stagnation_max_unique_calls)
-        self.adaptive_parity = QCheckBox("Essayer l'autre cycle TX avant de changer de bande")
-        self.adaptive_parity.setChecked(self._settings.adaptive_parity_enabled)
-        self.parity_trial = QSpinBox()
-        self.parity_trial.setRange(1, 50)
-        self.parity_trial.setValue(self._settings.parity_trial_failed_attempts)
-        self.opportunity_quiet = QSpinBox()
-        self.opportunity_quiet.setRange(1, 60)
-        self.opportunity_quiet.setSuffix(" minutes")
-        self.opportunity_quiet.setValue(int(self._settings.adaptive_opportunity_quiet_minutes))
-        self.auto_band_hop = QCheckBox("Changement adaptatif : bande épuisée")
-        self.auto_band_hop.setChecked(self._settings.automatic_band_hopping_enabled)
-        self.band_dwell = QSpinBox()
-        self.band_dwell.setRange(0, 120)
-        self.band_dwell.setSuffix(" minutes")
-        self.band_dwell.setValue(int(self._settings.minimum_band_dwell_minutes))
-        self.maximum_band_dwell = QSpinBox()
-        self.maximum_band_dwell.setRange(0, 24 * 60)
-        self.maximum_band_dwell.setSuffix(" minutes")
-        self.maximum_band_dwell.setSpecialValueText("Désactivé")
-        self.maximum_band_dwell.setValue(int(self._settings.maximum_band_dwell_minutes))
-        self.forced_band_hop = QCheckBox("Rotation programmée des bandes")
-        self.forced_band_hop.setChecked(self._settings.forced_band_hopping_enabled)
-        self.forced_band_bands = QLineEdit(", ".join(self._settings.forced_band_hop_bands))
-        self.forced_band_bands.setPlaceholderText("20m, 30m, 40m")
-        self.forced_band_interval = QSpinBox()
-        self.forced_band_interval.setRange(0, 24 * 60)
-        self.forced_band_interval.setSuffix(" minutes")
-        self.forced_band_interval.setValue(int(self._settings.forced_band_hop_interval_minutes))
-        self.forced_band_settle = QSpinBox()
-        self.forced_band_settle.setRange(0, 600)
-        self.forced_band_settle.setSuffix(" seconds")
-        self.forced_band_settle.setValue(int(self._settings.forced_band_hop_settle_seconds))
+        form = page.group("Exclusions et fin de QSO", "blacklist liste noire 73 ignorer tentatives", folded=True)
+        self.blacklist = QLineEdit(", ".join(sorted(s.blacklist)))
+        self.blacklist.setPlaceholderText("Indicatifs séparés par des virgules")
+        self.ignore_minutes = _number(s.ignore_minutes, 1, 1440, " min")
+        self.max_no_progress = _number(s.max_no_progress_periods, 1, 100)
+        self.max_final_retries = _number(s.max_final_retries, 0, 10)
+        form.addRow("Indicatifs exclus", self.blacklist)
+        form.addRow("Ignorer temporairement", self.ignore_minutes)
+        form.addRow("Cycles sans progression", self.max_no_progress)
+        form.addRow("Répétitions du 73", self.max_final_retries)
+
+        form = page.group("Wavelog et LoTW", "API clé jeton DXCC confirmation", folded=True)
+        self.wavelog_api_url = QLineEdit(s.wavelog_api_url)
+        self.wavelog_api_url.setPlaceholderText("https://wavelog.example/index.php/api/v2")
+        self.wavelog_api_token = _secret(s.wavelog_api_token, "Jeton avec le droit confirmation:read")
+        self.wavelog_lotw_refresh = _number(s.wavelog_lotw_refresh_minutes, 5, 1440, " min")
+        form.addRow("URL de l’API v2", self.wavelog_api_url)
+        form.addRow("Jeton", self.wavelog_api_token)
+        form.addRow("Actualisation", self.wavelog_lotw_refresh)
+
+        form = page.group("Indicatifs spéciaux et Hunt", "API afu.tools clé rare FT8", folded=True)
+        self.special_calls_api_key = _secret(s.special_calls_api_key, "Clé gratuite afu.tools")
+        self.special_calls_refresh = _number(s.special_calls_refresh_minutes, 5, 1440, " min")
+        self.special_calls_lookback = _number(s.special_calls_lookback_minutes, 60, 2880, " min")
+        form.addRow("Clé API afu.tools", self.special_calls_api_key)
+        form.addRow("Actualisation", self.special_calls_refresh)
+        form.addRow("Durée de l’historique", self.special_calls_lookback)
+        return page
+
+    def _bands_tab(self) -> SettingsPage:
+        s = self._settings
+        page = SettingsPage("Bandes", "Changement de bande")
+        form = page.group("Bandes autorisées", "fréquences Hunt adaptatif balayage")
         self.auto_band_checkboxes = {}
+        box = QWidget()
+        grid = QGridLayout(box)
+        grid.setContentsMargins(0, 0, 0, 0)
+        grid.setVerticalSpacing(4)
         bands = ("160m", "80m", "40m", "30m", "20m", "17m", "15m", "12m", "10m", "6m")
-        band_box = QWidget()
-        band_layout = QGridLayout(band_box)
-        band_layout.setContentsMargins(0, 0, 0, 0)
-        band_layout.setHorizontalSpacing(8)
-        band_layout.setVerticalSpacing(0)
-        for band in bands:
-            checkbox = QCheckBox(band)
-            checkbox.setChecked(band in self._settings.allowed_auto_hop_bands)
-            self.auto_band_checkboxes[band] = checkbox
-            index = len(self.auto_band_checkboxes) - 1
-            band_layout.addWidget(checkbox, index // 5, index % 5)
-        self.cty_path = QLineEdit(self._settings.cty_dat_path or "")
-        default_adif = AppPaths.from_environment().default_adif_path
-        self.adif_path = QLineEdit(self._settings.wsjtx_log_path or str(default_adif))
-        self.sync_adif = QCheckBox("Synchronize ADIF at startup")
-        self.sync_adif.setChecked(self._settings.sync_adif_on_startup)
-        form.addRow("Doublons déjà contactés aujourd'hui", self.dupe_policy)
-        form.addRow("Blacklist", self.blacklist)
-        form.addRow("Temporary ignore (minutes)", self.ignore_minutes)
-        form.addRow("Max periods without progress", self.max_no_progress)
-        form.addRow("Maximum final 73 retries", self.max_final_retries)
-        form.addRow(self.adaptive_enabled)
-        form.addRow("No new station before switching", self.opportunity_quiet)
-        form.addRow(self.adaptive_parity)
-        form.addRow(self.auto_band_hop)
-        form.addRow("Minimum band dwell", self.band_dwell)
-        form.addRow("Durée maximale sur une bande", self.maximum_band_dwell)
-        form.addRow(self.forced_band_hop)
-        form.addRow("Bandes de la rotation programmée", self.forced_band_bands)
-        form.addRow("Intervalle de rotation", self.forced_band_interval)
-        form.addRow("Stabilisation après changement", self.forced_band_settle)
-        form.addRow("Bandes autorisées en adaptatif", band_box)
-        form.addRow("Offline cty.dat", _path_picker(self, self.cty_path, "CTY data (*.dat);;All files (*)"))
-        form.addRow("WSJT-X ADIF log", _path_picker(self, self.adif_path, "ADIF (*.adi *.adif);;All files (*)"))
-        form.addRow(self.sync_adif)
-        self._update_ap1_controls()
-        return widget
+        for i, band in enumerate(dict.fromkeys((*bands, *s.allowed_auto_hop_bands))):
+            check = _check(band, band in s.allowed_auto_hop_bands)
+            self.auto_band_checkboxes[band] = check
+            grid.addWidget(check, i // 5, i % 5)
+        form.addRow(box)
+        form.addRow(hint("Ces bandes servent au mode adaptatif et à Hunt. La rotation programmée suit sa propre liste."))
 
-    def _ftx1_tab(self) -> QWidget:
-        widget = QWidget()
-        layout = QVBoxLayout(widget)
-        cat_group = QGroupBox("Radio CAT via Hamlib")
-        cat_form = QFormLayout(cat_group)
-        self.ftx1_cat2_enabled = QCheckBox("Activer le contrôle radio Hamlib")
-        self.ftx1_cat2_enabled.setChecked(self._settings.ftx1_cat2_enabled)
-        self.hamlib_radio = QComboBox()
+        form = page.group("Changement automatique", "manuel activité adaptatif stagnation inactivité durée délai rotation")
+        initial_mode = {
+            (False, False): "manual",
+            (True, False): "auto",
+            (False, True): "timed",
+            (True, True): "both",
+        }[s.automatic_band_hopping_enabled, s.forced_band_hopping_enabled]
+        self.band_mode = _choice(
+            [
+                ("Manuel", "manual"),
+                ("Selon l’activité", "auto"),
+                ("Rotation programmée", "timed"),
+                ("Activité et rotation", "both"),
+            ],
+            initial_mode,
+        )
+        self.adaptive_enabled = _check("Activer la recherche adaptative", s.adaptive_operation_enabled)
+        self.adaptive_parity = _check("Essayer l’autre cycle TX avant de changer de bande", s.adaptive_parity_enabled)
+        self.opportunity_quiet = _number(s.adaptive_opportunity_quiet_minutes, 1, 60, " min", digits=1)
+        self.band_dwell = _number(s.minimum_band_dwell_minutes, 0, 120, " min", digits=1)
+        self.maximum_band_dwell = _number(s.maximum_band_dwell_minutes, 0, 1440, " min", digits=1)
+        self.maximum_band_dwell.setSpecialValueText("Désactivée")
+        form.addRow("Mode", self.band_mode)
+        form.addRow("Durée minimale", self.band_dwell)
+        form.addRow("Durée maximale", self.maximum_band_dwell)
+        self.forced_band_bands = QLineEdit(", ".join(s.forced_band_hop_bands))
+        self.forced_band_bands.setPlaceholderText("20m, 30m, 40m")
+        self.forced_band_interval = _number(s.forced_band_hop_interval_minutes, 0, 1440, " min", digits=1)
+        self.forced_band_settle = _number(s.forced_band_hop_settle_seconds, 0, 600, " s", digits=1)
+        form.addRow("Ordre des bandes", self.forced_band_bands)
+        form.addRow("Intervalle de rotation", self.forced_band_interval)
+        form.addRow("Stabilisation", self.forced_band_settle)
+        self.band_hint = hint("")
+        form.addRow(self.band_hint)
+
+        def refresh():
+            mode = self.band_mode.currentData()
+            timed = mode in ("timed", "both")
+            automatic = mode in ("auto", "both")
+            for field in (self.forced_band_bands, self.forced_band_interval, self.forced_band_settle):
+                form.setRowVisible(field, timed)
+            form.setRowVisible(self.band_dwell, automatic and self.adaptive_enabled.isChecked())
+            form.setRowVisible(self.maximum_band_dwell, automatic and not timed)
+            if automatic and not self.adaptive_enabled.isChecked():
+                self.band_hint.setText(
+                    "Recherche adaptative désactivée. Ouvre « Recherche adaptative et cycle TX » pour la réactiver."
+                )
+            elif mode == "both":
+                self.band_hint.setText("La recherche suit l’activité. À l’échéance, la rotation programmée prend le relais.")
+            elif timed:
+                self.band_hint.setText("Les bandes sont parcourues dans l’ordre indiqué, après la fin du QSO.")
+            elif automatic:
+                self.band_hint.setText("Un changement manuel relance le décompte. Les bandes exclues pour SWR restent écartées.")
+            else:
+                self.band_hint.setText("Aucune rotation automatique des bandes.")
+
+        self.band_mode.currentIndexChanged.connect(refresh)
+        self.adaptive_enabled.toggled.connect(refresh)
+        refresh()
+
+        adaptive = page.group("Recherche adaptative et cycle TX", "parité AP1 délai anti-stagnation", folded=True)
+        adaptive.addRow(self.adaptive_enabled)
+        adaptive.addRow("Sans nouveau CQ pendant", self.opportunity_quiet)
+        adaptive.addRow(self.adaptive_parity)
+        self.adaptive_enabled.toggled.connect(self.opportunity_quiet.setEnabled)
+        self.opportunity_quiet.setEnabled(self.adaptive_enabled.isChecked())
+        self.adaptive_enabled.toggled.connect(lambda enabled: self.adaptive_parity.setEnabled(enabled and self._ap1_available))
+        self.adaptive_parity.setEnabled(self._ap1_available and self.adaptive_enabled.isChecked())
+        if not self._ap1_available:
+            adaptive.addRow(hint("Le changement de cycle TX nécessite WSJT-X AP1."))
+
+        propagation = page.group("Propagation", "filtrage décodages favorables", folded=True)
+        self.ftx1_propagation_filter = _check("Privilégier les bandes favorables", s.propagation_band_filter_enabled)
+        self.ftx1_propagation_min_decodes = _number(s.propagation_min_decodes_to_keep, 1, 20)
+        propagation.addRow(self.ftx1_propagation_filter)
+        propagation.addRow("Décodages récents requis", self.ftx1_propagation_min_decodes)
+        propagation.addRow(hint("Une bande défavorable reste prioritaire si elle atteint ce nombre de décodages."))
+        self.ftx1_propagation_filter.toggled.connect(self.ftx1_propagation_min_decodes.setEnabled)
+        self.ftx1_propagation_min_decodes.setEnabled(self.ftx1_propagation_filter.isChecked())
+        return page
+
+    def _radio_tab(self) -> SettingsPage:
+        from . import main_window
+
+        s = self._settings
+        page = SettingsPage("Radio", "Radio et protection")
+        form = page.group("Connexion CAT et Hamlib", "Hamlib USB série poste COM débit bauds FTX-1 FTX1")
+        self.ftx1_cat2_enabled = _check("Activer le contrôle du poste", s.ftx1_cat2_enabled)
+        if not s.ftx1_hamlib_enabled:
+            form.addRow(hint("Ancien profil CAT direct. Changer de modèle ou réactiver le contrôle sélectionne Hamlib."))
+        self.hamlib_radio = ChoiceField()
+        self.hamlib_radio.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.hamlib_radio.setEditable(True)
         self.hamlib_radio.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
         self.hamlib_radio.setMaxVisibleItems(20)
         self.hamlib_radio.lineEdit().setPlaceholderText("Rechercher une marque ou un modèle")
         selected_index = -1
-        for model_number, manufacturer, model_name in _supported_radio_models(self._settings.ftx1_hamlib_rigctld_path):
+        for model_number, manufacturer, model_name in main_window.list_supported_radios(s.ftx1_hamlib_rigctld_path):
             self.hamlib_radio.addItem(f"{manufacturer} {model_name} (Hamlib {model_number})", model_number)
-            if model_number == self._settings.hamlib_rig_model:
+            if model_number == s.hamlib_rig_model:
                 selected_index = self.hamlib_radio.count() - 1
         if selected_index < 0:
             self.hamlib_radio.insertItem(
                 0,
-                f"Modèle Hamlib {self._settings.hamlib_rig_model}",
-                self._settings.hamlib_rig_model,
+                f"Modèle Hamlib {s.hamlib_rig_model}",
+                s.hamlib_rig_model,
             )
             selected_index = 0
         self.hamlib_radio.setCurrentIndex(selected_index)
         if self.hamlib_radio.completer() is not None:
             self.hamlib_radio.completer().setCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
             self.hamlib_radio.completer().setFilterMode(Qt.MatchFlag.MatchContains)
-        self.ftx1_cat2_port = QLineEdit(self._settings.ftx1_cat2_port)
+        self.hamlib_radio.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.hamlib_radio.setMinimumContentsLength(12)
+        self.hamlib_radio.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self.ftx1_cat2_port = QLineEdit(s.ftx1_cat2_port)
         self.ftx1_cat2_port.setPlaceholderText("COM5")
-        self.ftx1_cat2_baudrate = QSpinBox()
-        self.ftx1_cat2_baudrate.setRange(1_200, 115_200)
-        self.ftx1_cat2_baudrate.setValue(self._settings.ftx1_cat2_baudrate)
-        self.ftx1_cat2_timeout = QSpinBox()
-        self.ftx1_cat2_timeout.setRange(50, 5_000)
-        self.ftx1_cat2_timeout.setSuffix(" ms")
-        self.ftx1_cat2_timeout.setValue(round(self._settings.ftx1_cat2_timeout_seconds * 1000))
-        cat_form.addRow(self.ftx1_cat2_enabled)
-        cat_form.addRow("Poste", self.hamlib_radio)
-        cat_form.addRow("Port CAT", self.ftx1_cat2_port)
-        cat_form.addRow("Baud rate", self.ftx1_cat2_baudrate)
-        cat_form.addRow("CAT timeout", self.ftx1_cat2_timeout)
-        layout.addWidget(cat_group)
+        self.ftx1_cat2_baudrate = _number(s.ftx1_cat2_baudrate, 1200, 115200, " bauds")
+        self.ftx1_cat2_timeout = _number(round(s.ftx1_cat2_timeout_seconds * 1000), 50, 5000, " ms")
+        form.addRow(self.ftx1_cat2_enabled)
+        form.addRow("Modèle du poste", self.hamlib_radio)
+        form.addRow("Port CAT", self.ftx1_cat2_port)
+        form.addRow("Débit", self.ftx1_cat2_baudrate)
+        form.addRow("Délai de réponse", self.ftx1_cat2_timeout)
 
-        hamlib_group = QGroupBox("Hamlib meters and protection")
-        hamlib_form = QFormLayout(hamlib_group)
-        self.ftx1_hamlib_enabled = QCheckBox()
-        self.ftx1_hamlib_enabled.setChecked(True)
-        self.ftx1_hamlib_path = QLineEdit(self._settings.ftx1_hamlib_rigctld_path)
-        self.ftx1_hamlib_path.setPlaceholderText("Automatic detection (Hamlib 4.7.1)")
-        self.ftx1_hamlib_tcp_port = QSpinBox()
-        self.ftx1_hamlib_tcp_port.setRange(1_024, 65_535)
-        self.ftx1_hamlib_tcp_port.setValue(self._settings.ftx1_hamlib_tcp_port)
-        self.ftx1_meter_poll = QDoubleSpinBox()
-        self.ftx1_meter_poll.setRange(0.2, 5.0)
-        self.ftx1_meter_poll.setDecimals(1)
-        self.ftx1_meter_poll.setSingleStep(0.1)
-        self.ftx1_meter_poll.setSuffix(" s")
-        self.ftx1_meter_poll.setValue(self._settings.ftx1_meter_poll_seconds)
-
-        self.ftx1_alc_control = QCheckBox("Automatic bidirectional ALC control")
-        self.ftx1_alc_control.setChecked(self._settings.ftx1_alc_control_enabled)
-        self.ftx1_alc_min = QDoubleSpinBox()
-        self.ftx1_alc_min.setRange(0.0, 1.0)
-        self.ftx1_alc_min.setDecimals(2)
-        self.ftx1_alc_min.setSingleStep(0.01)
-        self.ftx1_alc_min.setValue(self._settings.ftx1_alc_minimum)
-        self.ftx1_alc_max = QDoubleSpinBox()
-        self.ftx1_alc_max.setRange(0.0, 1.0)
-        self.ftx1_alc_max.setDecimals(2)
-        self.ftx1_alc_max.setSingleStep(0.01)
-        self.ftx1_alc_max.setValue(self._settings.ftx1_alc_maximum)
-        self.ftx1_alc_step = QSpinBox()
-        self.ftx1_alc_step.setRange(1, 50)
-        self.ftx1_alc_step.setValue(self._settings.ftx1_alc_attenuation_step)
-        hamlib_form.addRow(self.ftx1_alc_control)
-
-        self.ftx1_swr_protection = QCheckBox("SWR safety: Halt TX and disarm")
-        self.ftx1_swr_protection.setChecked(self._settings.ftx1_swr_protection_enabled)
-        self.ftx1_swr_limit = QDoubleSpinBox()
-        self.ftx1_swr_limit.setRange(1.1, 5.0)
-        self.ftx1_swr_limit.setDecimals(1)
-        self.ftx1_swr_limit.setSingleStep(0.1)
-        self.ftx1_swr_limit.setValue(self._settings.ftx1_swr_limit)
-        self.ftx1_swr_samples = QSpinBox()
-        self.ftx1_swr_samples.setRange(1, 10)
-        self.ftx1_swr_samples.setValue(self._settings.ftx1_swr_trip_samples)
-        self.atu100_automatic_tune = QCheckBox("ATU-100 : Tune après changement de bande")
-        self.atu100_automatic_tune.setToolTip(
-            "Expérimental, désactivé par défaut. Demande une porteuse Tune à AP1 "
-            "après une bascule de bande confirmée. Nécessite un AP1 avec les "
-            "messages privés 24/25 (SetTune/TuneState), absent de l'AP1 intégré "
-            "à la v1.0.4 : sans accusé, AutoPilot reprend après un cycle de "
-            "sécurité. N'active pas une mesure SWR si le poste ne la fournit pas."
+        form = page.group("Émission", "TOS ROS SWR sécurité puissance ALC gain audio")
+        self.ftx1_swr_protection = _check("Couper l’émission si le SWR est trop élevé", s.ftx1_swr_protection_enabled)
+        self.ftx1_swr_limit = _number(s.ftx1_swr_limit, 1.1, 5, digits=1)
+        self.ftx1_alc_control = _check("Régler automatiquement le niveau audio (ALC)", s.ftx1_alc_control_enabled)
+        self.ftx1_auto_apply_band_profiles = _check(
+            "Rétablir l’atténuation audio mémorisée par bande", s.ftx1_auto_apply_band_profiles
         )
-        self.atu100_automatic_tune.setChecked(self._settings.atu100_tune_on_band_change)
-        hamlib_form.addRow(self.ftx1_swr_protection)
-        hamlib_form.addRow("SWR trip threshold", self.ftx1_swr_limit)
-        hamlib_form.addRow(self.atu100_automatic_tune)
-        hamlib_form.addRow(QLabel("Les délais, intervalles et seuils internes sont gérés automatiquement."))
-        layout.addWidget(hamlib_group)
+        form.addRow(self.ftx1_swr_protection)
+        form.addRow("Seuil SWR", self.ftx1_swr_limit)
+        form.addRow(self.ftx1_alc_control)
+        form.addRow(self.ftx1_auto_apply_band_profiles)
 
-        self.ftx1_cat2_confirmed_ftx1 = QCheckBox("Mode CAT direct ancien : je confirme que le poste est un FTX-1")
-        self.ftx1_cat2_confirmed_ftx1.setChecked(self._settings.ftx1_cat2_confirmed_ftx1)
-        self.ftx1_cat2_confirmed_ftx1.setVisible(False)
-        profiles_group = QGroupBox("FTX-1 Band Drive")
-        profiles_layout = QVBoxLayout(profiles_group)
-        self.ftx1_auto_apply_band_profiles = QCheckBox("Auto Apply profiles after a band change")
-        self.ftx1_auto_apply_band_profiles.setChecked(self._settings.ftx1_auto_apply_band_profiles)
-        profiles_layout.addWidget(self.ftx1_auto_apply_band_profiles)
-        profiles_layout.addWidget(QLabel("USB MOD GAIN reste manuel sur le poste. Laisser vide pour omettre la bande."))
-        profiles = QTableWidget(11, 2)
-        self.ftx1_profiles_table = profiles
-        profiles.setHorizontalHeaderLabels(["Band", "TX audio attenuation"])
-        profiles.verticalHeader().hide()
-        profiles.verticalHeader().setDefaultSectionSize(34)
-        header = profiles.horizontalHeader()
-        header.setSectionResizeMode(0, QHeaderView.ResizeMode.Fixed)
-        header.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
-        header.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
-        profiles.setColumnWidth(0, 90)
-        profiles.setColumnWidth(1, 300)
-        profiles.setMinimumWidth(540)
-        profiles.setMaximumHeight(330)
-        self.ftx1_profile_fields = {}
-        for row, band in enumerate(("160m", "80m", "60m", "40m", "30m", "20m", "17m", "15m", "12m", "10m", "6m")):
-            band_item = QTableWidgetItem(band)
-            band_item.setFlags(band_item.flags() & ~Qt.ItemFlag.ItemIsEditable)
-            profiles.setItem(row, 0, band_item)
-            attenuation = QLineEdit()
-            attenuation.setValidator(QIntValidator(0, 450, attenuation))
-            attenuation.setPlaceholderText("0-450")
-            attenuation.setMinimumHeight(max(30, attenuation.sizeHint().height()))
-            attenuation.setMinimumWidth(200)
-            configured = self._settings.ftx1_band_profiles.get(band, {})
-            if "tx_audio_attenuation" in configured:
-                attenuation.setText(str(configured["tx_audio_attenuation"]))
-            profiles.setCellWidget(row, 1, attenuation)
-            self.ftx1_profile_fields[band] = attenuation
-        profiles_layout.addWidget(profiles)
-        layout.addWidget(profiles_group)
-        profiles_group.setVisible(False)
-
-        propagation_group = QGroupBox("Propagation")
-        propagation_row = QHBoxLayout()
-        self.ftx1_propagation_filter = QCheckBox("Filtrage propagation : privilégier les bandes favorables")
-        self.ftx1_propagation_filter.setToolTip(
-            "Les bandes défavorables ne sont plus prioritaires, mais restent visitées brièvement. "
-            "Elles redeviennent prioritaires dès que des décodes y sont observés."
+        form = page.group(
+            "Accord externe ATU-100", "tuner tune changement bande expérimental", folded=not s.atu100_tune_on_band_change
         )
-        self.ftx1_propagation_filter.setChecked(self._settings.propagation_band_filter_enabled)
-        propagation_row.addWidget(self.ftx1_propagation_filter)
-        propagation_row.addWidget(QLabel("Décodes récents pour conserver une bande défavorable :"))
-        self.ftx1_propagation_min_decodes = QSpinBox()
-        self.ftx1_propagation_min_decodes.setRange(1, 20)
-        self.ftx1_propagation_min_decodes.setValue(self._settings.propagation_min_decodes_to_keep)
-        propagation_row.addWidget(self.ftx1_propagation_min_decodes)
-        propagation_group.setLayout(propagation_row)
-        layout.addWidget(propagation_group)
+        self.atu100_automatic_tune = _check("Demander un Tune après le changement de bande", s.atu100_tune_on_band_change)
+        form.addRow(self.atu100_automatic_tune)
+        form.addRow(
+            hint(
+                "Expérimental. Un moteur AP1 compatible peut émettre une porteuse. L’AP1 stable fourni ne gère pas cette commande."
+            )
+        )
 
-        note = QLabel("Hamlib assure la compatibilité radio. Aucun réglage USB MOD GAIN n'est modifié.")
-        note.setWordWrap(True)
-        layout.addWidget(note)
-        layout.addStretch()
-        self.ftx1_cat2_enabled.toggled.connect(self._update_ftx1_controls)
-        self.ftx1_cat2_confirmed_ftx1.toggled.connect(self._update_ftx1_controls)
-        self.ftx1_hamlib_enabled.toggled.connect(self._update_ftx1_controls)
-        self.ftx1_propagation_filter.toggled.connect(self._update_ftx1_controls)
-        self._update_ftx1_controls()
-        return widget
+        def refresh():
+            enabled = self.ftx1_cat2_enabled.isChecked()
+            for field in (
+                self.hamlib_radio,
+                self.ftx1_cat2_port,
+                self.ftx1_cat2_baudrate,
+                self.ftx1_cat2_timeout,
+                self.ftx1_alc_control,
+                self.ftx1_auto_apply_band_profiles,
+                self.ftx1_swr_protection,
+            ):
+                field.setEnabled(enabled)
+            self.ftx1_swr_limit.setEnabled(enabled and self.ftx1_swr_protection.isChecked())
 
-    def _update_ftx1_controls(self) -> None:
-        enabled = self.ftx1_cat2_enabled.isChecked()
-        hamlib_enabled = enabled and self.ftx1_hamlib_enabled.isChecked()
-        confirmed = enabled and (hamlib_enabled or self.ftx1_cat2_confirmed_ftx1.isChecked())
-        self.ftx1_cat2_confirmed_ftx1.setEnabled(enabled and not hamlib_enabled)
-        for control in (
-            self.ftx1_cat2_port,
-            self.hamlib_radio,
-            self.ftx1_cat2_baudrate,
-            self.ftx1_cat2_timeout,
-        ):
-            control.setEnabled(enabled)
-        self.ftx1_hamlib_enabled.setEnabled(enabled)
-        for control in (
-            self.ftx1_hamlib_path,
-            self.ftx1_hamlib_tcp_port,
-            self.ftx1_meter_poll,
-            self.ftx1_alc_control,
-            self.ftx1_alc_min,
-            self.ftx1_alc_max,
-            self.ftx1_alc_step,
-            self.ftx1_swr_protection,
-            self.ftx1_swr_limit,
-            self.ftx1_swr_samples,
-        ):
-            control.setEnabled(hamlib_enabled)
-        self.ftx1_auto_apply_band_profiles.setEnabled(confirmed)
-        for attenuation in self.ftx1_profile_fields.values():
-            attenuation.setEnabled(confirmed)
-        self.ftx1_propagation_min_decodes.setEnabled(self.ftx1_propagation_filter.isChecked())
+        self.ftx1_cat2_enabled.toggled.connect(refresh)
+        self.ftx1_swr_protection.toggled.connect(refresh)
+        refresh()
+        return page
 
-    def _diagnostic_tab(self) -> QWidget:
-        widget = QWidget()
-        layout = QVBoxLayout(widget)
-        form = QFormLayout()
-        self.logging_level = QComboBox()
-        self.logging_level.addItem("Normal", "normal")
-        self.logging_level.addItem("Debug", "debug")
-        self.logging_level.setCurrentIndex(max(0, self.logging_level.findData(self._settings.logging_level)))
-        self.discord_presence_enabled = QCheckBox("Afficher l'activité FT8 sur Discord")
-        self.discord_presence_enabled.setChecked(self._settings.discord_presence_enabled)
-        self.discord_application_id = QLineEdit(self._settings.discord_application_id)
-        self.discord_application_id.setPlaceholderText("Discord Application ID")
-        self.special_calls_api_key = QLineEdit(self._settings.special_calls_api_key)
-        self.special_calls_api_key.setEchoMode(QLineEdit.EchoMode.PasswordEchoOnEdit)
-        self.special_calls_api_key.setPlaceholderText("Clé gratuite afu.tools")
-        self.special_calls_refresh = QSpinBox()
-        self.special_calls_refresh.setRange(5, 24 * 60)
-        self.special_calls_refresh.setSuffix(" minutes")
-        self.special_calls_refresh.setValue(self._settings.special_calls_refresh_minutes)
-        self.special_calls_lookback = QSpinBox()
-        self.special_calls_lookback.setRange(60, 2880)
-        self.special_calls_lookback.setSuffix(" minutes")
-        self.special_calls_lookback.setValue(self._settings.special_calls_lookback_minutes)
-        self.unconfirmed_dxcc_only = QCheckBox("Priorité DXCC non validés LoTW")
-        self.unconfirmed_dxcc_only.setChecked(self._settings.wavelog_unconfirmed_dxcc_only)
-        self.unconfirmed_dxcc_only.setToolTip("Priorise les entités DXCC non confirmées dans LoTW selon Wavelog.")
-        self.wavelog_api_url = QLineEdit(self._settings.wavelog_api_url)
-        self.wavelog_api_url.setPlaceholderText("https://wavelog.example/index.php/api/v2")
-        self.wavelog_api_token = QLineEdit(self._settings.wavelog_api_token)
-        self.wavelog_api_token.setEchoMode(QLineEdit.EchoMode.PasswordEchoOnEdit)
-        self.wavelog_api_token.setPlaceholderText("Jeton wl2_ avec confirmation:read")
-        self.wavelog_lotw_refresh = QSpinBox()
-        self.wavelog_lotw_refresh.setRange(5, 24 * 60)
-        self.wavelog_lotw_refresh.setSuffix(" minutes")
-        self.wavelog_lotw_refresh.setValue(self._settings.wavelog_lotw_refresh_minutes)
+    def _journal_tab(self) -> SettingsPage:
+        s = self._settings
+        page = SettingsPage("Journal et outils", "Journal et outils")
+        form = page.group("Carnet de trafic", "log ADIF WSJT-X cty.dat fichiers historique")
+        self.adif_path = QLineEdit(s.wsjtx_log_path or "")
+        self.adif_path.setPlaceholderText("Journal WSJT-X par défaut")
+        self.cty_path = QLineEdit(s.cty_dat_path or "")
+        self.cty_path.setPlaceholderText("Détection automatique")
+        self.sync_adif = _check("Synchroniser le journal ADIF au démarrage", s.sync_adif_on_startup)
+        form.addRow(self.sync_adif)
+        form.addRow("Fichier ADIF", _path_picker(self, self.adif_path, "ADIF (*.adi *.adif);;Tous les fichiers (*)"))
+        form.addRow("Fichier cty.dat", _path_picker(self, self.cty_path, "CTY (*.dat);;Tous les fichiers (*)"))
+
+        form = page.group("Diagnostic", "journaux logs export zip debug traces")
+        self.logging_level = _choice([("Normal", "normal"), ("Détaillé", "debug")], s.logging_level)
+        form.addRow("Niveau de détail", self.logging_level)
         session = current_logging_session()
-        log_path = session.path if session is not None else AppPaths.from_environment().log_dir
-        current_log = QLabel(str(log_path))
-        current_log.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        current_log.setWordWrap(True)
-        form.addRow("File logging", self.logging_level)
-        form.addRow(self.discord_presence_enabled)
-        form.addRow("Discord Application ID", self.discord_application_id)
-        form.addRow("Clé activité DX/FT8 (afu.tools)", self.special_calls_api_key)
-        form.addRow("Actualisation indicatifs spéciaux", self.special_calls_refresh)
-        form.addRow("Historique activité FT8", self.special_calls_lookback)
-        form.addRow(self.unconfirmed_dxcc_only)
-        form.addRow("URL API Wavelog v2", self.wavelog_api_url)
-        form.addRow("Jeton Wavelog (confirmation:read)", self.wavelog_api_token)
-        form.addRow("Actualisation validations LoTW", self.wavelog_lotw_refresh)
-        form.addRow("Current session log", current_log)
-        layout.addLayout(form)
-        open_folder = QPushButton("OPEN LOG FOLDER")
+        log = QLineEdit(str(session.path if session else AppPaths.from_environment().log_dir))
+        log.setReadOnly(True)
+        log.setToolTip(log.text())
+        log.setCursorPosition(0)
+        log.setObjectName("logPath")
+        form.addRow("Journal", log)
+        actions = QHBoxLayout()
+        actions.setSpacing(8)
+        open_folder = QPushButton("Ouvrir les journaux")
         open_folder.clicked.connect(
             lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(AppPaths.from_environment().log_dir)))
         )
-        export = QPushButton("EXPORT DIAGNOSTIC ZIP")
-        export.clicked.connect(self._export_diagnostic)
-        layout.addWidget(open_folder)
-        layout.addWidget(export)
-        layout.addStretch()
-        return widget
+        self.export_button = QPushButton("Exporter le ZIP")
+        self.export_button.clicked.connect(self._export_diagnostic)
+        actions.addWidget(open_folder)
+        actions.addWidget(self.export_button)
+        actions.addStretch()
+        form.addRow(actions)
+        return page
 
     def _export_diagnostic(self) -> None:
         try:
             path = export_diagnostic(AppPaths.from_environment().ensure_directories(), self.settings())
         except Exception as exc:
-            LOGGER.exception("[DIAGNOSTIC] export failed")
-            QMessageBox.critical(self, "Diagnostic export failed", str(exc))
+            LOGGER.exception("Diagnostic export failed")
+            QMessageBox.critical(self, "Échec de l’export", str(exc))
             return
-        QMessageBox.information(self, "Diagnostic exported", f"Diagnostic ZIP created:\n{path}")
+        QMessageBox.information(self, "Diagnostic exporté", f"Fichier ZIP créé dans {path}")

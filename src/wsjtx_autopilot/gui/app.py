@@ -7,17 +7,23 @@ from wsjtx_autopilot.config import AppPaths, SettingsStore
 from wsjtx_autopilot.logging_setup import configure_logging
 
 from .main_window import MainWindow
+from .settings_dialog import SettingsDialog
 
 
 def run_gui() -> int:
+    application = QApplication.instance() or QApplication(sys.argv)
+    application.setApplicationName("WSJTX AutoPilot")
+    application.setOrganizationName("WSJTX AutoPilot")
+    if "--preview-settings" in sys.argv:
+        dialog = SettingsDialog(SettingsStore().load(), ap1_available=False)
+        dialog.preview()
+        dialog.exec()
+        return 0
     paths = AppPaths.from_environment().ensure_directories()
     settings_store = SettingsStore(paths.settings_path)
     settings = settings_store.load()
     level = logging.DEBUG if settings.logging_level == "debug" else logging.INFO
     configure_logging(paths, level)
-    application = QApplication.instance() or QApplication(sys.argv)
-    application.setApplicationName("WSJTX AutoPilot")
-    application.setOrganizationName("WSJTX AutoPilot")
     window = MainWindow(settings_store)
     window.show()
     return application.exec()

@@ -174,15 +174,15 @@ class BackendWorker(QObject):
         if self._runtime is not None:
             self._runtime.set_reply_rare_targets(activities)
 
-    @Slot(bool)
-    def set_reply_rare_tracking(self, enabled: bool) -> None:
+    @Slot(bool, bool)
+    def set_reply_rare_tracking(self, enabled: bool, priority: bool) -> None:
         self._settings.pskreporter_mqtt_enabled = bool(enabled)
-        self._settings.prioritize_special_calls_in_reply = bool(enabled)
+        self._settings.prioritize_special_calls_in_reply = priority
         if self._scorer is not None:
-            self._scorer.preferences.prioritize_special_calls = bool(enabled)
+            self._scorer.preferences.prioritize_special_calls = priority
         if self._runtime is not None:
             self._runtime.set_remote_hunt_enabled(bool(enabled))
-        LOGGER.info("[REPLY] rare priority + MQTT tracking=%s", bool(enabled))
+        LOGGER.info("[REPLY] rare priority=%s MQTT tracking=%s", priority, enabled)
 
     @Slot(bool)
     def set_favorable_path_priority(self, enabled: bool) -> None:

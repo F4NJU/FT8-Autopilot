@@ -4,20 +4,25 @@ from __future__ import annotations
 
 from dataclasses import replace
 
-from PySide6.QtCore import QSize, Qt, Signal
-from PySide6.QtGui import QGuiApplication
+from PySide6.QtCore import QSize, Qt, QTimer, Signal
+from PySide6.QtGui import QGuiApplication, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QDialog,
     QDialogButtonBox,
+    QHBoxLayout,
+    QLabel,
+    QLineEdit,
+    QListWidget,
     QMessageBox,
-    QScrollArea,
-    QTabWidget,
+    QPushButton,
+    QStackedWidget,
     QVBoxLayout,
     QWidget,
 )
 
 from wsjtx_autopilot.config import ActivityPolicy, DirectCallPolicy, UserSettings
 
+from .settings_pages import PREFERENCES_STYLE, hint, normalized
 from .settings_tabs import SettingsTabsMixin
 from .settings_widgets import _csv_set
 
@@ -27,56 +32,147 @@ class SettingsDialog(QDialog, SettingsTabsMixin):
 
     def __init__(self, settings: UserSettings, parent: QWidget | None = None, ap1_available: bool = True) -> None:
         super().__init__(parent)
-        self.setWindowTitle("AutoPilot Preferences")
+        self.setWindowTitle("Préférences · AutoPilot")
+        self.setObjectName("preferences")
+        self.setStyleSheet(PREFERENCES_STYLE)
         available = self._available_size(parent)
         self.setMinimumSize(min(650, available.width()), min(450, available.height()))
         self.resize(self._size_for_available_geometry(available))
         self._settings = settings
         self._ap1_available = ap1_available
-        self.tabs = QTabWidget()
-        self.tabs.addTab(self._station_tab(), "Station & UDP")
-        self.tabs.addTab(self._priority_tab(), "Priority")
-        safety_tab = self._safety_tab()
-        self.tabs.addTab(safety_tab, "Safety & Data")
-        self.tabs.addTab(self._ftx1_tab(), "Radio / Hamlib")
-        self.tabs.addTab(self._diagnostic_tab(), "Diagnostic")
-        self.scroll_area = QScrollArea()
-        self.scroll_area.setWidgetResizable(True)
-        self.scroll_area.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
-        self.scroll_area.setWidget(self.tabs)
+        self.pages = {
+            "station": self._station_tab(),
+            "reply": self._reply_tab(),
+            "bands": self._bands_tab(),
+            "radio": self._radio_tab(),
+            "journal": self._journal_tab(),
+        }
+        self.search = QLineEdit()
+        self.search.setPlaceholderText("Rechercher…")
+        self.search.setAccessibleName("Rechercher un réglage")
+        self.search.setClearButtonEnabled(True)
+        self.search.setToolTip("Rechercher dans toutes les rubriques (Ctrl+F)")
+        QShortcut(QKeySequence.StandardKey.Find, self, activated=self._focus_search)
+        self.navigation = QListWidget()
+        self.navigation.setObjectName("navigation")
+        self.navigation.setAccessibleName("Rubriques")
+        self.navigation.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.navigation.setFixedWidth(164)
+        self.search.setFixedWidth(164)
+        self.stack = QStackedWidget()
+        self.heading = QLabel()
+        self.heading.setObjectName("pageTitle")
+        for page in self.pages.values():
+            self.navigation.addItem(page.name)
+            self.stack.addWidget(page)
+            for section in page.sections:
+                section.build_index()
+        self.empty = hint("Essaie un autre mot, par exemple « bande », « SWR » ou « LoTW ».")
+        self.empty.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
+        self.stack.addWidget(self.empty)
+        self.navigation.currentRowChanged.connect(self._display)
+        self.search.textChanged.connect(self._filter)
+        self.search.returnPressed.connect(self.navigation.setFocus)
+        self.navigation.setCurrentRow(0)
+
         self.buttons = QDialogButtonBox(
-            QDialogButtonBox.StandardButton.Apply
-            | QDialogButtonBox.StandardButton.Ok
-            | QDialogButtonBox.StandardButton.Cancel
+            QDialogButtonBox.StandardButton.Apply | QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel
         )
+        for kind, title in (("Apply", "Appliquer"), ("Ok", "Enregistrer"), ("Cancel", "Annuler")):
+            button = self.buttons.button(getattr(QDialogButtonBox.StandardButton, kind))
+            button.setText(title)
+            if kind == "Ok":
+                button.setObjectName("save")
+        for button in self.findChildren(QPushButton):
+            button.setAutoDefault(False)
+            button.setDefault(False)
         self.buttons.accepted.connect(self.accept)
         self.buttons.rejected.connect(self.reject)
         self.buttons.button(QDialogButtonBox.StandardButton.Apply).clicked.connect(self._apply)
-        layout = QVBoxLayout(self)
-        layout.addWidget(self.scroll_area, 1)
-        layout.addWidget(self.buttons)
+        root = QVBoxLayout(self)
+        root.setContentsMargins(18, 18, 10, 14)
+        root.setSpacing(12)
+        columns = QHBoxLayout()
+        columns.setSpacing(18)
+        left = QVBoxLayout()
+        left.addWidget(self.search)
+        left.addWidget(self.navigation, 1)
+        columns.addLayout(left)
+        right = QVBoxLayout()
+        right.setSpacing(12)
+        right.addWidget(self.heading)
+        right.addWidget(self.stack, 1)
+        columns.addLayout(right, 1)
+        root.addLayout(columns, 1)
+        footer = QHBoxLayout()
+        footer.setContentsMargins(0, 0, 10, 0)
+        self.notice = hint("Les changements techniques redémarrent AutoPilot désarmé.")
+        footer.addWidget(self.notice, 1)
+        footer.addWidget(self.buttons)
+        root.addLayout(footer)
+        self._initial = self._values()
 
     @staticmethod
     def _available_size(parent: QWidget | None) -> QSize:
         screen = parent.screen() if parent is not None and parent.screen() is not None else QGuiApplication.primaryScreen()
-        return screen.availableGeometry().size() if screen is not None else QSize(750, 700)
+        return screen.availableGeometry().size() if screen is not None else QSize(860, 680)
 
     @staticmethod
     def _size_for_available_geometry(available: QSize) -> QSize:
-        return QSize(min(750, available.width()), min(700, available.height()))
+        return QSize(min(860, available.width()), min(680, available.height()))
 
-    def settings(self) -> UserSettings:
+    def preview(self) -> None:
+        """Show the real controls without any station, storage or export actions."""
+        self.setWindowTitle("Aperçu des préférences · AutoPilot")
+        self.buttons.setStandardButtons(QDialogButtonBox.StandardButton.Cancel)
+        self.buttons.button(QDialogButtonBox.StandardButton.Cancel).setText("Fermer")
+        self.export_button.setEnabled(False)
+        self.notice.setText("Aperçu hors connexion. Aucun changement ne sera enregistré.")
+        self.show_page("bands")
+
+    def _focus_search(self):
+        self.search.setFocus()
+        self.search.selectAll()
+
+    def show_page(self, name: str) -> None:
+        self.search.clear()
+        self.navigation.setCurrentRow(self.stack.indexOf(self.pages[name]))
+
+    def _display(self, row: int) -> None:
+        if row < 0:
+            self.stack.setCurrentWidget(self.empty)
+            self.heading.setText("Aucun réglage trouvé")
+            return
+        self.stack.setCurrentIndex(row)
+        self.heading.setText(self.stack.currentWidget().title)
+
+    def _filter(self, text: str) -> None:
+        terms = normalized(text).split()
+        visible = []
+        current = self.navigation.currentRow()
+        for row, page in enumerate(self.pages.values()):
+            words = normalized(page.title)
+            matches = [section.filter(terms, words) for section in page.sections]
+            self.navigation.item(row).setHidden(not any(matches))
+            if any(matches):
+                visible.append(row)
+            page.verticalScrollBar().setValue(0)
+        target = current if current in visible else next(iter(visible), -1)
+        self.navigation.setCurrentRow(target)
+        self._display(target)
+
+    def _selected_bands(self):
+        order = dict.fromkeys([*self._settings.allowed_auto_hop_bands, *self.auto_band_checkboxes])
+        return [band for band in order if self.auto_band_checkboxes[band].isChecked()]
+
+    def _values(self) -> dict:
         minimum_snr = None if self.minimum_snr.value() == -51 else self.minimum_snr.value()
-        # The Reply menu couples these two flags: rare tracking supplies the
-        # special-call list, while the dialog only exposes the scoring toggle.
-        # Keep one rule in both places so the menu and the dialog cannot drift.
         rare_tracking = (
             self.special_call_priority.isChecked()
             or self.rare_stations_only.isChecked()
             or self.unconfirmed_dxcc_only.isChecked()
         )
-        return replace(
-            self._settings,
+        return dict(
             local_callsign=self.callsign.text(),
             bind_address=self.bind_address.text(),
             udp_port=self.udp_port.value(),
@@ -103,50 +199,29 @@ class SettingsDialog(QDialog, SettingsTabsMixin):
             launch_wsjtx_with_autopilot=self.manage_wsjtx.isChecked(),
             wsjtx_executable_path=self.wsjtx_executable_path.text().strip(),
             sync_adif_on_startup=self.sync_adif.isChecked(),
-            direct_reply_patched=False,
             max_no_progress_periods=self.max_no_progress.value(),
-            stalled_qso_cooldown_seconds=float(self.stalled_cooldown.value()),
-            remote_busy_cooldown_seconds=float(self.remote_busy_cooldown.value()),
-            max_remote_cq_during_attempt=self.max_remote_cq.value(),
-            remote_returned_to_cq_cooldown_seconds=float(self.remote_cq_cooldown.value()),
-            finalization_hold_periods=self.finalization_hold.value(),
-            final_tx_timeout_periods=self.final_tx_timeout.value(),
             max_final_retries=self.max_final_retries.value(),
             adaptive_operation_enabled=self.adaptive_enabled.isChecked(),
-            stagnation_attempt_window=self.stagnation_window.value(),
-            stagnation_min_failed_attempts=self.stagnation_failed.value(),
-            stagnation_max_unique_calls=self.stagnation_unique.value(),
             adaptive_parity_enabled=self.adaptive_parity.isChecked(),
-            parity_trial_failed_attempts=self.parity_trial.value(),
             adaptive_opportunity_quiet_minutes=float(self.opportunity_quiet.value()),
-            automatic_band_hopping_enabled=self.auto_band_hop.isChecked(),
-            allowed_auto_hop_bands=[band for band, checkbox in self.auto_band_checkboxes.items() if checkbox.isChecked()],
+            automatic_band_hopping_enabled=self.band_mode.currentData() in ("auto", "both"),
+            allowed_auto_hop_bands=self._selected_bands(),
             minimum_band_dwell_minutes=float(self.band_dwell.value()),
             maximum_band_dwell_minutes=float(self.maximum_band_dwell.value()),
-            forced_band_hopping_enabled=self.forced_band_hop.isChecked(),
+            forced_band_hopping_enabled=self.band_mode.currentData() in ("timed", "both"),
             forced_band_hop_bands=[value.strip().lower() for value in self.forced_band_bands.text().split(",") if value.strip()],
             forced_band_hop_interval_minutes=float(self.forced_band_interval.value()),
             forced_band_hop_settle_seconds=float(self.forced_band_settle.value()),
             ftx1_cat2_enabled=self.ftx1_cat2_enabled.isChecked(),
-            ftx1_cat2_confirmed_ftx1=False,
             ftx1_cat2_port=self.ftx1_cat2_port.text(),
             ftx1_cat2_baudrate=self.ftx1_cat2_baudrate.value(),
             ftx1_cat2_timeout_seconds=self.ftx1_cat2_timeout.value() / 1000,
-            ftx1_hamlib_enabled=True,
             hamlib_rig_model=int(self.hamlib_radio.currentData() or self._settings.hamlib_rig_model),
-            ftx1_hamlib_rigctld_path=self.ftx1_hamlib_path.text(),
-            ftx1_hamlib_tcp_port=self.ftx1_hamlib_tcp_port.value(),
-            ftx1_meter_poll_seconds=self.ftx1_meter_poll.value(),
             ftx1_alc_control_enabled=self.ftx1_alc_control.isChecked(),
-            ftx1_alc_minimum=self.ftx1_alc_min.value(),
-            ftx1_alc_maximum=self.ftx1_alc_max.value(),
-            ftx1_alc_attenuation_step=self.ftx1_alc_step.value(),
             ftx1_swr_protection_enabled=self.ftx1_swr_protection.isChecked(),
             ftx1_swr_limit=self.ftx1_swr_limit.value(),
-            ftx1_swr_trip_samples=self.ftx1_swr_samples.value(),
             atu100_tune_on_band_change=self.atu100_automatic_tune.isChecked(),
             ftx1_auto_apply_band_profiles=self.ftx1_auto_apply_band_profiles.isChecked(),
-            ftx1_band_profiles=self._settings.ftx1_band_profiles,
             propagation_band_filter_enabled=self.ftx1_propagation_filter.isChecked(),
             propagation_min_decodes_to_keep=self.ftx1_propagation_min_decodes.value(),
             discord_presence_enabled=self.discord_presence_enabled.isChecked(),
@@ -161,50 +236,46 @@ class SettingsDialog(QDialog, SettingsTabsMixin):
             logging_level=self.logging_level.currentData(),
         )
 
-        # Tab builders live in SettingsTabsMixin.
+    def settings(self) -> UserSettings:
+        # Keep hidden settings and original precision when an unrelated field changes.
+        values = self._values()
+        changes = {key: value for key, value in values.items() if value != self._initial[key]}
+        if any(
+            key in changes for key in ("prioritize_special_calls_in_reply", "rare_stations_only", "wavelog_unconfirmed_dxcc_only")
+        ):
+            changes["pskreporter_mqtt_enabled"] = values["pskreporter_mqtt_enabled"]
+        if "allow_dupes" in changes or "allow_direct_call_dupes" in changes:
+            changes.update(allow_dupes=values["allow_dupes"], allow_direct_call_dupes=values["allow_direct_call_dupes"])
+        if "ftx1_cat2_enabled" in changes or "hamlib_rig_model" in changes:
+            changes.update(ftx1_hamlib_enabled=True, ftx1_cat2_confirmed_ftx1=False)
+        changes["wsjtx_executable_path"] = values["wsjtx_executable_path"]
+        return replace(self._settings, **changes)
 
     def accept(self) -> None:
-        if not self._apply():
-            return
-        super().accept()
+        if self._apply():
+            super().accept()
+
+    def _invalid(self, name, field, message):
+        self.show_page(name)
+        page = self.pages[name]
+        for section in page.sections:
+            if section.toggle and section.isAncestorOf(field):
+                section.toggle.setChecked(True)
+        field.setFocus()
+        QTimer.singleShot(0, lambda: page.ensureWidgetVisible(field))
+        QMessageBox.warning(self, page.name, message)
+        return False
 
     def _apply(self) -> bool:
-        if self.auto_band_hop.isChecked() and not any(box.isChecked() for box in self.auto_band_checkboxes.values()):
-            QMessageBox.warning(self, "Adaptive operation", "Select at least one allowed band before enabling automatic band hopping.")
-            return False
-        if self.forced_band_hop.isChecked() and not self.settings().forced_band_hop_bands:
-            QMessageBox.warning(self, "Forced band hopping", "Enter at least one ordered band before enabling forced band hopping.")
-            return False
-        if self.ftx1_cat2_enabled.isChecked() and not self.ftx1_hamlib_enabled.isChecked() and not self.ftx1_cat2_confirmed_ftx1.isChecked():
-            QMessageBox.warning(self, "FTX-1 CAT-2", "Confirm that this port belongs to a Yaesu FTX-1 before enabling CAT-2.")
-            return False
-        if self.ftx1_cat2_enabled.isChecked() and not self.ftx1_cat2_port.text().strip():
-            QMessageBox.warning(self, "FTX-1 CAT-2", "Specify the FTX-1 Standard COM / CAT-2 port.")
-            return False
-        if self.ftx1_alc_min.value() > self.ftx1_alc_max.value():
-            QMessageBox.warning(self, "Hamlib ALC", "Minimum ALC must not exceed maximum ALC.")
-            return False
-        self.settings_applied.emit(self.settings())
+        settings = self.settings()
+        if settings.automatic_band_hopping_enabled and not settings.allowed_auto_hop_bands:
+            return self._invalid("bands", self.band_mode, "Sélectionne au moins une bande autorisée.")
+        if settings.forced_band_hopping_enabled and not settings.forced_band_hop_bands:
+            return self._invalid("bands", self.forced_band_bands, "Indique les bandes dans l’ordre de rotation.")
+        if settings.ftx1_cat2_enabled and not settings.ftx1_cat2_port.strip():
+            return self._invalid("radio", self.ftx1_cat2_port, "Indique le port CAT du poste, par exemple COM5.")
+        self.settings_applied.emit(settings)
+        self._settings = settings
+        self._initial = self._values()
+        self.notice.setText("Préférences enregistrées. Les changements techniques désarment AutoPilot.")
         return True
-
-    def _update_ap1_controls(self) -> None:
-        tooltip = "Requires WSJT-X AutoPilot AP1"
-        self.adaptive_parity.setEnabled(self._ap1_available)
-        self.adaptive_parity.setToolTip(tooltip if not self._ap1_available else "")
-        for control in (
-            self.opportunity_quiet,
-            self.auto_band_hop,
-            self.band_dwell,
-            self.maximum_band_dwell,
-            self.forced_band_hop,
-            self.forced_band_bands,
-            self.forced_band_interval,
-            self.forced_band_settle,
-        ):
-            control.setEnabled(True)
-            control.setToolTip("")
-        for checkbox in self.auto_band_checkboxes.values():
-            checkbox.setEnabled(True)
-            checkbox.setToolTip("")
-
-
