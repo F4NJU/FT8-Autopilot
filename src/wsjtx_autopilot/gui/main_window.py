@@ -36,6 +36,7 @@ from .instruments import DecodeScale, UtcClock, symbol
 from .integrations import IntegrationPanelMixin
 from .language import Language, StationStatusBar
 from .logbook_queue import LogbookQueue
+from .operating_tools import ReportDialog
 from .session_map import SessionQsoMapDialog
 from .settings_dialog import SettingsDialog
 from .style import apply_main_window_style, fit_control_buttons
@@ -391,6 +392,10 @@ class MainWindow(
         self.show_details = QPushButton("Décisions  +")
         self.show_details.setCheckable(True)
         self.show_details.toggled.connect(self._toggle_diagnostics)
+        self.report_button = QPushButton("Bilan")
+        self.report_button.setEnabled(not self._preview)
+        self.report_button.clicked.connect(self._station_report)
+        counters.addWidget(self.report_button)
         counters.addWidget(self.show_details)
         diagnostics_layout.addLayout(counters)
         self.session_diagnostics = QLabel("En attente des premiers décodages.")
@@ -540,6 +545,17 @@ class MainWindow(
         if answer == QMessageBox.StandardButton.Yes:
             self.reset_swr_safety_requested.emit()
 
+    def _station_report(self):
+        # Leave the disarm controls accessible while inspecting a report.
+        dialog = self.findChild(ReportDialog)
+        if dialog is None:
+            dialog = ReportDialog(self, self._worker)
+        else:
+            dialog.load()
+        dialog.showNormal()
+        dialog.raise_()
+        dialog.activateWindow()
+
     def _edit_settings(self, page: str = "station") -> None:
         dialog = SettingsDialog(self._settings, self, self._ap1_available)
         if self._preview:
@@ -570,6 +586,9 @@ class MainWindow(
         changed = {f.name for f in fields(settings) if getattr(previous, f.name) != getattr(settings, f.name)}
         if not changed:
             return
+        if changed & {"local_callsign", "wsjtx_log_path"}:
+            if report := self.findChild(ReportDialog):
+                report.close()
         self._settings = settings
         self._store.save(settings)
         if changed & (LOG_FIELDS | {"local_callsign", "wavelog_api_url", "wavelog_api_token", "udp_port", "wsjtx_log_path"}):

@@ -81,3 +81,9 @@ fichiers ci-dessus et des notes reprenant les changements réellement validés.
 - [ ] Dans **Journal et outils**, lancer le diagnostic désarmé en RX et vérifier la fréquence et le code CAT. Une discordance de tuner doit être signalée sans lancer d’accord.
 - [ ] Vérifier dans l’historique qu’un envoi confirmé est verrouillé et qu’un échec se renvoie uniquement vers la destination sélectionnée après contrôle du carnet.
 - [ ] En réception, interrompre WSJT-X plus de 45 secondes puis le relancer. Vérifier la reconnexion, l’absence de réarmement automatique et le maintien des exclusions SWR.
+
+### v1.0.12 — essais en station
+
+- [ ] Wavelog Gate arrêté, comparer les 7 derniers jours avec le bon profil. Vérifier qu’aucune ligne n’est cochée et que les QSO déjà présents sont exclus. Pour un vrai QSO manquant, confirmer uniquement sa ligne, vérifier la fiche dans Wavelog puis comparer à nouveau. Aucun autre carnet ne doit recevoir de copie.
+- [ ] En réception, observer une rotation **Selon l’activité** sur trois bandes. Vérifier le passage sur chaque bande, le maintien des exclusions SWR, le délai après changement manuel et l’absence d’accord automatique. Repasser en **Rotation programmée** et vérifier l’ordre configuré.
+- [ ] Ouvrir **Bilan**, comparer les chiffres sur 7 jours avec le journal WSJT-X puis contrôler le prochain QSO dans **Session en cours** après actualisation. Redémarrer et vérifier que le QSO apparaît une seule fois dans le bilan du jour UTC. Vérifier aussi les libellés en anglais.

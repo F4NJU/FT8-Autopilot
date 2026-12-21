@@ -289,6 +289,7 @@ class AdaptiveMixin:
             self.session_diagnostics.note(f"Écartée, déjà occupée : {event.station} ({reason})")
 
     def note_qso_completed(self, station: str) -> None:
+        self.history_event("completed", station, self._last_runtime_at)
         self.session_diagnostics.qso_completed += 1
         self.session_diagnostics.note(f"QSO terminé : {station}")
 

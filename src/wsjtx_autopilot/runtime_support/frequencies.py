@@ -57,6 +57,15 @@ class FrequencyPlanMixin:
             getattr(self.config, "propagation_min_decodes_to_keep", 2),
         )
 
+    def _learned_next_band(self, ordered, current):
+        history = getattr(self, "station_history", None)
+        if (history is None or not self.config.learn_band_activity or not self.config.automatic_band_hopping_enabled
+                or self.config.forced_band_hopping_enabled):
+            return None
+        now = self._last_runtime_at or datetime.now(timezone.utc)
+        preferred, _ = self._split_bands_by_propagation(tuple(ordered))
+        return history.choose(ordered, current, now, self.status.mode or "FT8", self.band_activity.counts(now), preferred)
+
     def _next_auto_hop_band(self) -> str | None:
         destination = self._next_auto_hop_destination()
         return destination[0] if destination is not None else None
@@ -92,7 +101,14 @@ class FrequencyPlanMixin:
             return None
         for index, position in enumerate(positions):
             if position == (current, self.status.dial_frequency):
-                return positions[(index + 1) % len(positions)]
+                rotated = positions[index + 1:] + positions[:index + 1]
+                # Always try the secondary channel before leaving the band.
+                if rotated[0][0] != current:
+                    order = tuple(dict.fromkeys(band for band, _ in rotated))
+                    learned = self._learned_next_band(order, current)
+                    if learned:
+                        return next(item for item in rotated if item[0] == learned)
+                return rotated[0]
         if current in allowed:
             return next((position for position in positions if position[0] == current), positions[0])
         return positions[0]

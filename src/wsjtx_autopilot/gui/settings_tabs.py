@@ -27,6 +27,7 @@ from wsjtx_autopilot.config import AppPaths, DirectCallPolicy
 from wsjtx_autopilot.logbooks import tqsl_default
 from wsjtx_autopilot.logging_setup import current_logging_session, export_diagnostic
 
+from .operating_tools import CatchUpDialog
 from .settings_pages import SettingsPage, hint
 from .settings_widgets import _activity_policy_combo, _path_picker
 from .station_tools import DiagnosticDialog, HistoryDialog
@@ -342,9 +343,12 @@ class SettingsTabsMixin:
         if not self._ap1_available:
             adaptive.addRow(hint("Le changement de cycle TX nécessite WSJT-X AP1."))
 
-        propagation = page.group("Propagation", "filtrage décodages favorables", folded=True)
+        propagation = page.group("Propagation", "filtrage décodages favorables résultats locaux apprentissage UTC", folded=True)
         self.ftx1_propagation_filter = _check("Privilégier les bandes favorables", s.propagation_band_filter_enabled)
         self.ftx1_propagation_min_decodes = _number(s.propagation_min_decodes_to_keep, 1, 20)
+        self.learn_band_activity = _check("Utiliser les résultats locaux par heure UTC", s.learn_band_activity)
+        propagation.addRow(self.learn_band_activity)
+        propagation.addRow(hint("En mode activité, chaque bande garde son tour. La rotation programmée conserve son ordre."))
         propagation.addRow(self.ftx1_propagation_filter)
         propagation.addRow("Décodages récents requis", self.ftx1_propagation_min_decodes)
         propagation.addRow(hint("Une bande défavorable reste prioritaire si elle atteint ce nombre de décodages."))
@@ -449,7 +453,7 @@ class SettingsTabsMixin:
 
     def _logbook_controls(self, page):
         s = self._settings
-        form = page.group("Enregistrement automatique", "carnets logbook ADIF qrz wavelog tqsl lotw log4om clé jeton export")
+        form = page.group("Enregistrement automatique", "carnets logbook ADIF qrz rattrapage wavelog tqsl lotw log4om clé jeton export")
         form.addRow(hint("Chaque nouveau QSO enregistré par WSJT-X sur ce PC est envoyé aux carnets cochés. "
                          "Évite d’activer deux envois vers le même carnet."))
         self.autolog_qrz = _check("QRZ Logbook", s.autolog_qrz)
@@ -481,11 +485,15 @@ class SettingsTabsMixin:
                 form.setRowVisible(field, option.isChecked())
 
         rows(self.autolog_qrz, ("Clé API", self.autolog_qrz_api_key))
-        rows(self.autolog_wave, ("Profil de station", self.autolog_wave_profile))
+        rows(self.autolog_wave)
+        self.catch_up_button = QPushButton("Rattrapage Wavelog")
+        self.catch_up_button.clicked.connect(self._catch_up)
+        form.addRow(self.catch_up_button)
+        form.addRow("Profil de station", self.autolog_wave_profile)
         form.addRow("URL de l’API v2", self.wavelog_api_url)
         form.addRow("Jeton", self.wavelog_api_token)
         form.addRow("Actualisation LoTW", self.wavelog_lotw_refresh)
-        wave_help = hint("Droits Wavelog requis · qso:write pour l’envoi, confirmation:read pour le filtre LoTW.")
+        wave_help = hint("Wavelog · qso:read et station:read pour comparer, qso:write pour envoyer, confirmation:read pour le filtre LoTW.")
         form.addRow(wave_help)
 
         def wave_fields():
@@ -493,7 +501,7 @@ class SettingsTabsMixin:
             show = self.autolog_wave.isChecked() or read or (
                 hasattr(self, "search") and "wavelog" in self.search.text().lower()
             )
-            for field in (self.wavelog_api_url, self.wavelog_api_token, wave_help):
+            for field in (self.autolog_wave_profile, self.wavelog_api_url, self.wavelog_api_token, wave_help):
                 form.setRowVisible(field, show)
             form.setRowVisible(self.wavelog_lotw_refresh, read)
 
@@ -518,6 +526,7 @@ class SettingsTabsMixin:
         form.addRow(self.retry_logs)
         self.log_queue = getattr(self.parent(), "logbooks", None)
         self.history_button.setEnabled(self.log_queue is not None)
+        self.catch_up_button.setEnabled(self.log_queue is not None)
         if self.log_queue:
             self.log_queue.changed.connect(self._logbook_status)
             self.retry_logs.clicked.connect(self._retry_logs)
@@ -532,6 +541,19 @@ class SettingsTabsMixin:
         self.logbook_status.setVisible(bool(message))
         self.retry_logs.setVisible(bool(queue and queue.failure_count))
         self.retry_logs.setEnabled(bool(queue and not queue.active))
+
+    def _catch_up(self):
+        if self._values() != self._initial:
+            Prompt.warning(self, "Carnets", "Applique d’abord les changements de préférences.")
+            return
+        if not self._settings.wavelog_api_token or not self._settings.wavelog_api_url:
+            self.search.setText("Wavelog")
+            self.wavelog_api_url.setFocus()
+            Prompt.information(self, "Wavelog", "Renseigne l’URL et le jeton Wavelog, puis applique les préférences.")
+            return
+        dialog = CatchUpDialog(self, self._settings, self.log_queue)
+        dialog.exec()
+        dialog.deleteLater()
 
     def _history(self):
         if self.log_queue is None:

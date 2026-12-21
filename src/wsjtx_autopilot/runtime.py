@@ -267,6 +267,7 @@ class AutopilotRuntime(
         )
         self.opportunities = BandOpportunityTracker()
         self.band_activity = BandActivityTracker()
+        self.station_history = None
         self.last_band_change_at: datetime | None = None
         self._band_resume_at: datetime | None = None
         self._band_resume_band: str | None = None
@@ -345,8 +346,18 @@ class AutopilotRuntime(
         distance, bearing = result
         return f"~{distance} km ~{bearing}°"
 
+    def history_event(self, method, *args):
+        # A local statistics failure must never interrupt the radio control loop.
+        if self.station_history is not None:
+            try:
+                getattr(self.station_history, method)(*args)
+            except Exception:
+                LOGGER.exception("[HISTORY] recording disabled for this session")
+                self.station_history = None
+
     def wsjtx_disconnected(self) -> None:
         """Drop stale WSJT-X state while keeping learned profiles and SWR exclusions."""
+        self.history_event("disconnected")
         self.cancel_swr_recovery()
         if isinstance(self.control, WsjtxUdpControl):
             for instance in self.control.forget_sessions():
@@ -590,6 +601,7 @@ class AutopilotRuntime(
             )
             self.station_locator_cache.note(packet.dx_call, packet.dx_grid)
             band = BandResolver().resolve(packet.dial_frequency) or "unknown"
+            self.history_event("visit", band, self.config.allowed_auto_hop_bands)
             self.opportunities.ensure_context(band, packet.mode or "unknown", now)
             self.engine.invalidate_pending_context(packet.header.instance_id, band, packet.mode or "unknown")
             session = current_logging_session()
@@ -637,6 +649,8 @@ class AutopilotRuntime(
                 packet.mode,
                 packet.header.instance_id,
             )
+            if not self.status.instance_id or packet.header.instance_id == self.status.instance_id:
+                self.history_event("logged", packet)
             if self.worked_service is not None:
                 self.worked_service.record_qso_logged(packet)
             if BandResolver().resolve(packet.tx_frequency) == self.opportunities.band:
@@ -797,6 +811,7 @@ class AutopilotRuntime(
             heard_band = BandResolver().resolve(self.status.dial_frequency)
             if heard_band is not None:
                 self.band_activity.note(heard_band, parsed.sender, now)
+                self.history_event("heard", heard_band, mode, parsed.sender, now)
 
         if parsed.kind in {MessageKind.CQ, MessageKind.QRZ}:
             detected_type = parsed.kind.name

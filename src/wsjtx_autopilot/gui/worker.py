@@ -2,6 +2,7 @@ import logging
 from copy import deepcopy
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from uuid import uuid4
 
 from PySide6.QtCore import QObject, QTimer, Signal, Slot
 
@@ -15,6 +16,7 @@ from wsjtx_autopilot.engine.models import EngineEvent, StationProfile
 from wsjtx_autopilot.engine.scoring import CandidateScorer, ScoringPreferences
 from wsjtx_autopilot.runtime import AutopilotRuntime, HuntRemoteSpot
 from wsjtx_autopilot.station_checks import radio_checks
+from wsjtx_autopilot.station_history import StationHistory
 from wsjtx_autopilot.worked.bands import BandResolver
 from wsjtx_autopilot.worked.service import WorkedTodayService
 from wsjtx_autopilot.worked.store import WorkedQsoStore
@@ -50,10 +52,13 @@ class BackendWorker(QObject):
     wavelog_lotw_changed = Signal(int, int, bool, str)
     diagnostics_changed = Signal(object)
     station_checked = Signal(object)
+    report_ready = Signal(int, object)
 
     def __init__(self, settings: UserSettings) -> None:
         super().__init__()
         self._settings = deepcopy(settings)
+        self.session_id = uuid4().hex
+        self._history = None
         self._paths = AppPaths.from_environment().ensure_directories()
         self._timer: QTimer | None = None
         self._listener: UdpListener | None = None
@@ -70,6 +75,16 @@ class BackendWorker(QObject):
         self._special_calls: set[str] = set()
         self._dxcc_resolver = None
         self._wsjtx_process = WsjtxProcessManager()
+
+    @Slot(int)
+    def station_report(self, days):
+        report = None
+        try:
+            if self._history is not None:
+                report = self._history.report(datetime.now(timezone.utc), days)
+        except Exception:
+            LOGGER.exception("[HISTORY] report unavailable")
+        self.report_ready.emit(days, report)
 
     @Slot()
     def check_station(self):
@@ -347,6 +362,8 @@ class BackendWorker(QObject):
             self._handle_runtime_exception(exc)
             return
         try:
+            if self._connected:
+                self._runtime.history_event("tick", now, self._runtime.status)
             self._publish_runtime_state(received, now)
         except Exception as exc:
             LOGGER.exception("[GUI] presentation_exception; control state unchanged")
@@ -537,6 +554,14 @@ class BackendWorker(QObject):
             worked,
             ftx1_band_profiles_changed=self._persist_ftx1_band_profiles,
         )
+        try:
+            self._history = StationHistory(self._paths.data_dir / "station-history.sqlite3",
+                                           self._settings.local_callsign, self.session_id, resolver)
+            self._runtime.station_history = self._history
+            if self._settings.sync_adif_on_startup:
+                self._history.seed(adif_path, datetime.now(timezone.utc))
+        except Exception:
+            LOGGER.exception("[HISTORY] failed to load local history")
         self._runtime.initialize_ftx1_cat2()
         self._runtime.set_unconfirmed_dxcc_follow_enabled(self._settings.wavelog_unconfirmed_dxcc_only)
         LOGGER.info(
@@ -556,6 +581,12 @@ class BackendWorker(QObject):
         self.adaptive_changed.emit(self._runtime.adaptive_snapshot())
 
     def _close_backend(self) -> None:
+        if self._history is not None:
+            try:
+                self._history.close()
+            except Exception:
+                LOGGER.exception("[HISTORY] unable to save final reception samples")
+            self._history = None
         if self._discord_presence is not None:
             self._discord_presence.close()
         self._discord_presence = None

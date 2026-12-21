@@ -172,6 +172,7 @@ class SettingsDialog(QDialog, SettingsTabsMixin):
         self.export_button.setEnabled(False)
         self.diagnostic_button.setEnabled(False)
         self.history_button.setEnabled(False)
+        self.catch_up_button.setEnabled(False)
         self.notice.setText("Aperçu hors connexion. Aucun changement ne sera enregistré.")
         self.show_page("bands")
         self._translate()
@@ -270,6 +271,7 @@ class SettingsDialog(QDialog, SettingsTabsMixin):
             ftx1_tuner_path=self.ftx1_tuner_path.currentData(),
             atu100_tune_on_band_change=self.atu100_automatic_tune.isChecked(),
             ftx1_auto_apply_band_profiles=self.ftx1_auto_apply_band_profiles.isChecked(),
+            learn_band_activity=self.learn_band_activity.isChecked(),
             propagation_band_filter_enabled=self.ftx1_propagation_filter.isChecked(),
             propagation_min_decodes_to_keep=self.ftx1_propagation_min_decodes.value(),
             discord_presence_enabled=self.discord_presence_enabled.isChecked(),

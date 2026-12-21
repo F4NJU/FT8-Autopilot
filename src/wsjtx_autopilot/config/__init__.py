@@ -77,6 +77,7 @@ class AppConfig:
     atu100_tune_on_band_change: bool = False
     ftx1_auto_apply_band_profiles: bool = False
     ftx1_band_profiles: dict[str, dict[str, int]] = field(default_factory=dict)
+    learn_band_activity: bool = True
     propagation_band_filter_enabled: bool = True
     propagation_min_decodes_to_keep: int = 2
     cty_dat_path: Path | None = None

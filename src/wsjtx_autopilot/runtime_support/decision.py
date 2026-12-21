@@ -43,6 +43,7 @@ class DecisionMixin:
         action = IntendedAction(ActionKind.RARE_REPLY, parsed.sender, "rare station local Decode", event.original, now)
         outcome = self.control.execute(action, now)
         if outcome is ActionOutcome.SENT:
+            self.history_event("sent", action.station, self.status.dial_frequency, self.status.mode or "FT8", now)
             self.engine.clear_candidates()
             self.engine.state.start_station(event, now)
             self.last_qso_notice = f"Rare station Reply sent: {parsed.sender}"
@@ -118,6 +119,7 @@ class DecisionMixin:
         LOGGER.info("[RUNTIME] control outcome=%s station=%s", outcome.name, action.station)
         self.engine.record_action_outcome(action, outcome, now)
         if outcome is ActionOutcome.SENT:
+            self.history_event("sent", action.station, self.status.dial_frequency, self.status.mode or "FT8", now)
             self.session_diagnostics.replies_sent += 1
             self.session_diagnostics.note(f"Reply envoyé : {action.station}")
             self.last_qso_notice = ""

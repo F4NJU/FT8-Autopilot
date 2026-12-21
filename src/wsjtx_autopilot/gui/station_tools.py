@@ -138,7 +138,7 @@ class DiagnosticDialog(ToolDialog):
             label.setStyleSheet(f"color: {COLORS[check.level]}")
 
 
-STATES = {"pending": "En attente", "sending": "Envoi en cours", "interrupted": "Envoi interrompu",
+STATES = {"manual": "Rattrapage à vérifier", "pending": "En attente", "sending": "Envoi en cours", "interrupted": "Envoi interrompu",
           "done": "Terminé", "failed": "Échec de l’envoi"}
 
 
@@ -239,7 +239,10 @@ class HistoryDialog(ToolDialog):
         job = self.selected()
         self.retry.setEnabled(bool(job and job.retryable and not self.queue.active and not self.queue.closing))
         note = "Sélectionne un envoi à vérifier pour le renvoyer." if self.entries else "Aucun envoi à afficher."
-        if job and job.target not in self.queue.targets:
+        if job and (job.state == "manual" or (
+                job.kind == "wave" and job.state in ("interrupted", "failed") and job.target not in self.queue.targets)):
+            note = "Relance la comparaison dans Rattrapage Wavelog avant tout nouvel envoi."
+        elif job and job.target not in self.queue.targets and job.state != "done":
             note = "Destination inactive ou modifiée. Rétablis le profil d’origine pour renvoyer ce QSO."
         elif job:
             item = self.table.item(self.table.currentRow(), 4)

@@ -109,6 +109,7 @@ class UserSettings:
     atu100_tune_on_band_change: bool = False
     ftx1_auto_apply_band_profiles: bool = False
     ftx1_band_profiles: dict[str, dict[str, int]] = field(default_factory=dict)
+    learn_band_activity: bool = True
     propagation_band_filter_enabled: bool = True
     propagation_min_decodes_to_keep: int = 2
     discord_presence_enabled: bool = True
@@ -223,6 +224,7 @@ class UserSettings:
         self.ftx1_swr_trip_samples = max(1, min(10, int(self.ftx1_swr_trip_samples)))
         self.atu100_tune_on_band_change = self.atu100_tune_on_band_change is True
         self.ftx1_auto_apply_band_profiles = self.ftx1_auto_apply_band_profiles is True
+        self.learn_band_activity = self.learn_band_activity is True
         self.propagation_band_filter_enabled = self.propagation_band_filter_enabled is True
         self.propagation_min_decodes_to_keep = max(1, min(20, int(self.propagation_min_decodes_to_keep)))
         raw_band_profiles = self.ftx1_band_profiles if isinstance(self.ftx1_band_profiles, dict) else {}
@@ -303,6 +305,7 @@ class UserSettings:
             atu100_tune_on_band_change=self.atu100_tune_on_band_change,
             ftx1_auto_apply_band_profiles=self.ftx1_auto_apply_band_profiles,
             ftx1_band_profiles=deepcopy(self.ftx1_band_profiles),
+            learn_band_activity=self.learn_band_activity,
             propagation_band_filter_enabled=self.propagation_band_filter_enabled,
             propagation_min_decodes_to_keep=self.propagation_min_decodes_to_keep,
             cty_dat_path=Path(self.cty_dat_path) if self.cty_dat_path else None,

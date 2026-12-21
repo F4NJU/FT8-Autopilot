@@ -188,6 +188,45 @@ suit la liste ordonnée et son intervalle. **Activité et rotation** combine
 les deux, avec l’intervalle programmé à la place de la durée maximale.
 Les listes et les délais sont conservés quand tu changes de mode.
 
+### Choix des bandes selon l’activité
+
+Dans **Bandes > Propagation**, **Utiliser les résultats locaux par heure UTC** est activé
+par défaut. En mode **Selon l’activité**, AutoPilot combine les indicatifs récemment
+décodés avec les résultats de la même heure UTC et du même mode sur les 30 jours
+précédents (QSO, stations entendues par minute et réussite des réponses).
+Les bandes favorables passent en premier et chaque bande autorisée garde son tour.
+Les exclusions SWR, le canal secondaire et la rotation programmée restent prioritaires.
+Aucun accord n’est demandé lors d’un changement ordinaire de bande.
+
+### Récupérer des QSO manquants dans Wavelog
+
+1. Dans **Préférences > Journal et outils > Rattrapage Wavelog**, choisir une période UTC
+   puis **Comparer**. Cette lecture fonctionne même si l’envoi automatique est désactivé.
+   Il faut les droits `qso:read` et `station:read` de l’[API Wavelog](https://docs.wavelog.org/developer/api-v2/qso/).
+   Sans numéro enregistré, un seul profil doit correspondre à l’indicatif de la station.
+2. Vérifier le profil et les lignes proposées. Seuls les QSO FT8/FT4 du journal ADIF
+   WSJT-X configuré avec le bon indicatif de station sont pris en compte. Un contact
+   de même indicatif, bande et mode à deux minutes près est écarté, même à minuit.
+3. Éviter les envois concurrents avec Wavelog Gate. Cocher uniquement les QSO voulus,
+   puis **Envoyer la sélection** et confirmer (droit `qso:write`). AutoPilot compare
+   à nouveau et envoie uniquement les lignes inchangées encore absentes, à Wavelog seul.
+   Consulter **Historique des envois**. Après une interruption, refaire une comparaison.
+
+### Lire le bilan
+
+Le bouton **Bilan** ouvre les résultats de la session, du jour UTC ou des 7, 30 ou 90
+derniers jours. **Actualiser** recharge les résultats. Les vues détaillent les QSO
+par bande, pays ou entité DXCC, jour et heure UTC. Les meilleures ouvertures sont
+les douze créneaux d’une heure les plus productifs sur une même bande.
+Le DX maximal est estimé quand les deux locators sont disponibles.
+La réussite indique la part des réponses envoyées par AutoPilot qui ont abouti
+à un QSO terminé. Les anciens QSO importés ne fournissent pas ce taux.
+
+Avec la synchronisation ADIF au démarrage, le bilan reprend les 90 derniers jours
+du journal local. Les mesures de réception et les réponses sont enregistrées à
+partir de cette version. Le fichier local `station-history.sqlite3` sépare les
+indicatifs de station et ne contient ni clé de carnet ni commentaire ADIF.
+
 ## Fonctions principales
 
 - interface organisée en trois onglets : **Reply**, **Hunt** et **CQ — À venir** ;

@@ -115,6 +115,12 @@ class BandHopMixin:
         if len(bands) < 2:
             return None
         start = bands.index(current_band)
+        if not self.config.forced_band_hopping_enabled:
+            ordered = bands[start + 1:] + bands[:start]
+            candidates = [b for b in ordered if self._band_frequency(b, self.status.mode or "FT8") is not None]
+            learned = self._learned_next_band(candidates, current_band)
+            if learned:
+                return learned
         for offset in range(1, len(bands)):
             candidate = bands[(start + offset) % len(bands)]
             if self._band_frequency(candidate, self.status.mode or "FT8") is not None:

@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import sqlite3
 import time
+from collections import deque
 from contextlib import closing, contextmanager
 from dataclasses import dataclass, replace
 from ipaddress import ip_address
@@ -80,7 +81,7 @@ class Outbox:
                    WHERE substr(contact,1,instr(contact,'|')-1)=?"""
         args = [station]
         if failed:
-            query += " AND (state='failed' OR (state='sending' AND updated<?))"
+            query += " AND (state IN ('failed','manual') OR (state='sending' AND updated<?))"
             args.append(cutoff)
         query += " ORDER BY rowid DESC LIMIT ? OFFSET ?"
         with self.connect() as db:
@@ -92,6 +93,27 @@ class Outbox:
                 rows.append(HistoryEntry(target, key, kind, state, result,
                                          target in targets and state in ("interrupted", "failed")))
         return rows
+
+    def reserve_wave(self, target, contacts):
+        """Reserve only selected entries. A concurrent live upload always wins."""
+        queued = []
+        with self.connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            for item in contacts:
+                changed = db.execute("""INSERT INTO jobs(target,contact,adif,kind,state)
+                    VALUES(?,?,?,'wave','manual')
+                    ON CONFLICT(target,contact) DO UPDATE SET state='manual',adif=excluded.adif,result='',kind='wave'
+                    WHERE state IN ('failed','manual') OR (state='sending' AND updated<?)""",
+                    (target, item.key, item.adif, int(time.time()) - 120)).rowcount
+                if changed:
+                    queued.append(item.key)
+        return queued
+
+    def take_wave(self, target, key):
+        with self.connect() as db:
+            return db.execute("""UPDATE jobs SET state='sending', updated=?
+                WHERE target=? AND contact=? AND state='manual' RETURNING adif""",
+                (int(time.time()), target, key)).fetchone()
 
     def retry_one(self, target, key):
         with self.connect() as db:
@@ -161,6 +183,7 @@ class LogbookQueue(QObject):
         self.targets = {}
         self.station = ""
         self.active = None
+        self.manual = deque()
         self.closing = False
         self.close_when_done = False
         self.last = {}
@@ -173,6 +196,7 @@ class LogbookQueue(QObject):
         self.recheck.timeout.connect(self.pump)
 
     def configure(self, settings: UserSettings):
+        self.manual.clear()
         self.station = settings.local_callsign.strip().upper()
         self.targets = {}
         self.last.clear()
@@ -239,18 +263,39 @@ class LogbookQueue(QObject):
             return
         self.pump()
 
+    def recover_wave(self, destination, contacts):
+        if self.closing or destination.kind != "wave" or not self.station:
+            return 0
+        target = destination.identity(self.station)
+        if any(c.packet.my_call != self.station for c in contacts):
+            return 0
+        try:
+            keys = self.outbox.reserve_wave(target, contacts)
+        except (sqlite3.Error, OSError):
+            self.storage_error()
+            return 0
+        self.manual.extend((target, key, destination) for key in keys)
+        self.pump()
+        return len(keys)
+
     def pump(self):
-        if self.closing or self.active or not self.targets:
+        if self.closing or self.active or not (self.targets or self.manual):
             return
         try:
             self.failure_count = self.outbox.failures(self.targets)
-            job = self.outbox.take(self.targets)
+            job = self.outbox.take(self.targets) if self.targets else None
+            if job:
+                destination = self.targets[job[0]]
+            while not job and self.manual:
+                target, key, destination = self.manual.popleft()
+                if row := self.outbox.take_wave(target, key):
+                    job = target, key, row[0]
         except (sqlite3.Error, OSError):
             self.storage_error()
             return
         if job:
             target, key, adif = job
-            self.active = Delivery(self.targets[target], adif)
+            self.active = Delivery(destination, adif)
             self.active.finished.connect(self.finished)
             self.job = target, key
             self.active.start()
@@ -271,9 +316,10 @@ class LogbookQueue(QObject):
             self.storage_error()
             return
         LOGGER.info("[LOGBOOK] destination=%s result=%s", kind, result)
-        if target in self.targets:
+        if target in self.targets or (kind == "wave" and key.startswith(self.station + "|")):
             self.last[kind] = key.split("|")[1], result
             self.notice.emit(self.summary())
+        self.changed.emit()
         self.pump()
 
     def summary(self):
