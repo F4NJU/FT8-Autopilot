@@ -595,4 +595,5 @@ class BackendWorker(QObject):
             control.disarm(reason, source=source)
         else:
             control.disarm(reason)
+        self._runtime.cancel_swr_recovery()
 

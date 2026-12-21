@@ -47,11 +47,25 @@ the configured window. Samples without RF power are excluded from ALC learning.
 SWR protection remains active during the transmit period. Only readings with
 measurable RF power are considered valid SWR samples. Consecutive valid
 readings at or above the configured threshold send Halt Tx immediately and
-wait for a confirmed return to RX. AutoPilot then starts one Hamlib tuner cycle. On the
-FTX-1, CAT state `AC..3` confirms that tuning really started and the transition
-back to `AC..1` confirms that the tuner finished. The radio temporarily selects
-5 W and restores its configured power itself; AutoPilot does not write a power
-value during this sequence.
+wait for a confirmed return to RX. On the FTX-1, WSJT-X and hardware PTT
+must both indicate RX before AutoPilot requests a carrier.
+
+## FTX-1 tuner verification
+
+Under **Préférences > Radio > Émission**, select the internal Optima tuner,
+the external tuner or the default radio-reported path. See the [Yaesu CAT
+reference, page 7](https://www.yaesu.com/Files/4CB1CAF6-1018-01AF-FABABCA11697FC7F/FTX-1_CAT_OM_ENG_2507-B.pdf#page=7).
+AutoPilot reads `AC;` before each recovery. With Optima selected and `AC101;`
+reported it requests `AC001;`, then reads the state again. Only a confirmed
+`AC001;` permits `AC003;`. The external path uses `AC101;` and `AC103;`.
+An ATAS response, unknown state or selection mismatch blocks the carrier.
+An ordinary band change never requests a Hamlib tuner cycle.
+
+An active CAT state and measurable RF are both required. The tuner must
+return to ready on the same path and RF must fall below 0.25 W before
+recovery can succeed. AutoPilot checks that the original power was restored.
+Disarming cancels a pending cycle. During a cycle it requests tuner stop,
+checks the FTX-1 response and falls back to PTT off if unconfirmed.
 
 The last two RF-valid SWR samples must both be below the configured limit. A
 confirmed failed match excludes only the current band for the session and tries

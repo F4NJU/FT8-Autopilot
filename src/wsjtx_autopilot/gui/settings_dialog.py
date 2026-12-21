@@ -265,6 +265,7 @@ class SettingsDialog(QDialog, SettingsTabsMixin):
             ftx1_alc_control_enabled=self.ftx1_alc_control.isChecked(),
             ftx1_swr_protection_enabled=self.ftx1_swr_protection.isChecked(),
             ftx1_swr_limit=self.ftx1_swr_limit.value(),
+            ftx1_tuner_path=self.ftx1_tuner_path.currentData(),
             atu100_tune_on_band_change=self.atu100_automatic_tune.isChecked(),
             ftx1_auto_apply_band_profiles=self.ftx1_auto_apply_band_profiles.isChecked(),
             propagation_band_filter_enabled=self.ftx1_propagation_filter.isChecked(),

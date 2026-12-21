@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 import logging
+import math
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+
+from wsjtx_autopilot.worked.bands import BandResolver
 
 from .hamlib_meters import _SWR_TUNE_MIN_RF_WATTS
 
@@ -27,6 +30,7 @@ class SwrRecovery:
     tune_started_at: datetime | None = None
     next_poll_at: datetime | None = None
     seen_rf: bool = False
+    tuner_prefix: str | None = None
     tuner_state_supported: bool = False
     seen_tuning_state: bool = False
     swr_samples: list[float] | None = None
@@ -44,13 +48,28 @@ class SwrRecoveryMixin:
         controller = self.ftx1_band_drive
         if recovery is None or controller is None:
             return
+        if not getattr(self.control, "armed", False):
+            self.cancel_swr_recovery()
+            return
         cat = controller.cat
         if recovery.phase == "changing_band":
+            return
+        dial = self.status.dial_frequency
+        if not dial or not recovery.current_band or BandResolver().resolve(dial) != recovery.current_band:
+            self._finish_swr_recovery_fault(now, "bande modifiée ou inconnue pendant la récupération SWR")
             return
         if recovery.phase == "wait_rx":
             if self.status.transmitting:
                 if recovery.rx_deadline is not None and now >= recovery.rx_deadline:
                     self._finish_swr_recovery_fault(now, "émission toujours active après 5 secondes")
+                return
+            if recovery.next_poll_at and now < recovery.next_poll_at:
+                return
+            if getattr(cat, "is_ftx1", False) and cat.read_ptt() is not False:
+                if recovery.rx_deadline is None or now >= recovery.rx_deadline:
+                    self._finish_swr_recovery_fault(now, "état de réception du poste non confirmé")
+                else:
+                    recovery.next_poll_at = now + _SWR_TUNE_POLL_INTERVAL
                 return
             recovery.rx_deadline = None
             self._antenna_event(now, "Réception confirmée, lancement de l'accord automatique")
@@ -61,7 +80,7 @@ class SwrRecoveryMixin:
                 self._finish_swr_recovery_fault(now, "commandes Hamlib d'accord indisponibles")
                 return
             recovery.original_power_fraction = read_power()
-            if recovery.original_power_fraction is None:
+            if recovery.original_power_fraction is None or not 0 < recovery.original_power_fraction <= 1:
                 self._finish_swr_recovery_fault(now, "puissance RF initiale illisible")
                 return
             recovery.swr_samples = []
@@ -73,16 +92,29 @@ class SwrRecoveryMixin:
                 f"Accord automatique {recovery.current_band or 'bande inconnue'} "
                 f"(puissance mémorisée {recovery.original_power_fraction * 100:.0f} W)",
             )
-            if not set_tuner(True) or not start_tune():
-                self._complete_swr_tune(now, success=False, detail="commande d'accord refusée")
+            path = self.config.ftx1_tuner_path
+            if getattr(cat, "is_ftx1", False) or path != "auto":
+                prepare = getattr(cat, "prepare_ftx1_tuner", None)
+                if not callable(prepare) or not prepare(path):
+                    self._finish_swr_recovery_fault(now, "accordeur FTX-1 non confirmé, bande conservée")
+                    return
+                recovery.tuner_prefix = cat.ftx1_tuner_prefix
+            elif not set_tuner(True):
+                self._finish_swr_recovery_fault(now, "commande d'accord refusée")
+                return
+            recovery.phase = "tuning"
+            if not start_tune():
+                self._finish_swr_recovery_fault(now, "commande d'accord refusée")
                 return
             recovery.tune_attempts += 1
-            recovery.phase = "tuning"
             recovery.tune_started_at = now
             recovery.next_poll_at = now + timedelta(seconds=0.2)
             LOGGER.warning("[HAMLIB] SWR recovery tune started band=%s", recovery.current_band)
             return
         if recovery.phase != "tuning" or recovery.tune_started_at is None:
+            return
+        if now - recovery.tune_started_at >= _SWR_TUNE_TIMEOUT:
+            self._finish_swr_recovery_fault(now, "délai d'accord dépassé")
             return
         if recovery.next_poll_at is not None and now < recovery.next_poll_at:
             return
@@ -91,6 +123,9 @@ class SwrRecoveryMixin:
         read_swr = getattr(cat, "read_swr", None)
         read_tuner_state = getattr(cat, "read_tuner_state", None)
         tuner_state = read_tuner_state() if recovery.tuner_state_supported and callable(read_tuner_state) else None
+        if recovery.tuner_prefix and cat.ftx1_tuner_prefix != recovery.tuner_prefix:
+            self._finish_swr_recovery_fault(now, "accordeur FTX-1 non confirmé, bande conservée")
+            return
         power = read_power_meter() if callable(read_power_meter) else None
         swr = read_swr() if callable(read_swr) else None
         self.last_hamlib_power_watts = float(power) if power is not None else None
@@ -98,8 +133,11 @@ class SwrRecoveryMixin:
         elapsed = now - recovery.tune_started_at
         if power is not None and float(power) >= _SWR_TUNE_MIN_RF_WATTS:
             recovery.seen_rf = True
-            if swr is not None:
+            if swr is not None and math.isfinite(swr) and swr >= 1:
                 recovery.swr_samples.append(float(swr))
+            else:
+                # A missing terminal measurement invalidates earlier sweep samples.
+                recovery.swr_samples.clear()
             LOGGER.info("[HAMLIB] tune meters band=%s SWR=%s PWR_W=%s", recovery.current_band, swr, power)
         if tuner_state == 3:
             recovery.seen_tuning_state = True
@@ -115,17 +153,19 @@ class SwrRecoveryMixin:
             recovery.seen_rf,
             len(recovery.swr_samples or []),
         )
+        rf_stopped = power is not None and 0 <= float(power) < _SWR_TUNE_MIN_RF_WATTS
         tuner_finished = (
-            recovery.tuner_state_supported
+            rf_stopped
+            and recovery.tuner_state_supported
             and recovery.seen_tuning_state
             and recovery.seen_rf
             and elapsed >= _SWR_TUNE_MIN_ACTIVE_TIME
-            and tuner_state in {0, 1}
+            and tuner_state == 1
         )
         generic_tune_finished = (
             not recovery.tuner_state_supported
             and recovery.seen_rf
-            and (power is None or float(power) < _SWR_TUNE_MIN_RF_WATTS)
+            and rf_stopped
         )
         if tuner_finished or generic_tune_finished:
             self._evaluate_swr_tune(now)
@@ -145,8 +185,6 @@ class SwrRecoveryMixin:
                 "accord automatique non démarré (état tuner/RF non confirmé, bande conservée)",
             )
             return
-        if now - recovery.tune_started_at >= _SWR_TUNE_TIMEOUT:
-            self._complete_swr_tune(now, success=False, detail="délai d'accord dépassé")
 
     def _evaluate_swr_tune(self, now: datetime) -> None:
         recovery = self._swr_recovery
@@ -231,9 +269,9 @@ class SwrRecoveryMixin:
         recovery = self._swr_recovery
         if recovery is None:
             return
-        controller = self.ftx1_band_drive
-        set_tuner = getattr(controller.cat, "set_tuner_enabled", None) if controller is not None else None
-        if not callable(set_tuner) or not set_tuner(False):
+        stopped = self._stop_swr_tune()
+        recovery.phase = "stopped"
+        if not stopped:
             self._finish_swr_recovery_fault(now, "accord automatique impossible à arrêter")
             return
         band = (recovery.current_band or "").lower()
@@ -267,12 +305,48 @@ class SwrRecoveryMixin:
                 return band
         return None
 
-    def _finish_swr_recovery_fault(self, now: datetime, detail: str) -> None:
+    def _stop_swr_tune(self) -> bool:
         recovery = self._swr_recovery
-        if recovery is not None and self.ftx1_band_drive is not None:
-            set_tuner = getattr(self.ftx1_band_drive.cat, "set_tuner_enabled", None)
-            if callable(set_tuner):
-                set_tuner(False)
+        if recovery is None or recovery.phase != "tuning":
+            return True
+        if self.ftx1_band_drive is None:
+            return False
+        cat = self.ftx1_band_drive.cat
+        if recovery.tuner_prefix and cat.ftx1_tuner_prefix != recovery.tuner_prefix:
+            # Never address a different tuner or an ATAS antenna on abort.
+            cat.stop_transmit()
+            return False
+        stop = getattr(cat, "set_tuner_enabled", None)
+        if callable(stop) and stop(False):
+            if not recovery.tuner_prefix:
+                return True
+            if cat.read_tuner_state() == 0 and cat.ftx1_tuner_prefix == recovery.tuner_prefix:
+                return True
+        halt = getattr(cat, "stop_transmit", None)
+        if callable(halt):
+            halt()
+        return False
+
+    def cancel_swr_recovery(self) -> None:
+        """Cancel pending or active recovery without clearing the session exclusions."""
+        if self._swr_recovery is None:
+            return
+        stopped = self._stop_swr_tune()
+        self._swr_recovery = None
+        for field in ("_pending_dial_frequency", "_pending_ftx1_band_change", "_pending_ftx1_profile_apply"):
+            if getattr(getattr(self, field), "source", None) == "swr_recovery":
+                setattr(self, field, None)
+        self._band_resume_at = self._band_resume_band = None
+        now = self._last_runtime_at or datetime.now().astimezone()
+        detail = "accord interrompu par désarmement" if stopped else "accord automatique impossible à arrêter"
+        self.antenna_safety_level = "fault"
+        self._antenna_event(now, detail)
+        self.last_qso_notice = f"SWR SAFETY FINAL - {detail} - AutoPilot disarmed"
+
+    def _finish_swr_recovery_fault(self, now: datetime, detail: str) -> None:
+        if not self._stop_swr_tune():
+            LOGGER.critical("[HAMLIB] SWR recovery tuner stop unconfirmed: %s", detail)
+            detail = "accord automatique impossible à arrêter"
         self.antenna_safety_level = "fault"
         self._antenna_event(now, f"ARRÊT DÉFINITIF : {detail}")
         self._swr_recovery = None

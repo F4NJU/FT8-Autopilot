@@ -95,6 +95,7 @@ class UserSettings:
     ftx1_cat2_timeout_seconds: float = 0.25
     ftx1_hamlib_enabled: bool = True
     hamlib_rig_model: int = 1051
+    ftx1_tuner_path: str = "auto"
     ftx1_hamlib_rigctld_path: str = ""
     ftx1_hamlib_tcp_port: int = 4533
     ftx1_meter_poll_seconds: float = 0.5
@@ -204,6 +205,8 @@ class UserSettings:
         self.ftx1_cat2_baudrate = max(1_200, min(115_200, int(self.ftx1_cat2_baudrate)))
         self.ftx1_cat2_timeout_seconds = max(0.05, min(5.0, float(self.ftx1_cat2_timeout_seconds)))
         self.ftx1_hamlib_enabled = self.ftx1_hamlib_enabled is True
+        if self.ftx1_tuner_path not in ("auto", "00", "10"):
+            self.ftx1_tuner_path = "auto"
         self.hamlib_rig_model = max(1, int(self.hamlib_rig_model))
         self.ftx1_hamlib_rigctld_path = self.ftx1_hamlib_rigctld_path.strip()
         self.ftx1_hamlib_tcp_port = max(1_024, min(65_535, int(self.ftx1_hamlib_tcp_port)))
@@ -286,6 +289,7 @@ class UserSettings:
             ftx1_cat2_timeout_seconds=self.ftx1_cat2_timeout_seconds,
             ftx1_hamlib_enabled=self.ftx1_hamlib_enabled,
             hamlib_rig_model=self.hamlib_rig_model,
+            ftx1_tuner_path=self.ftx1_tuner_path if self.hamlib_rig_model == 1051 else "auto",
             ftx1_hamlib_rigctld_path=self.ftx1_hamlib_rigctld_path,
             ftx1_hamlib_tcp_port=self.ftx1_hamlib_tcp_port,
             ftx1_meter_poll_seconds=self.ftx1_meter_poll_seconds,

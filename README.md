@@ -67,7 +67,9 @@ Le graphique se vide au changement de fréquence ou de mode et à la perte de li
 
 **Décisions** déplie les trois derniers événements de la session. Sur un petit écran, un second clic ramène les tableaux.
 **Filtres de réponse** ouvre directement la rubrique **Réponses** des préférences.
-Le bouton **Désarmer** agit immédiatement. **Réinitialiser SWR** apparaît en cas d’alerte ou de bande exclue.
+Un clic sur **Désarmer** agit immédiatement et annule tout accord SWR en attente ou en cours.
+Espace et Entrée ne déclenchent ni l’armement ni le désarmement.
+**Réinitialiser SWR** apparaît en cas d’alerte ou de bande exclue.
 
 Pour explorer la console hors connexion, lancer `Apercu-AutoPilot.cmd` ou l’application avec `--preview-ui`.
 La démonstration emploie des exemples simulés, sans démarrer le moteur radio ni enregistrer de préférences.
@@ -218,6 +220,12 @@ session et une autre bande autorisée est sélectionnée sans relancer d'accord.
 La protection contrôlera naturellement cette nouvelle bande au premier TX. Une
 commande non confirmée ou des mesures insuffisantes provoquent un arrêt de
 sécurité sans exclure la bande.
+
+Sur le FTX-1, **Préférences > Radio > Émission > Accordeur FTX-1 après défaut SWR**
+permet de choisir **Interne (Optima)**, **Externe** ou **Détection par le poste** (par défaut).
+Avant l’accord, AutoPilot vérifie le retour en réception et relit le type d’accordeur.
+En cas de désaccord persistant avec le choix explicite, il se désarme sans lancer de
+porteuse. Cette fonction ne pilote pas les antennes ATAS.
 
 ## Fonctions retirées ou volontairement non automatisées
 

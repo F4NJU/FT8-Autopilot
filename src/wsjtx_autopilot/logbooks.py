@@ -190,9 +190,13 @@ def deliver(target: Destination, adif: str) -> str:
                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                     creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0), timeout=45, check=False,
                 )
-                return {0: "ok", 8: "skipped"}.get(result.returncode, "tqsl")
+                return {
+                    0: "ok", 2: "rejected", 3: "offline", 8: "skipped", 11: "offline",
+                }.get(result.returncode, "tqsl")
         return _post(target, adif)
     except HTTPError as exc:
+        if exc.code >= 500 or exc.code in (408, 429):
+            return "offline"
         return "auth" if exc.code in (401, 403) else "rejected"
     except (OSError, subprocess.TimeoutExpired):
         return "offline"

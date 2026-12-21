@@ -424,12 +424,10 @@ class AutopilotRuntime(
             self.last_qso_notice = "SWR RESET REFUSED - transmission active"
             LOGGER.warning("[ANTENNA-SAFETY] Réinitialisation refusée : émission encore active")
             return False
-        if self._swr_recovery is not None and self.ftx1_band_drive is not None:
-            set_tuner = getattr(self.ftx1_band_drive.cat, "set_tuner_enabled", None)
-            if callable(set_tuner) and not set_tuner(False):
-                self.last_qso_notice = "SWR RESET REFUSED - tuner stop unconfirmed"
-                LOGGER.warning("[ANTENNA-SAFETY] Réinitialisation refusée : arrêt du tuner non confirmé")
-                return False
+        if not self._stop_swr_tune():
+            self.last_qso_notice = "SWR RESET REFUSED - tuner stop unconfirmed"
+            LOGGER.warning("[ANTENNA-SAFETY] Réinitialisation refusée : arrêt du tuner non confirmé")
+            return False
         excluded = tuple(sorted(self._swr_excluded_bands))
         self._swr_recovery = None
         self._swr_excluded_bands.clear()
@@ -508,6 +506,8 @@ class AutopilotRuntime(
     ) -> IntendedAction | None:
         self._last_runtime_at = now
         self.control.poll()
+        if self._swr_recovery is not None and not getattr(self.control, "armed", False):
+            self.cancel_swr_recovery()
         if packet is not None:
             self.control.observe(packet, endpoint)
         handled_action: IntendedAction | None = None
@@ -1174,6 +1174,7 @@ class AutopilotRuntime(
             self.control.disarm(reason, source=source)
         else:
             self.control.disarm(reason)
+        self.cancel_swr_recovery()
 
     def _band_transition_pending(self) -> bool:
         """Whether a requested band change still needs confirmation or operator action."""

@@ -1223,3 +1223,60 @@ def test_enter_in_preferences_search_never_saves_or_closes() -> None:
         assert dialog.isVisible()
     finally:
         dialog.close()
+
+
+def test_arm_button_ignores_keyboard_after_confirmation_and_disarms_on_one_click(monkeypatch):
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+
+    app = QApplication.instance() or QApplication([])
+    window = MainWindow(preview=True)
+    button = window.arm_button
+    button.setEnabled(True)
+    window.show()
+    app.processEvents()
+    requests = []
+    window.arm_requested.connect(lambda: window._show_armed(True))
+    window.disarm_requested.connect(requests.append)
+    monkeypatch.setattr(Prompt, "warning", lambda *args: QMessageBox.StandardButton.Yes)
+    try:
+        assert button.focusPolicy() == Qt.FocusPolicy.NoFocus
+        for key in (Qt.Key.Key_Space, Qt.Key.Key_Return, Qt.Key.Key_Enter, Qt.Key.Key_Select):
+            QTest.keyClick(button, key)
+        assert not window._armed
+        QTest.mouseClick(button, Qt.MouseButton.LeftButton)
+        assert window._armed and not button.hasFocus()
+        button.setFocus()
+        for key in (Qt.Key.Key_Space, Qt.Key.Key_Return, Qt.Key.Key_Enter, Qt.Key.Key_Select):
+            QTest.keyClick(button, key)
+        assert not requests
+        QTest.mouseClick(button, Qt.MouseButton.LeftButton)
+        assert requests == ["user_request"]
+    finally:
+        window.close()
+        app.processEvents()
+
+
+def test_ftx1_tuner_choice_roundtrips_only_for_ftx1(tmp_path, monkeypatch):
+    from wsjtx_autopilot.config import SettingsStore
+
+    QApplication.instance() or QApplication([])
+    monkeypatch.setattr("wsjtx_autopilot.gui.main_window.list_supported_radios",
+                        lambda *_: [(1051, "Yaesu", "FTX-1"), (3073, "Icom", "IC-7300")])
+    dialog = SettingsDialog(UserSettings(ftx1_cat2_enabled=True, ftx1_swr_protection_enabled=True))
+    try:
+        choice = dialog.ftx1_tuner_path
+        assert choice.isEnabled() and choice.currentData() == "auto"
+        choice.setCurrentIndex(choice.findData("00"))
+        dialog.language.choose("en")
+        assert choice.currentText() == "Internal (Optima)" and choice.currentData() == "00"
+        dialog.language.choose("fr")
+        assert choice.currentText() == "Interne (Optima)" and choice.currentData() == "00"
+        store = SettingsStore(tmp_path / "settings.json")
+        store.save(dialog.settings())
+        assert store.load().to_app_config(tmp_path / "worked.db").ftx1_tuner_path == "00"
+        dialog.hamlib_radio.setCurrentIndex(dialog.hamlib_radio.findData(3073))
+        assert not choice.isEnabled()
+        assert dialog.settings().to_app_config(tmp_path / "worked.db").ftx1_tuner_path == "auto"
+    finally:
+        dialog.close()

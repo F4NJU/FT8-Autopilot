@@ -8,6 +8,7 @@ from io import BytesIO
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
+from urllib.error import HTTPError
 from urllib.parse import parse_qs
 
 import pytest
@@ -98,6 +99,16 @@ def test_online_requests_and_responses_do_not_overwrite_or_expose_keys():
     assert logbooks._NoRedirect().redirect_request(None, None, 307, "", {}, "https://example.test") is None
 
 
+@pytest.mark.parametrize("code", [408, 429, 500, 503])
+def test_wavelog_transient_error_leaves_upload_unconfirmed(code):
+    wave = logbooks.Destination("wave", "https://example.test/api/v2/qso", "secret", "7")
+    with patch.object(logbooks, "build_opener") as build:
+        send = build.return_value.open
+        send.side_effect = HTTPError(wave.address, code, "temporary", {}, None)
+        assert logbooks.deliver(wave, logbooks.record(QSO, "F4NJU")[1]) == "offline"
+        assert send.call_count == 1
+
+
 def test_log4om_loopback_sends_a_single_adif_record():
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as receiver:
         receiver.bind(("127.0.0.1", 0))
@@ -125,6 +136,14 @@ def test_tqsl_uses_selected_location_and_no_cleartext_password(tmp_path, monkeyp
     with patch.object(logbooks.subprocess, "run", run):
         assert logbooks.deliver(target, adi) == "ok"
     assert not paths[0].exists()
+
+
+@pytest.mark.parametrize(("code", "result"), [(2, "rejected"), (3, "offline"), (8, "skipped"), (11, "offline")])
+def test_tqsl_status_distinguishes_connection_and_rejection(tmp_path, monkeypatch, code, result):
+    monkeypatch.setattr(logbooks.tempfile, "tempdir", str(tmp_path))
+    target = logbooks.Destination("lotw", "tqsl.exe", profile="Home")
+    with patch.object(logbooks.subprocess, "run", return_value=SimpleNamespace(returncode=code)):
+        assert logbooks.deliver(target, logbooks.record(QSO, "F4NJU")[1]) == result
 
 
 def test_log_settings_validation_and_windows_secret_storage(tmp_path):

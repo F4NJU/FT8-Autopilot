@@ -395,7 +395,7 @@ class SettingsTabsMixin:
         form.addRow("Débit", self.ftx1_cat2_baudrate)
         form.addRow("Délai de réponse", self.ftx1_cat2_timeout)
 
-        form = page.group("Émission", "TOS ROS SWR sécurité puissance ALC gain audio")
+        form = page.group("Émission", "TOS ROS SWR sécurité puissance ALC gain audio tuner accordeur Optima")
         self.ftx1_swr_protection = _check("Couper l’émission si le SWR est trop élevé", s.ftx1_swr_protection_enabled)
         self.ftx1_swr_limit = _number(s.ftx1_swr_limit, 1.1, 5, digits=1)
         self.ftx1_alc_control = _check("Régler automatiquement le niveau audio (ALC)", s.ftx1_alc_control_enabled)
@@ -404,6 +404,11 @@ class SettingsTabsMixin:
         )
         form.addRow(self.ftx1_swr_protection)
         form.addRow("Seuil SWR", self.ftx1_swr_limit)
+        self.ftx1_tuner_path = _choice(
+            [("Détection par le poste", "auto"), ("Interne (Optima)", "00"), ("Externe", "10")],
+            s.ftx1_tuner_path,
+        )
+        form.addRow("Accordeur FTX-1 après défaut SWR", self.ftx1_tuner_path)
         form.addRow(self.ftx1_alc_control)
         form.addRow(self.ftx1_auto_apply_band_profiles)
 
@@ -431,7 +436,11 @@ class SettingsTabsMixin:
             ):
                 field.setEnabled(enabled)
             self.ftx1_swr_limit.setEnabled(enabled and self.ftx1_swr_protection.isChecked())
+            self.ftx1_tuner_path.setEnabled(
+                enabled and self.ftx1_swr_protection.isChecked() and self.hamlib_radio.currentData() == 1051
+            )
 
+        self.hamlib_radio.currentIndexChanged.connect(refresh)
         self.ftx1_cat2_enabled.toggled.connect(refresh)
         self.ftx1_swr_protection.toggled.connect(refresh)
         refresh()

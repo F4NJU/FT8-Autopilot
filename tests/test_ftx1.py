@@ -1,6 +1,8 @@
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+import pytest
+
 from wsjtx_autopilot.config import AppConfig
 from wsjtx_autopilot.control.wsjtx_udp import WsjtxUdpControl
 from wsjtx_autopilot.ftx1 import FTX1BandDriveController
@@ -1385,3 +1387,138 @@ def test_manual_change_without_profile_does_not_wait_for_antenna() -> None:
     assert runtime._pending_ftx1_band_change is None
     assert runtime._blocked_band_drive_change is None
     assert runtime._pending_atu100_tune is None
+
+
+def _recovery_runtime(cat, path="auto"):
+    control = WsjtxUdpControl(FakeTransport(), 15, armed=True)
+    runtime = AutopilotRuntime(
+        AppConfig(ftx1_hamlib_enabled=True, ftx1_tuner_path=path, ftx1_swr_limit=2.0),
+        control=control, ftx1_band_drive=FTX1BandDriveController(cat),
+    )
+    runtime.handle(heartbeat(), NOW, ENDPOINT)
+    runtime.handle(status(14_074_000, transmitting=True), NOW, ENDPOINT)
+    runtime._trip_hamlib_swr(2.5, NOW)
+    return runtime
+
+
+def _optima_replay(monkeypatch, states, *, ptt="0", path="00"):
+    cat = HamlibFtx1Controller("COM5", 38_400, 0.25)
+    cat._identified = True
+    cat.detected_radio_model = "Yaesu FTX-1"
+    cat._ftx1_tuner_prefix = "10"
+    commands = []
+    replies = iter(states)
+
+    def reply(command):
+        commands.append(command)
+        if command == "\\send_raw ; AC;":
+            return next(replies)
+        if command.startswith("\\send_raw 0 AC"):
+            return "No answer"
+        return {"T 0": "RPRT 0", "t": ptt, "l RFPOWER": "0.5", "l ?": "SWR RFPOWER",
+                "l RFPOWER_METER_WATTS": "5", "l SWR": "1.5"}.get(command)
+
+    monkeypatch.setattr(cat, "_command", reply)
+    monkeypatch.setattr(cat, "read_requested_power_watts", lambda *_: 50)
+    runtime = _recovery_runtime(cat, path)
+    runtime.handle(status(14_074_000), NOW + timedelta(seconds=1), ENDPOINT)
+    return runtime, commands
+
+
+def test_optima_external_report_requires_internal_readback_before_carrier(monkeypatch):
+    runtime, commands = _optima_replay(monkeypatch, ["AC101;", "AC001;", "AC000;"])
+    assert [c for c in commands if "AC" in c] == [
+        "\\send_raw ; AC;", "\\send_raw 0 AC001;", "\\send_raw ; AC;", "\\send_raw 0 AC003;",
+    ]
+    assert runtime._swr_recovery.phase == "tuning"
+    runtime._disarm_control("user_request", "test")
+    assert commands[-2:] == ["\\send_raw 0 AC000;", "\\send_raw ; AC;"]
+    assert runtime._swr_recovery is None and not runtime.control.armed
+
+
+@pytest.mark.parametrize("states", [
+    ["AC101;", "AC101;"], ["AC101;", None], ["AC000;", "AC000;"],
+    ["AC021;"], ["AC120;"], ["AC103;"], ["AC002;"], [None],
+])
+def test_optima_unsafe_or_unconfirmed_path_never_starts_or_excludes(monkeypatch, states):
+    runtime, commands = _optima_replay(monkeypatch, states)
+    writes = [c for c in commands if c.startswith("\\send_raw 0")]
+    assert writes == (["\\send_raw 0 AC001;"] if len(states) == 2 else [])
+    assert not runtime.control.armed and runtime._swr_recovery is None
+    assert not runtime._swr_excluded_bands and runtime._pending_dial_frequency is None
+
+
+def test_optima_auto_refreshes_stale_prefix_and_refuses_atas_on_abort(monkeypatch):
+    runtime, commands = _optima_replay(monkeypatch, ["AC001;", "AC121;"], path="auto")
+    assert commands[-1] == "\\send_raw 0 AC003;"
+    runtime.handle(None, NOW + timedelta(seconds=1.5), ENDPOINT)
+    assert not runtime.control.armed
+    assert commands[-1] == "T 0"
+    assert not any("AC12" in c or "AC10" in c for c in commands)
+
+
+@pytest.mark.parametrize("ptt", ["1", None])
+def test_optima_does_not_tune_without_radio_rx_confirmation(monkeypatch, ptt):
+    runtime, commands = _optima_replay(monkeypatch, [], ptt=ptt)
+    runtime.handle(None, NOW + timedelta(seconds=5.1), ENDPOINT)
+    assert not runtime.control.armed and not runtime._swr_excluded_bands
+    assert not any("AC" in c for c in commands)
+
+
+def test_disarm_during_rx_wait_preserves_exclusions_and_prevents_tune():
+    cat = FakeTuneCat([5.0], [1.4])
+    runtime = _recovery_runtime(cat)
+    runtime._swr_excluded_bands.add("40m")
+    runtime.control.disarm("kill switch")
+    runtime.handle(status(14_074_000), NOW + timedelta(seconds=1), ENDPOINT)
+    assert runtime._swr_recovery is None and not cat.tune_started
+    assert runtime._swr_excluded_bands == {"40m"}
+
+
+def test_band_changed_while_waiting_for_rx_never_tunes_new_band():
+    cat = FakeTuneCat([5.0], [1.4])
+    runtime = _recovery_runtime(cat)
+    runtime.handle(status(7_074_000), NOW + timedelta(seconds=1), ENDPOINT)
+    assert not runtime.control.armed and not cat.tune_started
+    assert not runtime._swr_excluded_bands
+
+
+def test_rejected_tune_command_does_not_exclude_or_change_band(monkeypatch):
+    cat = FakeTuneCat([5.0], [1.4])
+    monkeypatch.setattr(cat, "start_tune", lambda: False)
+    runtime = _recovery_runtime(cat)
+    runtime.handle(status(14_074_000), NOW + timedelta(seconds=1), ENDPOINT)
+    assert not runtime.control.armed and not cat.tuner_enabled
+    assert not runtime._swr_excluded_bands and runtime._pending_dial_frequency is None
+
+
+@pytest.mark.parametrize("power", [None, 5.0])
+def test_tuner_ready_with_unknown_or_active_rf_never_resumes_or_excludes(power):
+    cat = FakeFtx1TuneCat([5.0, 5.0, power], [1.4, 1.4, 1.4], [3, 3, 1])
+    runtime = _recovery_runtime(cat)
+    runtime.handle(status(14_074_000), NOW + timedelta(seconds=1), ENDPOINT)
+    for seconds in (1.3, 2, 3.2):
+        runtime.handle(None, NOW + timedelta(seconds=seconds), ENDPOINT)
+    assert runtime._swr_recovery.phase == "tuning"
+    runtime.handle(None, NOW + timedelta(seconds=16.5), ENDPOINT)
+    assert not runtime.control.armed and not cat.tuner_enabled
+    assert not runtime._swr_excluded_bands and runtime._pending_dial_frequency is None
+
+
+def test_optima_unconfirmed_stop_drops_ptt_and_does_not_resume(monkeypatch):
+    runtime, commands = _optima_replay(monkeypatch, ["AC001;", "AC003;"])
+    runtime._disarm_control("user_request", "test")
+    assert commands[-1] == "T 0"
+    assert "impossible à arrêter" in runtime.last_qso_notice
+    assert runtime._swr_recovery is None and not runtime.control.armed
+    assert runtime._band_resume_at is None and not runtime._swr_excluded_bands
+
+
+def test_invalid_last_swr_sample_cannot_confirm_a_match():
+    cat = FakeFtx1TuneCat([5.0, 5.0, 5.0, 0.0], [1.4, 1.4, None, 1.0], [3, 3, 3, 1])
+    runtime = _recovery_runtime(cat)
+    runtime.handle(status(14_074_000), NOW + timedelta(seconds=1), ENDPOINT)
+    for seconds in (1.3, 2, 2.6, 3.2):
+        runtime.handle(None, NOW + timedelta(seconds=seconds), ENDPOINT)
+    assert not runtime.control.armed and not runtime._swr_excluded_bands
+    assert "insuffisantes" in runtime.last_qso_notice

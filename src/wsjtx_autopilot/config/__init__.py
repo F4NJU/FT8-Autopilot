@@ -63,6 +63,7 @@ class AppConfig:
     ftx1_cat2_timeout_seconds: float = 0.25
     ftx1_hamlib_enabled: bool = True
     hamlib_rig_model: int = 1051
+    ftx1_tuner_path: str = "auto"
     ftx1_hamlib_rigctld_path: str = ""
     ftx1_hamlib_tcp_port: int = 4533
     ftx1_meter_poll_seconds: float = 0.5

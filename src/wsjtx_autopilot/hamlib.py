@@ -340,11 +340,36 @@ class HamlibFtx1Controller:
         )
         return self._ftx1_tuner_prefix
 
-    def _send_ftx1_tuner_state(self, state: int) -> bool:
+    @property
+    def ftx1_tuner_prefix(self) -> str | None:
+        return self._ftx1_tuner_prefix
+
+    def prepare_ftx1_tuner(self, path: str) -> bool:
+        """Verify the selected AC path before allowing a recovery carrier."""
+        if not self.is_ftx1 or path not in {"auto", "00", "10"}:
+            return False
+        state = self.read_tuner_state()
+        observed = self._ftx1_tuner_prefix
+        # P2=2 selects ATAS. Its state commands can move the antenna.
+        if state not in {0, 1} or observed not in {"00", "10"}:
+            LOGGER.error("[HAMLIB] unsafe tuner state prefix=%s state=%s", observed, state)
+            return False
+        target = observed if path == "auto" else path
+        if observed != target or state != 1:
+            if not self._send_ftx1_tuner_state(1, prefix=target):
+                return False
+            state = self.read_tuner_state()
+        LOGGER.info(
+            "[HAMLIB] SWR tuner observed=%s target=%s confirmed=%s state=%s",
+            observed, target, self._ftx1_tuner_prefix, state,
+        )
+        return state == 1 and self._ftx1_tuner_prefix == target
+
+    def _send_ftx1_tuner_state(self, state: int, *, prefix: str | None = None) -> bool:
         if state not in {0, 1, 3}:
             raise ValueError("invalid FTX-1 tuner state")
-        prefix = self._ftx1_tuner_prefix or self._read_ftx1_tuner_prefix()
-        if prefix is None:
+        prefix = prefix or self._ftx1_tuner_prefix or self._read_ftx1_tuner_prefix()
+        if prefix not in {"00", "10"}:
             return False
         # Set commands do not return CAT data. Hamlib's zero-byte send_raw
         # transport sends immediately instead of waiting for a serial reply.

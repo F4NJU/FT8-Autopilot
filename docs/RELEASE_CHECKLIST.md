@@ -69,3 +69,12 @@ une ligne, au format `<sha256> *WSJTX-AutoPilot-Setup.exe`.
 
 La publication GitHub demandée séparément doit joindre uniquement les deux
 fichiers ci-dessus et des notes reprenant les changements réellement validés.
+
+## 6. Essais en station avant diffusion
+
+- [ ] Après confirmation de l’armement, appuyer sur Espace et Entrée. L’état doit rester inchangé. Un clic sur **Désarmer** doit couper le contrôle immédiatement.
+- [ ] Dans **Radio > Émission**, sélectionner **Interne (Optima)**, rouvrir les préférences et vérifier que le choix persiste en français et en anglais.
+- [ ] Vérifier en réception qu’un changement de bande manuel ou programmé ne déclenche ni accord Hamlib ni commutation d’antenne.
+- [ ] Lors d’un véritable incident SWR, relever l’heure UTC et le journal CAT. Ne pas provoquer de ROS élevé. Vérifier le retour en RX, la confirmation du tuner interne avant accord, la fin de porteuse et la puissance restaurée. Un refus ou un délai dépassé doit désarmer sans exclure la bande.
+- [ ] Sur le prochain vrai QSO absent de Wavelog, désactiver les envois concurrents, sélectionner le bon profil et vérifier une seule fiche avec la bonne heure UTC, la bonne bande et les deux rapports.
+- [ ] Pour QRZ, saisir la clé dans les préférences et vérifier le QSO dans le carnet. Pour LoTW, contrôler la station TQSL puis vérifier le traitement du fichier dans le compte LoTW. Ne jamais joindre les clés au compte rendu.

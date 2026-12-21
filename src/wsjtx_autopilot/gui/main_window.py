@@ -2,7 +2,7 @@ import logging
 from copy import deepcopy
 from dataclasses import fields
 
-from PySide6.QtCore import Qt, QThread, QTimer, QUrl, Signal
+from PySide6.QtCore import QEvent, Qt, QThread, QTimer, QUrl, Signal
 from PySide6.QtGui import QCloseEvent, QDesktopServices
 from PySide6.QtWidgets import (
     QFrame,
@@ -269,6 +269,9 @@ class MainWindow(
         instruments.addLayout(states)
         self.arm_button = QPushButton("ARMER")
         self.arm_button.setObjectName("armButton")
+        self.arm_button.setAutoDefault(False)
+        self.arm_button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.arm_button.installEventFilter(self)
         self.arm_button.setToolTip("Autoriser AutoPilot à commander WSJT-X après confirmation")
         self.arm_button.clicked.connect(self._toggle_arm)
         instruments.addWidget(self.arm_button)
@@ -490,6 +493,17 @@ class MainWindow(
         country = self.language(details[0]) if details and details[0].lower() != "unknown" else ""
         location = details[3] if len(details) > 3 else ""
         self.working_status.setText(f"QSO  ·  {remote}" + (f" {country}" if country else "") + (f" {location}" if location else ""))
+
+    def eventFilter(self, watched, event):
+        # Never let a held key or a dialog restoring focus toggle radio control.
+        if watched is getattr(self, "arm_button", None) and event.type() in (
+            QEvent.Type.ShortcutOverride, QEvent.Type.KeyPress, QEvent.Type.KeyRelease
+        ) and event.key() in (Qt.Key.Key_Space, Qt.Key.Key_Enter, Qt.Key.Key_Return, Qt.Key.Key_Select):
+            if event.type() == QEvent.Type.KeyPress and not event.isAutoRepeat():
+                LOGGER.info("[GUI] ARM keyboard activation ignored key=%s armed=%s", event.key(), self._armed)
+            event.accept()
+            return True
+        return super().eventFilter(watched, event)
 
     def _toggle_arm(self) -> None:
         LOGGER.info("[GUI] ARM button clicked current_ui_state=%s", self._armed)
