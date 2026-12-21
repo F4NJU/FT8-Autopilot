@@ -170,6 +170,8 @@ class SettingsDialog(QDialog, SettingsTabsMixin):
         self.buttons.setStandardButtons(QDialogButtonBox.StandardButton.Cancel)
         self.buttons.button(QDialogButtonBox.StandardButton.Cancel).setText("Fermer")
         self.export_button.setEnabled(False)
+        self.diagnostic_button.setEnabled(False)
+        self.history_button.setEnabled(False)
         self.notice.setText("Aperçu hors connexion. Aucun changement ne sera enregistré.")
         self.show_page("bands")
         self._translate()

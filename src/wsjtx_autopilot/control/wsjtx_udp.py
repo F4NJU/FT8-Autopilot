@@ -62,6 +62,20 @@ class WsjtxUdpControl:
     def actions_used(self) -> int:
         return self._actions_used
 
+    def accepts_endpoint(self, instance_id: str, endpoint: Endpoint) -> bool:
+        session = self._sessions.get(instance_id)
+        return session is None or session.endpoint == endpoint
+
+    def forget_sessions(self) -> tuple[str, ...]:
+        """Release old UDP endpoints after a confirmed outage, never during a live session."""
+        if self.armed:
+            raise RuntimeError("Disarm before releasing WSJT-X sessions")
+        instances = tuple(self._sessions)
+        self._sessions.clear()
+        self._used_decodes.clear()
+        self._used_final_decodes.clear()
+        return instances
+
     def observe(self, packet: WsjtxPacket, endpoint: Endpoint | None) -> None:
         self.poll()
         if endpoint is None:
@@ -85,6 +99,9 @@ class WsjtxUdpControl:
             session.ap1_controls_available = "AP1" in packet.revision.upper()
         if isinstance(packet, ClearPacket):
             session.clear_epoch += 1
+            # The epoch check already rejects all earlier decodes from this instance.
+            self._used_decodes = {key for key in self._used_decodes if key[0] != instance_id}
+            self._used_final_decodes = {key for key in self._used_final_decodes if key[0] != instance_id}
             LOGGER.info("[CONTROL] Clear observed instance=%s epoch=%d", instance_id, session.clear_epoch)
 
     def execute(self, action: IntendedAction, now: datetime) -> ActionOutcome:

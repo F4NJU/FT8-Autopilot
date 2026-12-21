@@ -1,5 +1,6 @@
 import json
 import socket
+import sqlite3
 import sys
 import time
 from dataclasses import replace
@@ -12,13 +13,14 @@ from urllib.error import HTTPError
 from urllib.parse import parse_qs
 
 import pytest
-from PySide6.QtWidgets import QApplication, QLineEdit
+from PySide6.QtWidgets import QApplication, QLineEdit, QMessageBox
 
 from wsjtx_autopilot import logbooks
 from wsjtx_autopilot.config import SettingsStore, UserSettings
 from wsjtx_autopilot.gui.language import Language
 from wsjtx_autopilot.gui.logbook_queue import LogbookQueue, Outbox
 from wsjtx_autopilot.gui.main_window import MainWindow, SettingsDialog
+from wsjtx_autopilot.gui.station_tools import HistoryDialog
 from wsjtx_autopilot.gui.window_frame import Prompt
 from wsjtx_autopilot.gui.worker import BackendWorker
 from wsjtx_autopilot.logging_setup import sanitize
@@ -285,3 +287,83 @@ def test_radio_profile_write_preserves_logbook_configuration(tmp_path, monkeypat
     store.save(UserSettings(autolog_qrz=True, autolog_qrz_api_key="new-key"))
     backend._persist_ftx1_band_profiles({"20m": {"tx_audio_attenuation": 25}})
     assert store.load().autolog_qrz_api_key == "new-key"
+
+
+def test_history_migrates_old_queue_and_retries_only_selected_contact(tmp_path, app):
+    path = tmp_path / "legacy.sqlite"
+    settings = UserSettings(local_callsign="F4NJU", autolog_qrz=True, autolog_qrz_api_key="private")
+    dest, = logbooks.destinations(settings)
+    target = dest.identity("F4NJU")
+    with sqlite3.connect(path) as db:
+        db.execute('''CREATE TABLE jobs(target TEXT,contact TEXT,adif TEXT,state TEXT DEFAULT 'pending',
+                    updated INTEGER DEFAULT 0, PRIMARY KEY(target,contact))''')
+        for call in ("DL1ABC", "EA1ABC"):
+            key, adif = logbooks.record(replace(QSO, dx_call=call), "F4NJU")
+            db.execute("INSERT INTO jobs VALUES (?,?,?,'failed',0)", (target, key, adif))
+    queue = LogbookQueue(path, Language())
+    queue.configure(settings)
+    drain(app, queue)
+    parent = SettingsDialog(settings)
+    dialog = HistoryDialog(parent, queue)
+    try:
+        dialog.show()
+        app.processEvents()
+        assert dialog.table.rowCount() == 2 and not dialog.retry.isEnabled()
+        assert dialog.table.item(0, 3).text() == "QRZ"
+        dialog.table.selectRow(0)
+        assert dialog.retry.isEnabled()
+        with patch.object(Prompt, "question", return_value=QMessageBox.StandardButton.Cancel):
+            dialog.retry.click()
+        assert queue.failure_count == 2
+        with patch.object(Prompt, "question", return_value=QMessageBox.StandardButton.Yes), \
+                patch.object(logbooks, "deliver", return_value="ok") as deliver:
+            dialog.retry.click()
+            drain(app, queue)
+            deliver.assert_called_once_with(dest, adif)
+        assert not dialog.retry.isEnabled() and queue.failure_count == 1
+        assert not queue.outbox.retry_one(target, key)
+        dialog.language.choose("en")
+        assert dialog.table.item(0, 4).text() == "logged"
+        dialog.filter.click()
+        assert dialog.table.rowCount() == 1 and dialog.table.item(0, 1).text() == "DL1ABC"
+        queue.configure(replace(settings, autolog_qrz_api_key="changed"))
+        dialog.table.selectRow(0)
+        assert not dialog.retry.isEnabled()
+        assert not queue.outbox.history(queue.targets, "OTHER")
+        with sqlite3.connect(path) as db:
+            assert db.execute("SELECT adif,result FROM jobs WHERE state='done'").fetchone() == (None, "ok")
+    finally:
+        dialog.close()
+        parent.close()
+        queue.stop()
+
+
+def test_history_pagination_and_interrupted_delivery_after_restart(tmp_path, app):
+    settings = UserSettings(local_callsign="F4NJU", autolog_qrz=True, autolog_qrz_api_key="my-key")
+    queue = LogbookQueue(tmp_path / "jobs.db", Language())
+    queue.configure(settings)
+    queue.timer.stop()
+    target, = queue.targets
+    for i in range(52):
+        key, adif = logbooks.record(replace(QSO, dx_call=f"F{i}ABC"), "F4NJU")
+        queue.outbox.enqueue(queue.targets, key, adif)
+    _, key, _ = queue.outbox.take(queue.targets)
+    resumed = Outbox(queue.outbox.path)
+    assert not resumed.retry_one(target, key)
+    with resumed.connect() as db:
+        db.execute("UPDATE jobs SET updated=0 WHERE contact=?", (key,))
+    failures = resumed.history(queue.targets, "F4NJU", failed=True)
+    assert len(failures) == 1 and failures[0].state == "interrupted" and failures[0].retryable
+    assert resumed.retry_one(target, key) and not resumed.retry_one(target, key)
+    parent = SettingsDialog(settings)
+    dialog = HistoryDialog(parent, queue)
+    try:
+        assert dialog.table.rowCount() == 50 and dialog.next.isEnabled()
+        dialog.next.click()
+        assert dialog.table.rowCount() == 2 and dialog.previous.isEnabled()
+        dialog.previous.click()
+        assert dialog.table.rowCount() == 50
+    finally:
+        dialog.close()
+        parent.close()
+        queue.stop()

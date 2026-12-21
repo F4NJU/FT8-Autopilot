@@ -74,6 +74,31 @@ Espace et Entrée ne déclenchent ni l’armement ni le désarmement.
 Pour explorer la console hors connexion, lancer `Apercu-AutoPilot.cmd` ou l’application avec `--preview-ui`.
 La démonstration emploie des exemples simulés, sans démarrer le moteur radio ni enregistrer de préférences.
 
+## Vérifier la station et les envois
+
+Dans **Préférences > Journal et outils**, appliquer les réglages puis utiliser
+**Tester la station**. Le diagnostic indique si AutoPilot reçoit WSJT-X.
+Une fois le logiciel désarmé et le poste en réception, il lit la fréquence Hamlib
+et l’état de l’accordeur. Sur FTX-1, il compare la réponse CAT au choix enregistré.
+Le diagnostic ne commande ni accord ni émission.
+
+- Wavelog vérifie le jeton et ses droits. Le contrôle de l’indicatif du profil
+  nécessite aussi `station:read` ([API v2](https://docs.wavelog.org/developer/api-v2/)).
+- QRZ utilise uniquement [STATUS](https://www.qrz.com/docs/logbook/QRZLogbookAPI.html).
+- Le contrôle local de TQSL vérifie le programme, le nom de station et l’indicatif.
+  Il ne signe rien et ne vérifie ni le certificat ni la réception par LoTW.
+
+**Historique des envois** affiche une ligne par QSO et par carnet, avec l’heure UTC
+et le dernier résultat connu. Sélectionner **Envois à vérifier uniquement**,
+contrôler l’absence du QSO dans le carnet, puis **Renvoyer la sélection**.
+Un envoi interrompu reste bloqué pendant deux minutes avant vérification manuelle.
+Un changement de compte, de clé ou de profil empêche son renvoi vers la nouvelle
+destination. Les anciens envois peuvent n’avoir qu’un état général.
+
+Après plus de 45 secondes de silence UDP, AutoPilot se désarme et oublie le port
+de WSJT-X. Une nouvelle connexion peut utiliser un autre port. Vérifier la station
+avant de réarmer manuellement. Les exclusions SWR de la session restent en place.
+
 ## Signalements et suggestions
 
 Le bouton **SIGNALER** de l'écran principal ouvre le formulaire GitHub des

@@ -78,3 +78,6 @@ fichiers ci-dessus et des notes reprenant les changements réellement validés.
 - [ ] Lors d’un véritable incident SWR, relever l’heure UTC et le journal CAT. Ne pas provoquer de ROS élevé. Vérifier le retour en RX, la confirmation du tuner interne avant accord, la fin de porteuse et la puissance restaurée. Un refus ou un délai dépassé doit désarmer sans exclure la bande.
 - [ ] Sur le prochain vrai QSO absent de Wavelog, désactiver les envois concurrents, sélectionner le bon profil et vérifier une seule fiche avec la bonne heure UTC, la bonne bande et les deux rapports.
 - [ ] Pour QRZ, saisir la clé dans les préférences et vérifier le QSO dans le carnet. Pour LoTW, contrôler la station TQSL puis vérifier le traitement du fichier dans le compte LoTW. Ne jamais joindre les clés au compte rendu.
+- [ ] Dans **Journal et outils**, lancer le diagnostic désarmé en RX et vérifier la fréquence et le code CAT. Une discordance de tuner doit être signalée sans lancer d’accord.
+- [ ] Vérifier dans l’historique qu’un envoi confirmé est verrouillé et qu’un échec se renvoie uniquement vers la destination sélectionnée après contrôle du carnet.
+- [ ] En réception, interrompre WSJT-X plus de 45 secondes puis le relancer. Vérifier la reconnexion, l’absence de réarmement automatique et le maintien des exclusions SWR.

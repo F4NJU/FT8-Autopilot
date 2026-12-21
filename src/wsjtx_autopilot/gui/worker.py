@@ -14,6 +14,7 @@ from wsjtx_autopilot.engine.dxcc import CtyDatResolver, FallbackDxccResolver, Pr
 from wsjtx_autopilot.engine.models import EngineEvent, StationProfile
 from wsjtx_autopilot.engine.scoring import CandidateScorer, ScoringPreferences
 from wsjtx_autopilot.runtime import AutopilotRuntime, HuntRemoteSpot
+from wsjtx_autopilot.station_checks import radio_checks
 from wsjtx_autopilot.worked.bands import BandResolver
 from wsjtx_autopilot.worked.service import WorkedTodayService
 from wsjtx_autopilot.worked.store import WorkedQsoStore
@@ -48,6 +49,7 @@ class BackendWorker(QObject):
     unconfirmed_dxcc_spotted = Signal(object)
     wavelog_lotw_changed = Signal(int, int, bool, str)
     diagnostics_changed = Signal(object)
+    station_checked = Signal(object)
 
     def __init__(self, settings: UserSettings) -> None:
         super().__init__()
@@ -68,6 +70,10 @@ class BackendWorker(QObject):
         self._special_calls: set[str] = set()
         self._dxcc_resolver = None
         self._wsjtx_process = WsjtxProcessManager()
+
+    @Slot()
+    def check_station(self):
+        self.station_checked.emit(radio_checks(self._runtime, self._connected))
 
     @Slot()
     def start(self) -> None:
@@ -322,18 +328,21 @@ class BackendWorker(QObject):
             return
         now = datetime.now(timezone.utc)
         try:
+            # Expire the old session before running timers or handling the first
+            # datagram after a long pause (including a Windows sleep/resume).
+            if self._last_packet_at is not None and (now - self._last_packet_at).total_seconds() > CONNECTION_TIMEOUT_SECONDS:
+                self._set_connected(False)
             received = self._listener.receive()
+            control = self._runtime.control
+            if (received is not None and isinstance(control, WsjtxUdpControl)
+                    and not control.accepts_endpoint(received.packet.header.instance_id, received.endpoint)):
+                received = None
             if received is None:
                 self._runtime.handle(None, now)
             else:
                 self._last_packet_at = now
                 self._set_connected(True)
                 self._runtime.handle(received.packet, now, received.endpoint)
-            if (
-                self._last_packet_at is not None
-                and (now - self._last_packet_at).total_seconds() > CONNECTION_TIMEOUT_SECONDS
-            ):
-                self._set_connected(False)
         except Exception as exc:
             self._handle_runtime_exception(exc)
             return
@@ -580,8 +589,19 @@ class BackendWorker(QObject):
 
     def _set_connected(self, connected: bool) -> None:
         if not connected and self._connected and self._runtime is not None:
-            self._disarm_control("wsjtx_offline", "BackendWorker._set_connected")
-            self._runtime.clear_finalization("WSJT-X connection lost")
+            runtime = self._runtime
+            tx_risk = runtime.status.tx_enabled or runtime.status.transmitting or runtime._pending_atu100_tune is not None
+            if getattr(runtime.control, "armed", False) and tx_risk:
+                # The last endpoint is still available for the stop request.
+                try:
+                    runtime.fail_safe_disarm("wsjtx_offline", "BackendWorker._set_connected")
+                except Exception:
+                    LOGGER.exception("[GUI] WSJT-X outage: TX halt could not be confirmed")
+            else:
+                self._disarm_control("wsjtx_offline", "BackendWorker._set_connected")
+            runtime.wsjtx_disconnected()
+            self._last_packet_at = None
+            self.status_changed.emit(StatusView.from_status(self._runtime.status))
             self.armed_changed.emit(False)
         if connected != self._connected:
             self._connected = connected

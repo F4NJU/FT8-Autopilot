@@ -345,6 +345,34 @@ class AutopilotRuntime(
         distance, bearing = result
         return f"~{distance} km ~{bearing}°"
 
+    def wsjtx_disconnected(self) -> None:
+        """Drop stale WSJT-X state while keeping learned profiles and SWR exclusions."""
+        self.cancel_swr_recovery()
+        if isinstance(self.control, WsjtxUdpControl):
+            for instance in self.control.forget_sessions():
+                self.engine.invalidate_instance_decodes(instance)
+        self._clear_epochs.clear()
+        self.engine.abort_qso("WSJT-X connection lost")
+        self.engine.clear_candidates()
+        self.finalization.close("WSJT-X connection lost")
+        self.invalidate_tx_audio_attenuation_state("WSJT-X connection lost")
+        self._last_heartbeat_at = None
+        self.ap1_controls_available = False
+        self.wsjtx_revision = ""
+        self.status = WsjtxStatus()
+        self._last_reported_band = None
+        self.current_tx_first = self.requested_tx_period = None
+        self._pending_dial_frequency = self._pending_ftx1_band_change = None
+        self._pending_ftx1_profile_apply = self._pending_ftx1_profile_save_band = None
+        self._pending_atu100_tune = self._pending_watchdog_halt = None
+        self._wsjtx_watchdog_active.clear()
+        self._band_resume_at = self._band_resume_band = None
+        self._forced_band_hop_pending_band = self._forced_band_hop_dwell_started_at = None
+        self._hamlib_tx_active = False
+        self._hamlib_alc_samples.clear()
+        self._hamlib_power_samples.clear()
+        self._hamlib_high_swr_samples = 0
+
     def arm_control(self) -> bool:
         """Arm the live UDP control adapter on an explicit GUI request."""
         LOGGER.info("[RUNTIME] ARM request received")

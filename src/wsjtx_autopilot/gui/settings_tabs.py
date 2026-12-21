@@ -29,6 +29,7 @@ from wsjtx_autopilot.logging_setup import current_logging_session, export_diagno
 
 from .settings_pages import SettingsPage, hint
 from .settings_widgets import _activity_policy_combo, _path_picker
+from .station_tools import DiagnosticDialog, HistoryDialog
 from .window_frame import Prompt
 
 LOGGER = logging.getLogger(__name__)
@@ -511,8 +512,12 @@ class SettingsTabsMixin:
         self.retry_logs = QPushButton("Réessayer les envois non confirmés")
         self.retry_logs.setAutoDefault(False)
         form.addRow(self.logbook_status)
+        self.history_button = QPushButton("Historique des envois")
+        self.history_button.clicked.connect(self._history)
+        form.addRow(self.history_button)
         form.addRow(self.retry_logs)
         self.log_queue = getattr(self.parent(), "logbooks", None)
+        self.history_button.setEnabled(self.log_queue is not None)
         if self.log_queue:
             self.log_queue.changed.connect(self._logbook_status)
             self.retry_logs.clicked.connect(self._retry_logs)
@@ -528,8 +533,26 @@ class SettingsTabsMixin:
         self.retry_logs.setVisible(bool(queue and queue.failure_count))
         self.retry_logs.setEnabled(bool(queue and not queue.active))
 
+    def _history(self):
+        if self.log_queue is None:
+            return
+        if self._values() != self._initial:
+            Prompt.warning(self, "Carnets", "Applique d’abord les changements de préférences.")
+            return
+        dialog = HistoryDialog(self, self.log_queue)
+        dialog.exec()
+        dialog.deleteLater()
+
+    def _check_station(self):
+        if self._values() != self._initial:
+            Prompt.warning(self, "Diagnostic", "Applique d’abord les changements de préférences.")
+            return
+        dialog = DiagnosticDialog(self, getattr(self.parent(), "_worker", None), self._settings)
+        dialog.exec()
+        dialog.deleteLater()
+
     def _retry_logs(self):
-        if self.settings() != self._settings:
+        if self._values() != self._initial:
             Prompt.warning(self, "Carnets", "Applique d’abord les changements de préférences.")
             return
         answer = Prompt.question(self, "Carnets", "Vérifie les carnets avant de renvoyer les QSO non confirmés. Continuer ?",
@@ -552,7 +575,10 @@ class SettingsTabsMixin:
         form.addRow("Fichier ADIF", _path_picker(self, self.adif_path, "ADIF (*.adi *.adif);;Tous les fichiers (*)"))
         form.addRow("Fichier cty.dat", _path_picker(self, self.cty_path, "CTY (*.dat);;Tous les fichiers (*)"))
 
-        form = page.group("Diagnostic", "journaux logs export zip debug traces")
+        form = page.group("Diagnostic", "journaux logs export zip debug traces test station WSJT-X Hamlib tuner QRZ Wavelog TQSL")
+        self.diagnostic_button = QPushButton("Tester la station")
+        self.diagnostic_button.clicked.connect(self._check_station)
+        form.addRow(self.diagnostic_button)
         self.logging_level = _choice([("Normal", "normal"), ("Détaillé", "debug")], s.logging_level)
         form.addRow("Niveau de détail", self.logging_level)
         session = current_logging_session()

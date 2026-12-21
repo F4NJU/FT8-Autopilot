@@ -6,7 +6,7 @@ import logging
 import sqlite3
 import time
 from contextlib import closing, contextmanager
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from ipaddress import ip_address
 from pathlib import Path
 
@@ -31,24 +31,74 @@ RESULTS = {
 SUCCESS = {"ok", "sent", "duplicate"}
 
 
+@dataclass(frozen=True)
+class HistoryEntry:
+    target: str
+    contact: str
+    kind: str
+    state: str
+    result: str
+    retryable: bool
+
+
 class Outbox:
     def __init__(self, path: Path):
         self.path = path
+        self._ready = False
 
     @contextmanager
     def connect(self):
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with closing(sqlite3.connect(self.path, timeout=0.25)) as db, db:
-            db.execute("""CREATE TABLE IF NOT EXISTS jobs (
-                target TEXT, contact TEXT, adif TEXT, state TEXT DEFAULT 'pending', updated INTEGER DEFAULT 0,
-                PRIMARY KEY (target, contact))""")
-            db.execute("CREATE INDEX IF NOT EXISTS dispatch ON jobs(target, state)")
+            if not self._ready:
+                db.execute("BEGIN IMMEDIATE")
+                db.execute("""CREATE TABLE IF NOT EXISTS jobs (
+                    target TEXT, contact TEXT, adif TEXT, state TEXT DEFAULT 'pending', updated INTEGER DEFAULT 0,
+                    kind TEXT DEFAULT '', result TEXT DEFAULT '', PRIMARY KEY (target, contact))""")
+                columns = {row[1] for row in db.execute("PRAGMA table_info(jobs)")}
+                for name in ("kind", "result"):
+                    if name not in columns:
+                        db.execute(f"ALTER TABLE jobs ADD COLUMN {name} TEXT DEFAULT ''")
+                db.execute("CREATE INDEX IF NOT EXISTS dispatch ON jobs(target, state)")
+                db.commit()
+                self._ready = True
             yield db
 
     def enqueue(self, targets, key, adif):
         with self.connect() as db:
-            db.executemany("INSERT OR IGNORE INTO jobs(target,contact,adif) VALUES (?,?,?)",
-                           [(target, key, adif) for target in targets])
+            db.executemany("INSERT OR IGNORE INTO jobs(target,contact,adif,kind) VALUES (?,?,?,?)",
+                           [(target, key, adif, targets[target].kind if isinstance(targets, dict) else "")
+                            for target in targets])
+
+    def history(self, targets, station, *, failed=False, offset=0, limit=50):
+        # The contact key is station|call|UTC|band|mode. No ADIF or credential is returned.
+        if not station or not self.path.is_file():
+            return []
+        rows = []
+        cutoff = int(time.time()) - 120
+        query = """SELECT target,contact,kind,state,result,updated FROM jobs
+                   WHERE substr(contact,1,instr(contact,'|')-1)=?"""
+        args = [station]
+        if failed:
+            query += " AND (state='failed' OR (state='sending' AND updated<?))"
+            args.append(cutoff)
+        query += " ORDER BY rowid DESC LIMIT ? OFFSET ?"
+        with self.connect() as db:
+            for target, key, kind, state, result, updated in db.execute(query, (*args, limit, offset)):
+                if target in targets:
+                    kind = targets[target].kind
+                if state == "sending" and updated < cutoff:
+                    state = "interrupted"
+                rows.append(HistoryEntry(target, key, kind, state, result,
+                                         target in targets and state in ("interrupted", "failed")))
+        return rows
+
+    def retry_one(self, target, key):
+        with self.connect() as db:
+            return db.execute("""UPDATE jobs SET state='pending', result=''
+                                 WHERE target=? AND contact=? AND adif IS NOT NULL
+                                 AND (state='failed' OR (state='sending' AND updated<?))""",
+                              (target, key, int(time.time()) - 120)).rowcount == 1
 
     def take(self, targets):
         with self.connect() as db:
@@ -65,10 +115,11 @@ class Outbox:
     def finish(self, target, key, result):
         with self.connect() as db:
             # Successful jobs only retain the identity needed to suppress a replay.
-            if result in SUCCESS:
-                db.execute("UPDATE jobs SET state='done', adif=NULL WHERE target=? AND contact=?", (target, key))
-            else:
-                db.execute("UPDATE jobs SET state='failed' WHERE target=? AND contact=?", (target, key))
+            state = "done" if result in SUCCESS else "failed"
+            db.execute("""UPDATE jobs SET state=?, result=?, updated=?,
+                       adif=CASE WHEN ?='done' THEN NULL ELSE adif END
+                       WHERE target=? AND contact=? AND state='sending'""",
+                       (state, result, int(time.time()), state, target, key))
 
     def failures(self, targets, retry=False):
         count = 0
@@ -166,6 +217,17 @@ class LogbookQueue(QObject):
     def storage_error(self):
         self.notice.emit(self.language("File des carnets inaccessible. Vérifie le disque et le journal WSJT-X."))
         LOGGER.warning("[LOGBOOK] cannot access local queue")
+
+    def retry_one(self, entry):
+        if self.closing or self.active or entry.target not in self.targets or not entry.retryable:
+            return False
+        try:
+            changed = self.outbox.retry_one(entry.target, entry.contact)
+        except sqlite3.Error:
+            self.storage_error()
+            return False
+        self.pump()
+        return changed
 
     def retry(self):
         if self.active or not self.targets:

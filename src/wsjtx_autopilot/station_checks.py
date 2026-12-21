@@ -1,0 +1,141 @@
+"""Read-only checks. Never pass remote responses, user tokens or filenames to the UI."""
+from __future__ import annotations
+
+import json
+import os
+import xml.etree.ElementTree as ET
+from dataclasses import dataclass, replace
+from pathlib import Path
+from urllib.error import HTTPError
+from urllib.parse import parse_qs, urlencode
+from urllib.request import Request, build_opener
+
+from . import logbooks
+from .config import UserSettings
+from .wavelog.client import WavelogV2Client
+
+
+@dataclass(frozen=True)
+class Check:
+    level: str
+    message: str
+    value: str = ""
+
+
+def radio_checks(runtime, connected: bool) -> dict[str, Check]:
+    """Run on the radio worker only. Do not disturb an armed or transmitting station."""
+    result = {"WSJT-X": Check("ok", "Liaison UDP active") if connected else Check("warn", "Aucun paquet récent")}
+    idle = Check("idle", "Contrôle radio désactivé")
+    result.update(Hamlib=idle, Tuner=idle)
+    if runtime is None or runtime.ftx1_band_drive is None or not runtime.config.ftx1_hamlib_enabled:
+        return result
+    if runtime.control.armed or runtime.status.transmitting or runtime._swr_recovery is not None:
+        busy = Check("idle", "Désarmer et attendre la réception")
+        result.update(Hamlib=busy, Tuner=busy)
+        return result
+    radio = runtime.ftx1_band_drive.cat
+    result.update(Hamlib=Check("warn", "Fréquence illisible"), Tuner=Check("idle", "Non vérifié"))
+    try:
+        frequency = radio.read_frequency()
+        if not frequency or frequency <= 0:
+            return result
+        result["Hamlib"] = Check("ok", "{} MHz", f"{frequency / 1e6:.6f}")
+        result["Tuner"] = Check("warn", "État de l’accordeur illisible")
+        state = radio.read_tuner_state()
+        if state is None:
+            return result
+        if not radio.is_ftx1:
+            result["Tuner"] = Check("ok", "Activé" if state else "Désactivé")
+            return result
+        prefix = radio.ftx1_tuner_prefix
+        code = f"AC{prefix}{state}"
+        if prefix not in ("00", "10") or state not in (0, 1, 3):
+            result["Tuner"] = Check("warn", "Mode non pris en charge · {}", code)
+        elif runtime.config.ftx1_tuner_path not in ("auto", prefix):
+            result["Tuner"] = Check("warn", "Accordeur différent du réglage · {}", code)
+        else:
+            label = "Interne (Optima) · {}" if prefix == "00" else "Externe · {}"
+            result["Tuner"] = Check("ok", label, code)
+    except Exception:
+        # A driver error should not escalate into a control command.
+        pass
+    return result
+
+
+def _read(request: Request) -> bytes:
+    with build_opener(logbooks._NoRedirect()).open(request, timeout=5) as response:
+        return response.read(512 * 1024)
+
+
+def check_wave(s: UserSettings) -> Check:
+    if not s.wavelog_api_token:
+        return Check("idle", "Jeton non renseigné")
+    only = replace(s, autolog_wave=True, autolog_wave_profile=max(1, s.autolog_wave_profile),
+                   autolog_lotw=False, autolog_qrz=False, autolog_udp=False, autolog_adif=False)
+    if problem := logbooks.validate(only):
+        return Check("warn", problem[1])
+    base = WavelogV2Client._normalize_base_url(s.wavelog_api_url)
+
+    def get(endpoint):
+        request = Request(base + "/" + endpoint, headers={
+            "Authorization": "Bearer " + s.wavelog_api_token, "Accept": "application/json",
+        })
+        return json.loads(_read(request))["data"]
+
+    scopes = set(get("token")["scopes"])
+    if "qso:write" not in scopes and "*" not in scopes:
+        return Check("warn", "Droit qso:write manquant")
+    if s.wavelog_unconfirmed_dxcc_only and "confirmation:read" not in scopes and "*" not in scopes:
+        return Check("warn", "Droit confirmation:read manquant")
+    if not s.autolog_wave_profile:
+        return Check("warn", "Jeton valide, profil non renseigné")
+    if "station:read" not in scopes and "*" not in scopes:
+        return Check("warn", "Jeton valide, profil non vérifié (station:read)")
+    for station in get("station"):
+        if int(station["id"]) == s.autolog_wave_profile:
+            if station["callsign"].upper() != s.local_callsign.strip().upper():
+                return Check("warn", "Indicatif de station différent")
+            return Check("ok", "Jeton et profil {} vérifiés", str(s.autolog_wave_profile))
+    return Check("warn", "Profil de station introuvable")
+
+
+def check_qrz(s: UserSettings) -> Check:
+    if not s.autolog_qrz_api_key:
+        return Check("idle", "Clé non renseignée")
+    body = urlencode({"KEY": s.autolog_qrz_api_key, "ACTION": "STATUS"}).encode()
+    response = parse_qs(_read(Request("https://logbook.qrz.com/api", data=body)).decode())
+    if response.get("RESULT") == ["OK"]:
+        return Check("ok", "Accès au carnet vérifié")
+    return Check("warn", "Vérifier la clé et les droits")
+
+
+def check_tqsl(s: UserSettings) -> Check:
+    exe = Path(s.autolog_tqsl_path or logbooks.tqsl_default())
+    if not exe.is_absolute() or exe.name.lower() not in ("tqsl", "tqsl.exe") or not exe.is_file():
+        return Check("warn", "Programme TQSL introuvable")
+    if not s.autolog_location:
+        return Check("idle", "TQSL détecté, station non renseignée")
+    folder = Path(os.environ["APPDATA"]) / "TrustedQSL" if os.name == "nt" else Path.home() / ".tqsl"
+    try:
+        locations = ET.parse(folder / "station_data")
+    except (OSError, ET.ParseError):
+        return Check("warn", "Stations TQSL illisibles")
+    for item in locations.iter("StationData"):
+        if item.get("name") == s.autolog_location:
+            if (item.findtext("CALL") or "").strip().upper() != s.local_callsign.strip().upper():
+                return Check("warn", "Indicatif de station différent")
+            return Check("ok", "Station locale vérifiée, signature non testée")
+    return Check("warn", "Profil de station introuvable")
+
+
+def safe_check(probe, settings) -> Check:
+    try:
+        return probe(settings)
+    except HTTPError as exc:
+        if exc.code in (401, 403):
+            return Check("warn", "Vérifier la clé et les droits")
+        return Check("warn", "Erreur HTTP {}", str(exc.code))
+    except OSError:
+        return Check("warn", "Service inaccessible")
+    except Exception:
+        return Check("warn", "Vérification impossible")
