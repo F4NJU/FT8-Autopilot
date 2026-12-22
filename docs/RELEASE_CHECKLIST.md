@@ -94,3 +94,10 @@ fichiers ci-dessus et des notes reprenant les changements réellement validés.
 - [ ] Après une attente désarmée supérieure à l’intervalle, vérifier au prochain armement volontaire que le délai repart en entier. Observer aussi le délai après un changement manuel et l’ordre programmé avec le filtre de propagation activé.
 - [ ] Lors d’un QSO normal, vérifier que la rotation attend la fin du TX et que **Dernier TX** conserve la fréquence de l’émission après changement de bande. Ne pas provoquer d’alerte SWR.
 - [ ] En simulation uniquement, refuser une commande de fréquence et omettre la confirmation WSJT-X. Vérifier le désarmement, le motif affiché et l’absence de nouvelle commande.
+
+### v1.0.14 WIP — régulation ALC
+
+- [ ] En réception, AutoPilot désarmé, vérifier l’atténuation WSJT-X et le profil de chaque bande utilisée avant de réactiver la régulation. Les anciennes valeurs sont conservées.
+- [ ] Lors d’un prochain QSO normal, comparer la puissance affichée par le poste à celle de **Journal et outils > Tester la station > Dernier TX**. Vérifier que le niveau ne change pas pendant le TX.
+- [ ] En simulation uniquement, rejouer trois séquences de 23 relevés à 0 W. Vérifier la demande d’arrêt et le désarmement dès le premier retour en réception, l’alerte en français et en anglais, l’absence de correction et la conservation du profil.
+- [ ] En simulation, vérifier qu’un zéro isolé en fin de TX ne désarme pas AutoPilot et que des mesures manquantes ne provoquent aucune hausse. Ne pas débrancher l’antenne pour reproduire le défaut.

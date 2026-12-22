@@ -268,6 +268,20 @@ indicatifs de station et ne contient ni clé de carnet ni commentaire ADIF.
 - régulation ALC et protection SWR lorsqu'elles sont compatibles avec la radio ;
 - affichage Discord, par exemple `FT8 - 40m` et `Working EA7CTA`.
 
+### Régulation du niveau audio
+
+AutoPilot ajuste le niveau après le retour en réception. Il faut au moins deux
+lectures simultanées de puissance (1 W ou plus) et d’ALC valides sur la même
+fréquence, représentant plus de la moitié des relevés. Sinon, le réglage
+et le profil de bande restent inchangés.
+
+Si Hamlib indique **0 W sur toute la séquence** (au moins trois relevés),
+AutoPilot affiche une alerte dans le panneau radio et dans **Tester la station**.
+Si la régulation ALC est activée et AutoPilot armé, il demande aussi l’arrêt
+du TX et se désarme. Une lecture à 0 W ne prouve pas une absence d’émission.
+Vérifiez la puissance au poste et l’atténuation mémorisée avant de réarmer.
+La mise à jour conserve les profils existants.
+
 ### Onglet Hunt
 
 L’onglet **Hunt** affiche les indicatifs spéciaux annoncés dont une activité

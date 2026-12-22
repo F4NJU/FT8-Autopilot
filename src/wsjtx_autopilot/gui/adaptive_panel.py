@@ -112,6 +112,8 @@ class AdaptivePanelMixin:
                 f"{radio_model} {t('en ligne' if ftx1.get('connected') else 'hors ligne')}",
                 f"ATT {att if att is not None else '—'}",
             ]
+            if ftx1.get("zero_watts"):
+                fields.insert(0, t("Dernier TX · 0 W mesuré sur toute la séquence"))
             if po is not None:
                 target = f"/{float(requested_po):.0f}" if requested_po is not None else ""
                 fields.append(f"PO {float(po):.1f}{target} W")

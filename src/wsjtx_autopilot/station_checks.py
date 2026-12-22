@@ -27,7 +27,7 @@ def radio_checks(runtime, connected: bool) -> dict[str, Check]:
     """Run on the radio worker only. Do not disturb an armed or transmitting station."""
     result = {"WSJT-X": Check("ok", "Liaison UDP active") if connected else Check("warn", "Aucun paquet récent")}
     result["Rotation"] = Check("idle", "Non vérifié")
-    result["LastTX"] = Check("idle", "Aucune mesure TX valide dans cette session")
+    result["LastTX"] = Check("idle", "Aucune mesure valide pour le dernier TX")
     status = getattr(runtime, "status", None)
     dial = getattr(status, "dial_frequency", None)
     if connected and dial:
@@ -38,7 +38,9 @@ def radio_checks(runtime, connected: bool) -> dict[str, Check]:
         _, (message, value) = runtime.rotation_status(runtime._last_runtime_at or datetime.now(timezone.utc))
         warning = runtime._rotation_error or runtime._blocked_band_drive_change or runtime._hamlib_swr_fault_latched
         result["Rotation"] = Check("warn" if warning else "idle", message, value)
-    if connected and (measurement := getattr(runtime, "last_tx_measurement", None)):
+    if connected and getattr(runtime, "last_tx_zero_watts", False):
+        result["LastTX"] = Check("warn", "Dernier TX · 0 W mesuré sur toute la séquence")
+    elif connected and (measurement := getattr(runtime, "last_tx_measurement", None)):
         at, hz, median, peak, watts = measurement
         details = f"{at.astimezone(timezone.utc):%H:%M:%S} UTC · {hz / 1e6:.6f} MHz · {watts:.1f} W"
         result["LastTX"] = Check("warn" if peak >= runtime.config.ftx1_swr_limit else "idle",

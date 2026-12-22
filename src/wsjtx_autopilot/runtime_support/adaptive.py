@@ -117,6 +117,7 @@ class AdaptiveMixin:
                     "swr_protection": self.last_hamlib_swr_protection,
                     "power_watts": self.last_hamlib_power_watts,
                     "requested_power_watts": self.last_hamlib_requested_power_watts,
+                    "zero_watts": self.last_tx_zero_watts,
                     "swr_fault": self._hamlib_swr_fault_latched,
                 }
             )

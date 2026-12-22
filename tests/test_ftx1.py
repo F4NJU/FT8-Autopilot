@@ -374,8 +374,6 @@ def test_hamlib_alc_regulation_increases_and_decreases_drive_after_tx() -> None:
     for measured_alc, measured_power, expected in (
         (0.35, 20.0, 103),
         (0.0, 20.0, 97),
-        (0.15, 0.0, 88),
-        (0.0, 0.0, 88),
     ):
         cat = FakeCat(35, alc=measured_alc, swr=1.2, power=measured_power)
         transport = FakeTransport()
@@ -406,6 +404,111 @@ def test_hamlib_alc_regulation_increases_and_decreases_drive_after_tx() -> None:
         assert controller.profiles["20m"].tx_audio_attenuation == expected
 
 
+def _drive_station(*, armed=True, enabled=True):
+    cat = FakeHamlibCat()
+    cat.frequency = 7_074_000
+    transport = FakeTransport()
+    drive = FTX1BandDriveController(cat, {"40m": {"usb_mod_gain": 35, "tx_audio_attenuation": 42}})
+    runtime = AutopilotRuntime(
+        AppConfig(
+            ftx1_hamlib_enabled=True, ftx1_meter_poll_seconds=0.2, ftx1_alc_control_enabled=enabled,
+            ftx1_alc_minimum=0.23, ftx1_alc_maximum=0.30, ftx1_alc_attenuation_step=3,
+        ),
+        control=WsjtxUdpControl(transport, 15, armed=armed),
+        ftx1_band_drive=drive,
+    )
+    runtime.current_tx_audio_attenuation = 42
+    return runtime, cat, transport
+
+
+def _drive_period(runtime, cat, readings, *, start=NOW, rx_dial=7_074_000):
+    runtime.handle(heartbeat(), start, ENDPOINT)
+    runtime.handle(status(7_074_000, transmitting=True), start, ENDPOINT)
+    for i, (cat.power, cat.alc) in enumerate(readings):
+        runtime.handle(None, start + timedelta(seconds=1.6 + i * 0.5), ENDPOINT)
+    runtime.handle(status(rx_dial), start + timedelta(seconds=2 + len(readings) * 0.5), ENDPOINT)
+
+
+def test_zero_watts_replay_stops_once_and_never_raises_drive():
+    from wsjtx_autopilot.station_checks import radio_checks
+
+    runtime, cat, transport = _drive_station()
+    cat.swr = 1.0
+    runtime.last_tx_measurement = (NOW, 7_074_000, 1.0, 1.1, 45.0)
+    for i in range(3):
+        _drive_period(runtime, cat, [(0.0, 0.234375)] * 23, start=NOW + timedelta(seconds=i * 30))
+        assert not runtime.control.armed
+        assert runtime.pending_tx_audio_attenuation is None
+        assert runtime._pending_alc_profile_band is None
+        assert runtime.current_tx_audio_attenuation == 42
+        assert runtime.ftx1_band_drive.profiles["40m"].tx_audio_attenuation == 42
+        assert runtime.last_tx_measurement is None
+        assert runtime.adaptive_snapshot()["ftx1"]["zero_watts"]
+    assert cat.power_reads == 69
+    assert cat.ptt_stops == 1 and not cat.tune_started
+    packets = [parse_datagram(data).header.packet_type for data, _ in transport.sent]
+    assert packets.count(8) == 1 and 21 not in packets
+    check = radio_checks(runtime, True)["LastTX"]
+    assert check.level == "warn" and "0 W" in check.message
+    runtime.wsjtx_disconnected()
+    assert not runtime.last_tx_zero_watts
+
+
+@pytest.mark.parametrize("readings", [
+    [(0, 0)], [(0, 0.15)] * 2, [(0.5, 0.1)] * 3, [(None, 0.1)] * 4,
+    [(float("nan"), 0.0)] * 3, [(float("inf"), 0.1)] * 3, [(-1, 0.1)] * 3,
+    [(20, float("nan"))] * 3, [(20, -1)] * 3, [(20, None), (None, 0.1)] * 2,
+    [(0, 0.1), (20, 0.1)] * 2, [(20, 0.1), (20, 1.0), (20, 0.1)],
+])
+def test_unreliable_measurements_do_not_increase_drive_or_learn_a_profile(readings):
+    runtime, cat, _ = _drive_station()
+    runtime.current_tx_audio_attenuation = 53
+    _drive_period(runtime, cat, readings)
+    assert runtime.control.armed and not runtime.last_tx_zero_watts
+    assert runtime.pending_tx_audio_attenuation is None
+    assert runtime.ftx1_band_drive.profiles["40m"].tx_audio_attenuation == 42
+
+
+@pytest.mark.parametrize("armed,enabled", [(False, True), (True, False)])
+def test_passive_monitor_never_halts_or_learns(armed, enabled):
+    runtime, cat, transport = _drive_station(armed=armed, enabled=enabled)
+    runtime.current_tx_audio_attenuation = 53
+    _drive_period(runtime, cat, [(0.0, 0.1)] * 3)
+    assert runtime.last_tx_zero_watts
+    _drive_period(runtime, cat, [(46, 0.25)] * 3, start=NOW + timedelta(seconds=30))
+    assert not runtime.last_tx_zero_watts and runtime.last_tx_measurement[-1] == 46
+    assert runtime.control.armed == armed and cat.ptt_stops == 0
+    assert runtime.ftx1_band_drive.profiles["40m"].tx_audio_attenuation == 42
+    assert not any(parse_datagram(data).header.packet_type in (8, 21) for data, _ in transport.sent)
+
+
+def test_isolated_zero_at_ptt_release_allows_normal_correction():
+    runtime, cat, _ = _drive_station()
+    _drive_period(runtime, cat, [(20, 0.1)] * 3 + [(0, 0)])
+    assert runtime.control.armed and runtime.pending_tx_audio_attenuation == 39
+    assert runtime.last_tx_measurement[-1] == 20
+    assert not runtime.last_tx_zero_watts
+
+
+def test_rx_dial_change_discards_previous_band_samples():
+    runtime, cat, _ = _drive_station()
+    _drive_period(runtime, cat, [(20, 0.1)] * 3, rx_dial=14_074_000)
+    assert runtime.pending_tx_audio_attenuation is None
+    assert runtime.last_tx_measurement is None
+    assert "20m" not in runtime.ftx1_band_drive.profiles
+
+
+def test_disarm_before_attenuation_ack_preserves_profile():
+    runtime, cat, _ = _drive_station()
+    _drive_period(runtime, cat, [(20, 0.1)] * 3)
+    assert runtime.pending_tx_audio_attenuation == 39
+    runtime.control.disarm("operator")
+    runtime.handle(TxAudioAttenuationStatePacket(PacketHeader(3, 1, "WSJT-X"), 39), NOW + timedelta(seconds=4), ENDPOINT)
+    assert runtime.current_tx_audio_attenuation == 39
+    assert runtime._pending_alc_profile_band is None
+    assert runtime.ftx1_band_drive.profiles["40m"].tx_audio_attenuation == 42
+
+
 def test_hamlib_drive_keeps_current_setting_when_po_matches_requested_power() -> None:
     cat = FakeCat(35, alc=0.266, swr=1.0, power=46.5)
     transport = FakeTransport()
@@ -417,8 +520,8 @@ def test_hamlib_drive_keeps_current_setting_when_po_matches_requested_power() ->
     )
     runtime.current_tx_audio_attenuation = 32
     runtime.status.dial_frequency = 14_074_000
-    runtime._hamlib_alc_samples[:] = [0.266, 0.266, 0.281]
-    runtime._hamlib_power_samples[:] = [46.2, 46.5, 46.7]
+    runtime._tx_dial = runtime.status.dial_frequency
+    runtime._hamlib_drive_samples[:] = [(46.2, 0.266), (46.5, 0.266), (46.7, 0.281)]
     runtime.last_hamlib_requested_power_watts = 50.0
 
     runtime._finish_hamlib_alc_period()

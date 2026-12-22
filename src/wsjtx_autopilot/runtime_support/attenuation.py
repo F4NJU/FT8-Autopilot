@@ -6,6 +6,7 @@ import logging
 from datetime import datetime, timedelta, timezone
 
 from wsjtx_autopilot.control.wsjtx_udp import WsjtxUdpControl
+from wsjtx_autopilot.worked.bands import BandResolver
 
 LOGGER = logging.getLogger(__name__)
 _ATTENUATION_QUERY_INTERVAL = timedelta(seconds=2)
@@ -49,9 +50,12 @@ class AttenuationMixin:
             self.pending_tx_audio_attenuation = None
             self._tx_audio_attenuation_deadline = None
             LOGGER.info("[WSJTX] TX attenuation confirmed=%d", attenuation)
-            if self._pending_alc_profile_band is not None and self.ftx1_band_drive is not None:
-                self.ftx1_band_drive.update_profile_attenuation(self._pending_alc_profile_band, attenuation)
-                self._pending_alc_profile_band = None
+            band, self._pending_alc_profile_band = self._pending_alc_profile_band, None
+            if (band and self.ftx1_band_drive is not None and getattr(self.control, "armed", False)
+                    and self.config.ftx1_alc_control_enabled and not self.status.transmitting
+                    and not self._band_transition_pending() and self.status.dial_frequency
+                    and BandResolver().resolve(self.status.dial_frequency) == band):
+                self.ftx1_band_drive.update_profile_attenuation(band, attenuation)
         elif previous is not None and previous != attenuation:
             LOGGER.info("[WSJTX] Manual TX attenuation change %d -> %d", previous, attenuation)
         else:

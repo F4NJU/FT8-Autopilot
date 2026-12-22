@@ -962,6 +962,17 @@ def test_main_window_only_exposes_alc_learning_reset(tmp_path, monkeypatch) -> N
             }
         )
         assert not window.ftx1_status.isHidden()
+        normal = window._last_adaptive
+        warning = {**normal, "ftx1": {**normal["ftx1"], "zero_watts": True}}
+        window.language.choose("fr")
+        window._show_adaptive(warning)
+        assert "0 W mesuré sur toute la séquence" in window.ftx1_status.text()
+        window.language.choose("en")
+        window._show_adaptive(warning)
+        assert "0 W reported throughout" in window.ftx1_status.text()
+        window.language.choose("fr")
+        window._show_adaptive(normal)
+        assert "0 W mesuré" not in window.ftx1_status.text()
         assert window.save_ftx1_current_band_profile_button.isHidden()
         assert window.delete_ftx1_current_band_profile_button.isHidden()
         assert not window.reset_all_ftx1_band_profiles_button.isHidden()

@@ -192,12 +192,11 @@ class AutopilotRuntime(
         self._hamlib_next_meter_at: datetime | None = None
         self._hamlib_tx_started_at: datetime | None = None
         self._hamlib_tx_active = False
-        self._hamlib_alc_samples: list[float] = []
+        self._hamlib_drive_samples: list[tuple[float | None, float | None]] = []
         self._tx_readings: list[tuple[datetime, float, float]] = []
         self._tx_dial: int | None = None
         self.last_tx_measurement: tuple[datetime, int, float, float, float] | None = None
-        self._hamlib_power_samples: list[float] = []
-        self._hamlib_zero_power_samples = 0
+        self.last_tx_zero_watts = False
         self._hamlib_high_swr_samples = 0
         self._hamlib_swr_fault_latched = False
         self._swr_recovery: SwrRecovery | None = None
@@ -389,8 +388,8 @@ class AutopilotRuntime(
         self._tx_readings.clear()
         self.last_tx_measurement = None
         self._hamlib_tx_active = False
-        self._hamlib_alc_samples.clear()
-        self._hamlib_power_samples.clear()
+        self.last_tx_zero_watts = False
+        self._hamlib_drive_samples.clear()
         self._hamlib_high_swr_samples = 0
 
     def arm_control(self) -> bool:
