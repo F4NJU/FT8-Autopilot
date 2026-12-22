@@ -255,3 +255,112 @@ def test_reception_counts_per_minute_and_fairness_with_excluded_band(history):
         current = history.choose(BANDS, current, NOW, "FT8", {"20m": 10})
         route.append(current)
     assert route == ["15m", "40m", "20m"] * 2
+
+
+def test_learning_responds_to_completed_replies_without_waiting_for_tomorrow(history):
+    for i in range(6):
+        history.sent("DL1ABC", 7_074_000, "FT8", NOW - timedelta(seconds=70 - i))
+    assert history.choose(BANDS, "20m", NOW, "FT8", {"40m": 1}) == "15m"
+    history.sent("EA1ABC", 7_074_000, "FT8", NOW)
+    history.completed("EA1ABC", NOW, 21_074_000, "FT8")
+    assert history.report(NOW, 0).completed == 0
+    for _ in range(5):
+        history.sent("EA1ABC", 7_074_000, "FT8", NOW)
+        history.completed("EA1ABC", NOW, 7_074_000, "FT8")
+    assert history.choose(BANDS, "20m", NOW, "FT8", {}) == "40m"
+    history.visit("40m", BANDS)
+    assert history.choose(BANDS, "20m", NOW, "FT8", {}) == "15m"
+
+
+def test_recent_success_outranks_equal_old_results_with_mode_and_hour_isolation(history):
+    for frequency, days in [(7_074_000, 20), (21_074_000, 2)]:
+        when = NOW - timedelta(days=days)
+        for _ in range(4):
+            history.sent("DL1ABC", frequency, "FT8", when)
+            history.completed("DL1ABC", when)
+    history.visit("20m", BANDS)
+    assert history.choose(BANDS, "20m", NOW, "FT8", {}) == "15m"
+    assert history.choose(BANDS, "20m", NOW, "FT4", {}) == "40m"
+    assert history.choose(BANDS, "20m", NOW + timedelta(hours=1), "FT8", {}) == "40m"
+
+
+def test_report_distinguishes_contacts_calls_and_successful_replies(history, app):
+    from PySide6.QtCore import QObject, Signal
+
+    history.logged(contact().packet)
+    history.logged(contact(at="123000").packet)
+    history.logged(contact(at="130000", mode="FT4").packet)
+    history.sent("DL1ABC", 14_074_000, "FT8", NOW)
+    history.completed("DL1ABC", NOW)
+    history.sent("DL2ABC", 14_074_000, "FT8", NOW)
+    history.sent("K1ABC", 7_074_000, "FT4", NOW - timedelta(hours=1))
+    report = history.report(NOW, 0)
+    assert report.unique_calls == 1 and report.total == 3
+    assert report.modes == [("FT4", 1, 1, 1, 0), ("FT8", 2, 1, 2, 1)]
+    assert report.efficiency == [("11", 0, 1, 0), ("12", 2, 2, 1), ("13", 1, 0, 0)]
+
+    class Worker(QObject):
+        report_ready = Signal(int, object)
+
+        def station_report(self, days):
+            self.report_ready.emit(days, report)
+
+    parent, worker = QWidget(), Worker()
+    parent.language = Language()
+    dialog = operating_tools.ReportDialog(parent, worker)
+    dialog.group.setCurrentIndex(dialog.group.findData("efficiency"))
+    assert [dialog.table.item(i, 4).text() for i in range(3)] == ["0%", "50%", "—"]
+    parent.language.choose("en")
+    dialog.group.setCurrentIndex(dialog.group.findData("modes"))
+    assert dialog.table.horizontalHeaderItem(2).text() == "Unique calls"
+    assert dialog.table.item(1, 5).text() == "50%"
+    dialog.close()
+    parent.close()
+
+
+def test_restore_dialog_only_requests_selected_confirmed_band(app, monkeypatch):
+    from PySide6.QtCore import QObject, Signal
+
+    from wsjtx_autopilot.gui.drive_profiles import ProfilesDialog
+
+    class Worker(QObject):
+        profile_result = Signal(bool)
+        ftx1_band_profiles_changed = Signal(object)
+        armed_changed = Signal(bool)
+        restored = []
+        resets = []
+
+        def restore_profile(self, band, expected):
+            self.restored.append((band, expected))
+
+        def reset_all_ftx1_band_profiles(self):
+            self.resets.append(True)
+
+    parent, worker = QWidget(), Worker()
+    parent.language = Language()
+    parent._armed = False
+    parent._settings = UserSettings(ftx1_band_profiles={
+        "20m": {"tx_audio_attenuation": 45, "validated_attenuation": 42},
+        "40m": {"tx_audio_attenuation": 12},
+    })
+    dialog = ProfilesDialog(parent, worker)
+    dialog.table.selectRow(0)
+    assert not dialog.restore.isEnabled()
+    dialog.table.selectRow(1)
+    assert dialog.restore.isEnabled()
+    worker.armed_changed.emit(True)
+    assert not dialog.restore.isEnabled() and not dialog.reset.isEnabled()
+    worker.armed_changed.emit(False)
+    monkeypatch.setattr(dialog, "approved", lambda *_: False)
+    dialog.restore.click()
+    dialog.reset.click()
+    assert not worker.restored and not worker.resets
+    parent.language.choose("en")
+    assert dialog.table.horizontalHeaderItem(2).text() == "Verified ATT"
+    monkeypatch.setattr(dialog, "approved", lambda *_: True)
+    dialog.restore.click()
+    assert worker.restored == [("20m", 42)] and not dialog.restore.isEnabled()
+    worker.profile_result.emit(False)
+    assert dialog.restore.isEnabled() and "refused" in dialog.status.text()
+    dialog.close()
+    parent.close()

@@ -933,7 +933,7 @@ def test_main_window_displays_adaptive_state_and_emits_reset(tmp_path, monkeypat
         application.processEvents()
 
 
-def test_main_window_only_exposes_alc_learning_reset(tmp_path, monkeypatch) -> None:
+def test_main_window_keeps_alerts_visible_with_radio_details_collapsed(tmp_path, monkeypatch) -> None:
     monkeypatch.setenv("APPDATA", str(tmp_path / "Roaming"))
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "Local"))
     monkeypatch.setattr(Prompt, "critical", lambda *args: None)
@@ -941,12 +941,6 @@ def test_main_window_only_exposes_alc_learning_reset(tmp_path, monkeypatch) -> N
     store = SettingsStore(tmp_path / "settings.json")
     store.save(UserSettings(udp_port=0, ftx1_cat2_enabled=True, ftx1_cat2_confirmed_ftx1=True))
     window = MainWindow(store)
-    saves = []
-    deletes = []
-    resets = []
-    window.save_ftx1_current_band_profile_requested.connect(lambda: saves.append(True))
-    window.delete_ftx1_current_band_profile_requested.connect(lambda: deletes.append(True))
-    window.reset_all_ftx1_band_profiles_requested.connect(lambda: resets.append(True))
     application.processEvents()
     try:
         window._show_adaptive(
@@ -966,20 +960,18 @@ def test_main_window_only_exposes_alc_learning_reset(tmp_path, monkeypatch) -> N
         warning = {**normal, "ftx1": {**normal["ftx1"], "zero_watts": True}}
         window.language.choose("fr")
         window._show_adaptive(warning)
-        assert "0 W mesuré sur toute la séquence" in window.ftx1_status.text()
+        assert "0 W mesuré sur toute la séquence" in window.radio_warning.text()
         window.language.choose("en")
         window._show_adaptive(warning)
-        assert "0 W reported throughout" in window.ftx1_status.text()
+        assert "0 W reported throughout" in window.radio_warning.text()
         window.language.choose("fr")
         window._show_adaptive(normal)
-        assert "0 W mesuré" not in window.ftx1_status.text()
-        assert window.save_ftx1_current_band_profile_button.isHidden()
-        assert window.delete_ftx1_current_band_profile_button.isHidden()
-        assert not window.reset_all_ftx1_band_profiles_button.isHidden()
-        window.reset_all_ftx1_band_profiles_button.click()
-        assert saves == []
-        assert deletes == []
-        assert resets == [True]
+        assert window.radio_warning.isHidden()
+        assert window.radio_details.isHidden()
+        window.show_radio.click()
+        assert not window.radio_details.isHidden()
+        assert not window.profiles_button.isHidden()
+        assert not hasattr(window, "reset_all_ftx1_band_profiles_button")
     finally:
         window.close()
 
@@ -1003,9 +995,7 @@ def test_main_window_compact_layout_keeps_controls_and_working_status_readable(t
         assert [window.candidates.horizontalHeaderItem(column).text() for column in range(window.candidates.columnCount())] == ["CALL", "SNR", "DXCC", "CONT", "SCORE"]
         for label in (
             "Réinitialiser la stratégie",
-            "Enregistrer la bande actuelle",
-            "Supprimer le profil de bande",
-            "Effacer les profils ALC",
+            "Profils ALC",
         ):
             button = next(button for button in window.findChildren(type(window.arm_button)) if button.text() == label)
             assert button.minimumWidth() >= button.sizeHint().width()

@@ -1651,3 +1651,136 @@ def test_station_diagnostic_uses_complete_tx_window_and_keeps_original_dial():
     app.control.disarm("wsjtx_offline")
     app.wsjtx_disconnected()
     assert app.last_tx_measurement is None
+
+
+@pytest.mark.parametrize("ptt,fragment", [(False, "inactif"), (True, "actif,"), (None, "non confirmé")])
+def test_last_tx_explains_zero_output_and_only_samples_ptt_during_tx(ptt, fragment):
+    from wsjtx_autopilot.station_checks import radio_checks
+
+    runtime, cat, transport = _drive_station(armed=False)
+    probes = []
+
+    def read_ptt():
+        probes.append(runtime.status.transmitting)
+        return ptt
+
+    cat.read_ptt = read_ptt
+    _drive_period(runtime, cat, [(0, 0.234375)] * 23)
+    diagnosis = radio_checks(runtime, True)["TxDiagnosis"]
+    assert diagnosis.level == "warn" and fragment in diagnosis.message
+    assert "PO 0.0/50 W" in diagnosis.value and "ALC max. 0.23" in diagnosis.value
+    assert probes == [True] * 3 and not transport.sent and not cat.ptt_stops
+    runtime.wsjtx_disconnected()
+    assert runtime.last_tx_diagnosis is None
+
+
+def test_inconsistent_ptt_prevents_auto_drive_and_profile_learning():
+    runtime, cat, _ = _drive_station()
+    _drive_period(runtime, cat, [(22.0, 0.18)] * 12)
+    assert runtime.last_tx_diagnosis.contradictory
+    assert runtime.pending_tx_audio_attenuation is None
+    assert runtime.ftx1_band_drive.profiles["40m"].validated_attenuation is None
+
+
+def test_validated_level_survives_correction_restart_and_individual_restore(tmp_path):
+    from wsjtx_autopilot.config import SettingsStore, UserSettings
+
+    runtime, cat, transport = _drive_station()
+    cat.read_ptt = lambda: True
+    drive = runtime.ftx1_band_drive
+    drive.save_profile("20m", 0, 87)
+    store = SettingsStore(tmp_path / "settings.json")
+    drive._changed = lambda profiles: store.save(UserSettings(ftx1_band_profiles=profiles))
+    _drive_period(runtime, cat, [(47, 0.25)] * 10)
+    assert drive.profiles["40m"].validated_attenuation == 42
+    _drive_period(runtime, cat, [(22, 0.18)] * 10, start=NOW + timedelta(seconds=30))
+    assert runtime.pending_tx_audio_attenuation == 39
+    runtime.handle(TxAudioAttenuationStatePacket(PacketHeader(3, 1, "WSJT-X"), 39), NOW + timedelta(seconds=38), ENDPOINT)
+    data = store.load().ftx1_band_profiles
+    assert data["40m"] == {"tx_audio_attenuation": 39, "validated_attenuation": 42}
+    runtime.ftx1_band_drive = FTX1BandDriveController(cat, data)
+    transport.sent.clear()
+    assert not runtime.restore_ftx1_profile("40m", 42)
+    runtime.control.disarm("operator")
+    runtime.status.transmitting = True
+    assert not runtime.restore_ftx1_profile("40m", 42)
+    runtime.status.transmitting = False
+    assert not runtime.restore_ftx1_profile("20m", 87)
+    assert not runtime.restore_ftx1_profile("40m", 38)
+    assert runtime.restore_ftx1_profile("40m", 42)
+    assert runtime.ftx1_band_drive.profiles["40m"].tx_audio_attenuation == 42
+    assert runtime.ftx1_band_drive.profiles["20m"].tx_audio_attenuation == 87
+    assert not transport.sent and runtime.current_tx_audio_attenuation == 39
+
+
+def test_legacy_or_corrupt_reference_cannot_be_restored():
+    from wsjtx_autopilot.config import UserSettings
+
+    for ref in (False, None, -1, 451, "12"):
+        settings = UserSettings(ftx1_band_profiles={"40m": {"tx_audio_attenuation": 12, "validated_attenuation": ref}})
+        settings.normalize()
+        assert settings.ftx1_band_profiles["40m"] == {"tx_audio_attenuation": 12}
+        drive = FTX1BandDriveController(FakeCat(), settings.ftx1_band_profiles)
+        assert not drive.restore_validated("40m", 12)
+
+
+def test_drift_limit_blocks_drive_increase_but_allows_protective_reduction():
+    runtime, cat, _ = _drive_station()
+    cat.read_ptt = lambda: True
+    drive = runtime.ftx1_band_drive
+    drive.update_profile_attenuation("40m", 42, validated=True)
+    runtime.current_tx_audio_attenuation = 33
+    _drive_period(runtime, cat, [(20, 0.1)] * 10)
+    assert runtime.pending_tx_audio_attenuation is None
+    assert runtime.adaptive_snapshot()["ftx1"]["increase_blocked"]
+    runtime.current_tx_audio_attenuation = 12
+    _drive_period(runtime, cat, [(46, 0.25)] * 10, start=NOW + timedelta(seconds=30))
+    assert runtime.adaptive_snapshot()["ftx1"]["profile_warning"]
+    assert drive.profiles["40m"].tx_audio_attenuation == 42
+    _drive_period(runtime, cat, [(47, 1)] * 10, start=NOW + timedelta(seconds=60))
+    assert runtime.pending_tx_audio_attenuation == 15
+    runtime._observe_tx_audio_attenuation(15, NOW + timedelta(seconds=68))
+    assert drive.profiles["40m"].tx_audio_attenuation == 42
+    assert drive.profiles["40m"].validated_attenuation == 42
+
+
+def test_ptt_exception_and_missing_meter_do_not_create_reference():
+    runtime, cat, _ = _drive_station()
+
+    def fail():
+        raise TimeoutError()
+
+    cat.read_ptt = fail
+    _drive_period(runtime, cat, [(None, 0.24)] * 10)
+    assert "illisible" in runtime.last_tx_diagnosis.message
+    assert runtime.last_tx_diagnosis.warning
+    assert runtime.control.armed and runtime.pending_tx_audio_attenuation is None
+    assert runtime.ftx1_band_drive.profiles["40m"].validated_attenuation is None
+
+
+def test_reference_accepts_normal_peak_but_rejects_saturation_and_swr_spikes():
+    runtime, cat, _ = _drive_station()
+    cat.read_ptt = lambda: True
+    _drive_period(runtime, cat, [(46, 0.23), (46, 0.3125), (45, 0.24)])
+    drive = runtime.ftx1_band_drive
+    assert drive.profiles["40m"].validated_attenuation == 42
+    runtime.current_tx_audio_attenuation = 41
+    _drive_period(runtime, cat, [(46, 0.23), (46, 1.0), (45, 0.24)], start=NOW + timedelta(seconds=30))
+    assert drive.profiles["40m"].validated_attenuation == 42
+    swr = iter([1.2, 4.0, 1.2])
+    cat.read_swr = lambda: next(swr)
+    _drive_period(runtime, cat, [(46, 0.23)] * 3, start=NOW + timedelta(seconds=60))
+    assert drive.profiles["40m"].validated_attenuation == 42
+
+
+def test_untrusted_saved_profile_never_sent_to_ap1():
+    sent = []
+    drive = FTX1BandDriveController(
+        FakeCat(), {"40m": {"tx_audio_attenuation": 12, "validated_attenuation": 42}},
+        set_tx_audio_attenuation=lambda value: sent.append(value) or True,
+    )
+    assert not drive.apply_profile("40m", 55, force_attenuation=True)
+    assert not sent
+    assert drive.restore_validated("40m", 42)
+    assert drive.apply_profile("40m", 55)
+    assert sent == [42]

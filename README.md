@@ -210,7 +210,9 @@ avant de réarmer.
 Dans **Bandes > Propagation**, **Utiliser les résultats locaux par heure UTC** est activé
 par défaut. En mode **Selon l’activité**, AutoPilot combine les indicatifs récemment
 décodés avec les résultats de la même heure UTC et du même mode sur les 30 jours
-précédents (QSO, stations entendues par minute et réussite des réponses).
+précédents, session en cours comprise. La réussite des réponses et les QSO
+des sept derniers jours pèsent davantage. AutoPilot tient aussi compte du nombre
+de stations entendues par minute et limite le poids des très petits échantillons.
 Les bandes favorables passent en premier et chaque bande autorisée garde son tour.
 Les exclusions SWR, le canal secondaire et la rotation programmée restent prioritaires.
 Aucun accord n’est demandé lors d’un changement ordinaire de bande.
@@ -233,7 +235,9 @@ Aucun accord n’est demandé lors d’un changement ordinaire de bande.
 
 Le bouton **Bilan** ouvre les résultats de la session, du jour UTC ou des 7, 30 ou 90
 derniers jours. **Actualiser** recharge les résultats. Les vues détaillent les QSO
-par bande, pays ou entité DXCC, jour et heure UTC. Les meilleures ouvertures sont
+par bande, mode, pays ou entité DXCC, jour et heure UTC. Le bilan compte
+aussi les indicatifs distincts. Les vues par bande, mode et heure comparent
+les réponses envoyées, celles qui ont abouti et leur taux de réussite. Les meilleures ouvertures sont
 les douze créneaux d’une heure les plus productifs sur une même bande.
 Le DX maximal est estimé quand les deux locators sont disponibles.
 La réussite indique la part des réponses envoyées par AutoPilot qui ont abouti
@@ -281,6 +285,29 @@ Si la régulation ALC est activée et AutoPilot armé, il demande aussi l’arr�
 du TX et se désarme. Une lecture à 0 W ne prouve pas une absence d’émission.
 Vérifiez la puissance au poste et l’atténuation mémorisée avant de réarmer.
 La mise à jour conserve les profils existants.
+
+### Diagnostic du dernier TX et profils ALC
+
+Les alertes restent visibles sur la console lorsque **Détails radio** est fermé.
+**Tester la station** affiche le diagnostic de la dernière séquence observée,
+sans créer de journal des émissions. Le diagnostic rapproche le TX annoncé par
+WSJT-X de trois lectures PTT au maximum, de la puissance mesurée et demandée et
+du pic d’ALC. Deux lectures PTT inactives sans aucune lecture active sont requises
+pour signaler un PTT inactif. Une incohérence avec la puissance bloque la correction.
+
+Dans **Détails radio > Profils ALC**, chaque bande indique l’atténuation mémorisée
+et la dernière référence validée. Les anciens profils sont conservés sans référence
+inventée. Une confirmation de WSJT-X seule ne valide pas un niveau. La validation
+demande au moins trois paires de mesures exploitables, une puissance comprise
+entre 88 et 103 % de la consigne et une ALC maîtrisée avec régulation active.
+À partir de 12 unités d’écart avec la référence, AutoPilot signale la dérive,
+bloque une nouvelle hausse audio et préserve le profil. Une baisse du niveau
+audio reste possible pour limiter une surcharge.
+
+En réception, désarmer AutoPilot et couper **Enable Tx**. Sélectionner la bande
+et confirmer **Restaurer la bande sélectionnée**. La référence est recopiée dans
+le profil de cette seule bande. Elle prendra effet au prochain chargement du
+profil. Vérifier séparément le niveau en cours dans WSJT-X avant de réarmer.
 
 ### Onglet Hunt
 

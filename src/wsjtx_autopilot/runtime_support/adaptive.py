@@ -117,6 +117,8 @@ class AdaptiveMixin:
                     "swr_protection": self.last_hamlib_swr_protection,
                     "power_watts": self.last_hamlib_power_watts,
                     "requested_power_watts": self.last_hamlib_requested_power_watts,
+                    "increase_blocked": bool(current_band and self._blocked_alc_band == current_band),
+                    "tx_diagnosis": self.last_tx_diagnosis,
                     "zero_watts": self.last_tx_zero_watts,
                     "swr_fault": self._hamlib_swr_fault_latched,
                 }
@@ -308,7 +310,7 @@ class AdaptiveMixin:
             self.session_diagnostics.note(f"Écartée, déjà occupée : {event.station} ({reason})")
 
     def note_qso_completed(self, station: str) -> None:
-        self.history_event("completed", station, self._last_runtime_at)
+        self.history_event("completed", station, self._last_runtime_at, self.status.dial_frequency, self.status.mode)
         self.session_diagnostics.qso_completed += 1
         self.session_diagnostics.note(f"QSO terminé : {station}")
 

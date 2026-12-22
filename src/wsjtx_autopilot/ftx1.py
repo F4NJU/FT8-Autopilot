@@ -2,7 +2,7 @@
 
 import logging
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Callable, Protocol
 
 try:
@@ -12,6 +12,7 @@ except ImportError:  # pragma: no cover - exercised by packaged dependency check
 
 
 LOGGER = logging.getLogger(__name__)
+MAX_ATT_DEVIATION = 12
 FTX1_BANDS = ("160m", "80m", "60m", "40m", "30m", "20m", "17m", "15m", "12m", "10m", "6m")
 
 
@@ -20,9 +21,13 @@ class FTX1BandDriveProfile:
     band: str
     usb_mod_gain: int
     tx_audio_attenuation: int
+    validated_attenuation: int | None = None
 
     def to_settings(self) -> dict[str, int]:
-        return {"tx_audio_attenuation": self.tx_audio_attenuation}
+        result = {"tx_audio_attenuation": self.tx_audio_attenuation}
+        if self.validated_attenuation is not None:
+            result["validated_attenuation"] = self.validated_attenuation
+        return result
 
 
 class FTX1Serial(Protocol):
@@ -212,7 +217,10 @@ class FTX1BandDriveController:
 
     def save_profile(self, band: str, gain: int, attenuation: int) -> None:
         profile = self._validate_profile(band, gain, attenuation)
-        self.profiles[profile.band] = profile
+        previous = self.profiles.get(profile.band)
+        self.profiles[profile.band] = replace(
+            profile, validated_attenuation=previous.validated_attenuation if previous else None,
+        )
         self._notify()
         LOGGER.info("[FTX1] Saved manual band profile %s USB_GAIN=%d ATT=%d", profile.band, gain, attenuation)
 
@@ -223,6 +231,9 @@ class FTX1BandDriveController:
             return False
         if self._is_transmitting():
             LOGGER.warning("[FTX1] Manual band profile deferred: radio is transmitting")
+            return False
+        if self.anomalous(band, profile.tx_audio_attenuation):
+            LOGGER.warning("[BAND-DRIVE] Refusing anomalous stored profile for %s", band)
             return False
         if force_attenuation or current_attenuation != profile.tx_audio_attenuation:
             if self._set_tx_audio_attenuation is None or not self._set_tx_audio_attenuation(profile.tx_audio_attenuation):
@@ -238,14 +249,38 @@ class FTX1BandDriveController:
         LOGGER.info("[FTX1] Deleted manual band profile %s", band.lower())
         return True
 
-    def update_profile_attenuation(self, band: str, attenuation: int) -> None:
+    def anomalous(self, band: str, attenuation: int) -> bool:
+        profile = self.profiles.get(band.lower())
+        if profile is None or profile.validated_attenuation is None:
+            return False
+        return abs(attenuation - profile.validated_attenuation) >= MAX_ATT_DEVIATION
+
+    def unsafe_increase(self, band: str, current: int, requested: int) -> bool:
+        return (current - requested >= MAX_ATT_DEVIATION or self.anomalous(band, current)
+                or self.anomalous(band, requested))
+
+    def restore_validated(self, band: str, expected: int) -> bool:
+        """Restore only the stored profile. Never send live commands from this operation."""
+        profile = self.profiles.get(band)
+        if (self._is_transmitting() or profile is None or profile.validated_attenuation is None
+                or profile.validated_attenuation != expected or profile.tx_audio_attenuation == expected):
+            return False
+        self.profiles[band] = replace(profile, tx_audio_attenuation=expected)
+        self._notify()
+        return True
+
+    def update_profile_attenuation(self, band: str, attenuation: int, *, validated: bool = False) -> None:
         """Create or update the automatic ALC attenuation learned for a band."""
         normalized = band.lower()
         profile = self.profiles.get(normalized)
-        if profile is not None and profile.tx_audio_attenuation == attenuation:
+        if normalized not in FTX1_BANDS or self.anomalous(normalized, attenuation):
             return
-        legacy_gain = profile.usb_mod_gain if profile is not None else 0
-        self.profiles[normalized] = self._validate_profile(normalized, legacy_gain, attenuation)
+        reference = attenuation if validated else profile.validated_attenuation if profile else None
+        candidate = self._validate_profile(normalized, profile.usb_mod_gain if profile else 0, attenuation)
+        candidate = replace(candidate, validated_attenuation=reference)
+        if candidate == profile:
+            return
+        self.profiles[normalized] = candidate
         self._notify()
         LOGGER.info("[FTX1] Saved ALC-learned attenuation band=%s ATT=%d", normalized, attenuation)
 
@@ -265,6 +300,11 @@ class FTX1BandDriveController:
             "saved_usb_mod_gain": None,
             "saved_tx_audio_attenuation": profile.tx_audio_attenuation if profile else None,
             "profile_count": len(self.profiles),
+            "validated_attenuation": profile.validated_attenuation if profile else None,
+            "profile_warning": bool(profile and (
+                self.anomalous(profile.band, profile.tx_audio_attenuation)
+                or (current_attenuation is not None and self.anomalous(profile.band, current_attenuation))
+            )),
         }
 
     @staticmethod
@@ -283,11 +323,15 @@ class FTX1BandDriveController:
             if not isinstance(value, dict):
                 continue
             try:
-                profiles[band.lower()] = cls._validate_profile(
+                profile = cls._validate_profile(
                     band,
                     value.get("usb_mod_gain", 0),
                     value["tx_audio_attenuation"],
                 )
+                reference = value.get("validated_attenuation")
+                if type(reference) is int and 0 <= reference <= 450:
+                    profile = replace(profile, validated_attenuation=reference)
+                profiles[band.lower()] = profile
             except (KeyError, TypeError, ValueError):
                 continue
         return profiles

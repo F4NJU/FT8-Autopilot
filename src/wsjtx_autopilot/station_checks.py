@@ -45,6 +45,9 @@ def radio_checks(runtime, connected: bool) -> dict[str, Check]:
         details = f"{at.astimezone(timezone.utc):%H:%M:%S} UTC · {hz / 1e6:.6f} MHz · {watts:.1f} W"
         result["LastTX"] = Check("warn" if peak >= runtime.config.ftx1_swr_limit else "idle",
                                  "SWR médian / max. · {}", f"{median:.2f} / {peak:.2f} · {details}")
+    result["TxDiagnosis"] = Check("idle", "Aucune mesure valide pour le dernier TX")
+    if connected and (tx := getattr(runtime, "last_tx_diagnosis", None)):
+        result["TxDiagnosis"] = Check("warn" if tx.warning else "ok", tx.message, tx.details)
     idle = Check("idle", "Contrôle radio désactivé")
     result.update(Hamlib=idle, Tuner=idle)
     if runtime is None or runtime.ftx1_band_drive is None or not runtime.config.ftx1_hamlib_enabled:
@@ -52,7 +55,7 @@ def radio_checks(runtime, connected: bool) -> dict[str, Check]:
     if not connected or not dial:
         result.update(Hamlib=Check("idle", "En attente de la fréquence WSJT-X"), Tuner=Check("idle", "Non vérifié"))
         return result
-    if (runtime.control.armed or runtime.status.transmitting or getattr(status, "tx_enabled", False)
+    if (getattr(runtime.control, "armed", False) or runtime.status.transmitting or getattr(status, "tx_enabled", False)
             or runtime._swr_recovery is not None or getattr(runtime, "_pending_dial_frequency", None) is not None
             or getattr(runtime, "_pending_atu100_tune", None) is not None):
         busy = Check("idle", "Désarmer et attendre la réception")

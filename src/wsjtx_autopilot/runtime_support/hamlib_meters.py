@@ -7,6 +7,7 @@ import math
 import statistics
 from datetime import datetime, timedelta
 
+from wsjtx_autopilot.tx_diagnostics import POWER_HIGH, POWER_LOW, diagnose_tx, valid_pairs
 from wsjtx_autopilot.worked.bands import BandResolver
 
 LOGGER = logging.getLogger(__name__)
@@ -46,6 +47,9 @@ class HamlibMetersMixin:
             self._hamlib_tx_started_at = now
             self._hamlib_next_meter_at = now + timedelta(seconds=1.5)
             self._hamlib_drive_samples.clear()
+            self._tx_ptt.clear()
+            self._tx_initial_att = self.current_tx_audio_attenuation
+            self._next_ptt_sample = self._hamlib_next_meter_at
             self._hamlib_high_swr_samples = 0
             read_requested_power = getattr(controller.cat, "read_requested_power_watts", None)
             self.last_hamlib_requested_power_watts = (
@@ -89,12 +93,27 @@ class HamlibMetersMixin:
             self._hamlib_high_swr_samples = 0
         if self._hamlib_high_swr_samples >= self.config.ftx1_swr_trip_samples:
             self._trip_hamlib_swr(float(swr), now)
+            return
+        # Probe after SWR protection, away from PTT edges and at most three times.
+        read_ptt = getattr(cat, "read_ptt", None)
+        if (self._tx_dial and callable(read_ptt) and len(self._tx_ptt) < 3
+                and self._next_ptt_sample and now >= self._next_ptt_sample):
+            self._next_ptt_sample = now + timedelta(seconds=2)
+            try:
+                self._tx_ptt.append(read_ptt())
+            except (OSError, ValueError):
+                self._tx_ptt.append(None)
 
     def _finish_hamlib_alc_period(self) -> None:
         readings, self._hamlib_drive_samples = self._hamlib_drive_samples, []
         self.last_tx_zero_watts = False
+        self.last_tx_diagnosis = None
         if not self._tx_dial or self._swr_recovery is not None or self._hamlib_swr_fault_latched:
             return
+        self.last_tx_diagnosis = diagnose_tx(
+            self._tx_dial, readings, self._tx_ptt, self.last_hamlib_requested_power_watts,
+            max(0.32, self.config.ftx1_alc_maximum),
+        )
         self.last_tx_zero_watts = len(readings) >= 3 and all(power == 0 for power, _ in readings)
         if not self.config.ftx1_alc_control_enabled or not getattr(self.control, "armed", False):
             return
@@ -103,11 +122,13 @@ class HamlibMetersMixin:
             self.fail_safe_disarm("zero_power_readings", "HamlibMetersMixin._finish_hamlib_alc_period")
             return
         # A PTT edge can give an isolated zero. Require a majority of usable, simultaneous readings.
-        valid = [
-            (power, alc) for power, alc in readings
-            if power is not None and math.isfinite(power) and power >= 1.0
-            and alc is not None and math.isfinite(alc) and alc >= 0
-        ]
+        if self.last_tx_diagnosis.contradictory:
+            LOGGER.warning("[HAMLIB] Holding drive: inconsistent PTT and power readings")
+            return
+        if self.last_tx_measurement and self.last_tx_measurement[3] >= self.config.ftx1_swr_limit:
+            LOGGER.warning("[HAMLIB] Holding drive: SWR peak above limit")
+            return
+        valid = valid_pairs(readings)
         if len(valid) < 2 or len(valid) * 2 <= len(readings):
             LOGGER.info("[HAMLIB] Holding drive: usable TX samples=%d/%d", len(valid), len(readings))
             return
@@ -115,8 +136,15 @@ class HamlibMetersMixin:
             return
         power_samples, samples = zip(*valid)
         current = self.current_tx_audio_attenuation
+        if self._hamlib_tx_active and current != self._tx_initial_att:
+            LOGGER.warning("[HAMLIB] Holding drive: attenuation changed during TX")
+            return
         if current is None:
             LOGGER.warning("[HAMLIB] ALC correction skipped: WSJT-X attenuation is unknown")
+            return
+        band = BandResolver().resolve(self._tx_dial)
+        drive = self.ftx1_band_drive
+        if not band or drive is None:
             return
         step = self.config.ftx1_alc_attenuation_step
         measured_power = statistics.median(power_samples)
@@ -128,10 +156,10 @@ class HamlibMetersMixin:
         if measured > max(0.32, self.config.ftx1_alc_maximum):
             requested = min(450, current + step)
             direction = "reduce drive (ALC ceiling)"
-        elif power_ratio is not None and power_ratio > 1.03:
+        elif power_ratio is not None and power_ratio > POWER_HIGH:
             requested = min(450, current + step)
             direction = "reduce drive (PO above requested power)"
-        elif power_ratio is not None and power_ratio < 0.88 and measured <= self.config.ftx1_alc_maximum:
+        elif power_ratio is not None and power_ratio < POWER_LOW and measured <= self.config.ftx1_alc_maximum:
             requested = max(0, current - step)
             direction = "increase drive (PO below requested power)"
         elif power_ratio is not None:
@@ -143,18 +171,23 @@ class HamlibMetersMixin:
                 measured,
                 current,
             )
-            band = BandResolver().resolve(self.status.dial_frequency) if self.status.dial_frequency else None
-            if band is not None and self.ftx1_band_drive is not None:
-                self.ftx1_band_drive.update_profile_attenuation(band, current)
+            if (len(valid) >= 3 and not self.last_tx_diagnosis.warning
+                    and measured <= self.config.ftx1_alc_maximum
+                    and all(POWER_LOW <= power / requested_power <= POWER_HIGH for power in power_samples)):
+                drive.update_profile_attenuation(band, current, validated=True)
+                if self._blocked_alc_band == band and not drive.anomalous(band, current):
+                    self._blocked_alc_band = None
             return
         elif measured < self.config.ftx1_alc_minimum:
             requested = max(0, current - step)
             direction = "increase drive (ALC fallback)"
         else:
             LOGGER.info("[HAMLIB] ALC in target window median=%.3f attenuation=%d", measured, current)
-            band = BandResolver().resolve(self.status.dial_frequency) if self.status.dial_frequency else None
-            if band is not None and self.ftx1_band_drive is not None:
-                self.ftx1_band_drive.update_profile_attenuation(band, current)
+            return
+        # Always allow attenuation to increase to protect against overdrive.
+        if requested < current and drive.unsafe_increase(band, current, requested):
+            self._blocked_alc_band = band
+            LOGGER.warning("[HAMLIB] Drive increase blocked by validated %s profile", band)
             return
         if requested < current and max(samples) > max(0.32, self.config.ftx1_alc_maximum):
             LOGGER.warning("[HAMLIB] Drive increase blocked by ALC peak %.3f", max(samples))
@@ -175,5 +208,4 @@ class HamlibMetersMixin:
             direction,
         )
         if self.set_tx_audio_attenuation_confirmed(requested):
-            band = BandResolver().resolve(self.status.dial_frequency) if self.status.dial_frequency else None
             self._pending_alc_profile_band = band

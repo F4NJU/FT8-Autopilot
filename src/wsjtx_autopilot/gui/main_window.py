@@ -31,6 +31,7 @@ from wsjtx_autopilot.updates import UpdateRelease, feedback_issue_url, version_k
 
 from .activity_panel import ActivityPanelMixin
 from .adaptive_panel import AdaptivePanelMixin
+from .drive_profiles import ProfilesDialog
 from .hunt import HuntPanel, PskReporterMqttPoller, SpaceWeatherPoller, SpecialCallPoller, WavelogLotwPoller
 from .instruments import DecodeScale, UtcClock, symbol
 from .integrations import IntegrationPanelMixin
@@ -64,9 +65,6 @@ class MainWindow(
     ignore_requested = Signal(str)
     reset_adaptive_requested = Signal()
     reset_swr_safety_requested = Signal()
-    save_ftx1_current_band_profile_requested = Signal()
-    delete_ftx1_current_band_profile_requested = Signal()
-    reset_all_ftx1_band_profiles_requested = Signal()
     hunt_requested = Signal(object, str)
     hunt_stop_requested = Signal()
     special_calls_updated_requested = Signal(object)
@@ -132,9 +130,6 @@ class MainWindow(
         self.ignore_requested.connect(self._worker.ignore_station)
         self.reset_adaptive_requested.connect(self._worker.reset_adaptive_strategy)
         self.reset_swr_safety_requested.connect(self._worker.reset_swr_safety)
-        self.save_ftx1_current_band_profile_requested.connect(self._worker.save_ftx1_current_band_profile)
-        self.delete_ftx1_current_band_profile_requested.connect(self._worker.delete_ftx1_current_band_profile)
-        self.reset_all_ftx1_band_profiles_requested.connect(self._worker.reset_all_ftx1_band_profiles)
         self.hunt_requested.connect(self._worker.start_hunt)
         self.hunt_stop_requested.connect(self._worker.stop_hunt)
         self.special_calls_updated_requested.connect(self._worker.update_special_calls)
@@ -297,11 +292,20 @@ class MainWindow(
         reset_adaptive.clicked.connect(self.reset_adaptive_requested.emit)
         operational_row.addWidget(self.adaptive_status)
         operational_row.addWidget(self.tx_period_status)
-        operational_row.addWidget(self.next_band_status)
+        self.radio_details = QWidget()
+        details_layout = QVBoxLayout(self.radio_details)
+        details_layout.setContentsMargins(0, 0, 0, 0)
+        details_layout.setSpacing(3)
         operational_row.addStretch()
         operational_row.addWidget(reset_adaptive)
-        adaptive_layout.addLayout(operational_row)
+        details_layout.addLayout(operational_row)
+        self.show_radio = QPushButton("Détails radio")
+        self.show_radio.setCheckable(True)
+        self.show_radio.toggled.connect(self.radio_details.setVisible)
+        self.radio_details.hide()
         safety_row = QHBoxLayout()
+        safety_row.setSpacing(14)
+        safety_row.addWidget(self.next_band_status)
         safety_row.addWidget(self.opportunity_status, 1)
         self.excluded_bands = QLabel()
         self.excluded_bands.setWordWrap(True)
@@ -315,35 +319,28 @@ class MainWindow(
         self.reset_swr_safety_button.hide()
         self.reset_swr_safety_button.clicked.connect(self._confirm_reset_swr_safety)
         safety_row.addWidget(self.reset_swr_safety_button)
+        safety_row.addWidget(self.show_radio)
         adaptive_layout.addLayout(safety_row)
+        self.radio_warning = QLabel()
+        self.radio_warning.setWordWrap(True)
+        self.radio_warning.setTextFormat(Qt.TextFormat.PlainText)
+        self.radio_warning.setStyleSheet("color:#ffc681; font-weight:600;")
+        self.radio_warning.hide()
+        adaptive_layout.addWidget(self.radio_warning)
         self.ftx1_status = QLabel("")
         self.ftx1_status.setWordWrap(True)
         self.ftx1_status.setTextFormat(Qt.TextFormat.PlainText)
         self.ftx1_status.setObjectName("radioDetail")
         self.ftx1_status.hide()
-        self.save_ftx1_current_band_profile_button = QPushButton("SAVE CURRENT BAND")
-        self.save_ftx1_current_band_profile_button.clicked.connect(self.save_ftx1_current_band_profile_requested.emit)
-        self.save_ftx1_current_band_profile_button.setVisible(False)
-        self.delete_ftx1_current_band_profile_button = QPushButton("DELETE CURRENT BAND PROFILE")
-        self.delete_ftx1_current_band_profile_button.clicked.connect(self.delete_ftx1_current_band_profile_requested.emit)
-        self.delete_ftx1_current_band_profile_button.setVisible(False)
-        self.reset_all_ftx1_band_profiles_button = QPushButton("Effacer les profils ALC")
-        self.reset_all_ftx1_band_profiles_button.setToolTip("Réinitialiser l’apprentissage ALC de toutes les bandes")
-        self.reset_all_ftx1_band_profiles_button.clicked.connect(self.reset_all_ftx1_band_profiles_requested.emit)
-        self.reset_all_ftx1_band_profiles_button.setVisible(False)
+        self.profiles_button = QPushButton("Profils ALC")
+        self.profiles_button.clicked.connect(self._show_profiles)
+        self.profiles_button.hide()
         controls_row = QHBoxLayout()
         controls_row.addWidget(self.ftx1_status, 1)
-        self._profile_control_buttons = (
-            reset_adaptive,
-            self.save_ftx1_current_band_profile_button,
-            self.delete_ftx1_current_band_profile_button,
-            self.reset_all_ftx1_band_profiles_button,
-        )
-        for button in self._profile_control_buttons:
-            button.setSizePolicy(QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Preferred)
-            if button is not reset_adaptive:
-                controls_row.addWidget(button)
-        adaptive_layout.addLayout(controls_row)
+        controls_row.addWidget(self.profiles_button)
+        self._profile_control_buttons = (reset_adaptive, self.profiles_button)
+        details_layout.addLayout(controls_row)
+        adaptive_layout.addWidget(self.radio_details)
         layout.addWidget(adaptive)
 
         splitter = QSplitter(Qt.Orientation.Horizontal)
@@ -545,6 +542,14 @@ class MainWindow(
         if answer == QMessageBox.StandardButton.Yes:
             self.reset_swr_safety_requested.emit()
 
+    def _show_profiles(self):
+        if self._preview:
+            return
+        dialog = self.findChild(ProfilesDialog) or ProfilesDialog(self, self._worker)
+        dialog.showNormal()
+        dialog.raise_()
+        dialog.activateWindow()
+
     def _station_report(self):
         # Leave the disarm controls accessible while inspecting a report.
         dialog = self.findChild(ReportDialog)
@@ -650,8 +655,7 @@ class MainWindow(
     def _update_ftx1_band_profiles(self, profiles: dict[str, dict[str, int]]) -> None:
         self._settings.ftx1_band_profiles = deepcopy(profiles)
         self._store.save(self._settings)
-        current_band = self.band_status.text().replace("BAND: ", "")
-        self.statusBar().showMessage(self.language("Profil {} enregistré", current_band), 5000)
+        self.statusBar().showMessage(self.language("Profils mis à jour"), 5000)
 
     def _selected_station(self) -> str | None:
         row = self.candidates.currentRow()

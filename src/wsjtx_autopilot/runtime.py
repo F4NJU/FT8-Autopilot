@@ -192,6 +192,11 @@ class AutopilotRuntime(
         self._hamlib_next_meter_at: datetime | None = None
         self._hamlib_tx_started_at: datetime | None = None
         self._hamlib_tx_active = False
+        self._blocked_alc_band: str | None = None
+        self._tx_initial_att: int | None = None
+        self._tx_ptt: list[bool | None] = []
+        self._next_ptt_sample: datetime | None = None
+        self.last_tx_diagnosis = None
         self._hamlib_drive_samples: list[tuple[float | None, float | None]] = []
         self._tx_readings: list[tuple[datetime, float, float]] = []
         self._tx_dial: int | None = None
@@ -387,6 +392,9 @@ class AutopilotRuntime(
         self._rotation_error = ""
         self._tx_readings.clear()
         self.last_tx_measurement = None
+        self.last_tx_diagnosis = None
+        self._tx_ptt.clear()
+        self._blocked_alc_band = None
         self._hamlib_tx_active = False
         self.last_tx_zero_watts = False
         self._hamlib_drive_samples.clear()
@@ -1234,9 +1242,25 @@ class AutopilotRuntime(
         band = BandResolver().resolve(self.status.dial_frequency) if self.status.dial_frequency else None
         return bool(self.ftx1_band_drive is not None and band is not None and self.ftx1_band_drive.delete_profile(band))
 
-    def reset_all_ftx1_band_profiles(self) -> None:
-        if self.ftx1_band_drive is not None:
-            self.ftx1_band_drive.reset_profiles()
+    def _profiles_editable(self) -> bool:
+        return bool(self.ftx1_band_drive and not getattr(self.control, "armed", False)
+                    and not self.status.transmitting and not self.status.tx_enabled
+                    and not self._band_transition_pending() and self._swr_recovery is None
+                    and self.pending_tx_audio_attenuation is None and not self._pending_ftx1_profile_save_band)
+
+    def restore_ftx1_profile(self, band: str, expected: int) -> bool:
+        if not self._profiles_editable() or not self.ftx1_band_drive.restore_validated(band, expected):
+            return False
+        if self._blocked_alc_band == band:
+            self._blocked_alc_band = None
+        return True
+
+    def reset_all_ftx1_band_profiles(self) -> bool:
+        if not self._profiles_editable():
+            return False
+        self.ftx1_band_drive.reset_profiles()
+        self._blocked_alc_band = None
+        return True
 
     def _disarm_control(self, reason: str, source: str) -> None:
         if isinstance(self.control, WsjtxUdpControl):

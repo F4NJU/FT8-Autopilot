@@ -102,7 +102,8 @@ class BandTransitionMixin:
             force_attenuation=pending.source == "forced",
         )
         if not applied:
-            if pending.source == "forced":
+            profile = self.ftx1_band_drive.profiles[pending.band.lower()]
+            if pending.source == "forced" or self.ftx1_band_drive.anomalous(pending.band, profile.tx_audio_attenuation):
                 self._block_for_unready_band_drive(pending, "destination drive profile could not be applied")
                 return
             self._finish_band_change(pending, self.status.period, now)

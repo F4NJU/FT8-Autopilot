@@ -81,13 +81,13 @@ class DiagnosticDialog(ToolDialog):
     request = Signal()
 
     def __init__(self, parent, worker, settings):
-        super().__init__(parent, "Diagnostic de la station", (700, 568))
+        super().__init__(parent, "Diagnostic de la station", (760, 630))
         self.body.addWidget(hint("Lecture seule. Aucun accord, aucune émission et aucun envoi de QSO."))
         self.rows = {}
         self.results = {}
-        self.radio_rows = ("WSJT-X", "Rotation", "Hamlib", "Tuner", "LastTX")
+        self.radio_rows = ("WSJT-X", "Rotation", "Hamlib", "Tuner", "LastTX", "TxDiagnosis")
         self.wave_upload = settings.autolog_wave
-        titles = {"Tuner": "Accordeur", "LastTX": "Dernier TX"}
+        titles = {"Tuner": "Accordeur", "LastTX": "Dernier TX", "TxDiagnosis": "Diagnostic TX"}
         for name in (*self.radio_rows, "Wavelog", "QRZ", "LoTW · TQSL"):
             row = QHBoxLayout()
             title = QLabel(titles.get(name, name))

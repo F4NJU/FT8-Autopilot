@@ -101,3 +101,11 @@ fichiers ci-dessus et des notes reprenant les changements réellement validés.
 - [ ] Lors d’un prochain QSO normal, comparer la puissance affichée par le poste à celle de **Journal et outils > Tester la station > Dernier TX**. Vérifier que le niveau ne change pas pendant le TX.
 - [ ] En simulation uniquement, rejouer trois séquences de 23 relevés à 0 W. Vérifier la demande d’arrêt et le désarmement dès le premier retour en réception, l’alerte en français et en anglais, l’absence de correction et la conservation du profil.
 - [ ] En simulation, vérifier qu’un zéro isolé en fin de TX ne désarme pas AutoPilot et que des mesures manquantes ne provoquent aucune hausse. Ne pas débrancher l’antenne pour reproduire le défaut.
+
+### v1.0.15 WIP — contrôles en station
+
+- [ ] En réception, ouvrir **Détails radio > Profils ALC**. Les profils existants sans référence doivent rester marqués **Non validé**. Vérifier le niveau actuel dans WSJT-X avant tout armement.
+- [ ] Sur un QSO normal, comparer **Tester la station > Diagnostic TX** avec les indications du poste. Contrôler le PTT, la fréquence, la puissance mesurée et demandée et le pic d’ALC. Ne pas provoquer de défaut ni de ROS élevé.
+- [ ] Après une séquence stable et une correction ultérieure, vérifier qu’une confirmation AP1 seule conserve la référence. Si une restauration est nécessaire, désarmer et couper **Enable Tx**. Vérifier que seule la bande choisie change et que le niveau actif reste intact.
+- [ ] En mode **Selon l’activité**, observer un tour complet. Vérifier le passage sur les bandes autorisées, les exclusions SWR, le respect du changement manuel et l’absence d’accord automatique. Contrôler séparément l’ordre en **Rotation programmée**.
+- [ ] Dans **Bilan**, comparer les QSO et les indicatifs uniques avec le carnet. Contrôler les réponses abouties par mode, bande et heure UTC. Vérifier l’affichage en français et anglais avec les détails radio repliés puis ouverts.

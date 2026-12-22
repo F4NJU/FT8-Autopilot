@@ -30,6 +30,9 @@ class Report:
     hours: list
     openings: list
     days: list
+    unique_calls: int
+    modes: list
+    efficiency: list
 
 
 class StationHistory:
@@ -87,6 +90,7 @@ class StationHistory:
         with self.db:
             self.db.execute("INSERT OR IGNORE INTO contacts VALUES(?,?,?,?,?,?,?,?,?)",
                             self._row(key, packet, BandResolver().resolve(packet.tx_frequency), self.session))
+            self.cache_key = None
 
     def sent(self, call, frequency, mode, now):
         band = BandResolver().resolve(frequency) if frequency else None
@@ -95,17 +99,21 @@ class StationHistory:
         with self.db:
             row = self.db.execute("INSERT INTO replies(station,session,utc,band,mode,call) VALUES(?,?,?,?,?,?)",
                                   (self.station, self.session, stamp(now), band, mode, call.upper()))
-            self.last_reply = (row.lastrowid, call.upper(), now)
+            self.last_reply = (row.lastrowid, call.upper(), now, band, mode)
+            self.cache_key = None
 
     def disconnected(self):
         self.last_reply = None
 
-    def completed(self, call, now):
+    def completed(self, call, now, frequency=None, mode=None):
         if (self.last_reply and self.last_reply[1] == call.upper() and now is not None
+                and (not frequency or BandResolver().resolve(frequency) == self.last_reply[3])
+                and (not mode or mode == self.last_reply[4])
                 and timedelta(0) <= now - self.last_reply[2] <= timedelta(minutes=15)):
             with self.db:
                 self.db.execute("UPDATE replies SET success=1 WHERE rowid=? AND session=?",
                                 (self.last_reply[0], self.session))
+            self.cache_key = None
             self.last_reply = None
 
     def heard(self, band, mode, call, now):
@@ -136,20 +144,28 @@ class StationHistory:
             self.db.close()
 
     def _learn(self, now, mode):
-        # Only prior UTC days are used as history. Live activity is applied separately.
-        date = stamp(now)[:10]
-        hour = stamp(now)[11:13]
-        key = date, hour, mode
+        # Compare like UTC hours and modes. The last seven days carry more weight.
+        current = stamp(now)
+        key = current[:16], mode
         if self.cache_key == key:
             return
-        params = (self.station, stamp(now - timedelta(days=30))[:10], date, hour, mode)
-        where = " WHERE station=? AND utc>=? AND utc<? AND substr(utc,12,2)=? AND mode=? GROUP BY band"
-        contacts = dict(self.db.execute("SELECT band,count(*) FROM contacts" + where, params))
+        start = stamp(now - timedelta(days=30))[:10]
+        recent = stamp(now - timedelta(days=7))
+        params = (self.station, start, current, current[11:13], mode)
+        where = " WHERE station=? AND utc>=? AND utc<=? AND substr(utc,12,2)=? AND mode=? GROUP BY band"
+        contacts = dict(self.db.execute(
+            "SELECT band,sum(CASE WHEN utc>=? THEN 1.0 ELSE 0.35 END) FROM contacts" + where, (recent, *params)))
         heard = dict(self.db.execute("SELECT band,avg(heard) FROM reception" + where, params))
-        replies = self.db.execute("SELECT band,count(*),sum(success) FROM replies" + where, params)
-        rates = {b: completed / (attempts + 3) for b, attempts, completed in replies}
-        self.weights = {b: min(contacts.get(b, 0), 12) + min(heard.get(b, 0), 20) / 4 + 8 * rates.get(b, 0)
-                        for b in contacts.keys() | heard.keys() | rates.keys()}
+        replies = self.db.execute(
+            "SELECT band,sum(CASE WHEN utc>=? THEN 1.0 ELSE 0.35 END),"
+            "sum(success * CASE WHEN utc>=? THEN 1.0 ELSE 0.35 END) FROM replies" + where,
+            (recent, recent, *params))
+        # Shrink small samples towards a neutral 1 in 4. A single win cannot dominate.
+        rates = {b: (wins - 0.25 * tries) / (tries + 4) for b, tries, wins in replies}
+        self.weights = {
+            b: min(contacts.get(b, 0), 8) * 0.5 + min(heard.get(b, 0), 20) / 5 + 16 * rates.get(b, 0)
+            for b in contacts.keys() | heard.keys() | rates.keys()
+        }
         self.cache_key = key
 
     def visit(self, band, allowed):
@@ -185,8 +201,13 @@ class StationHistory:
         bands, countries, hours, dates = Counter(), Counter(), Counter(), Counter()
         openings, attempts, completed = Counter(), Counter(), Counter()
         longest, band_dx = (0, ""), Counter()
-        for utc, call, band, country, km in self.db.execute(
-                "SELECT utc,call,band,country,km FROM contacts" + where, params):
+        unique, modes = set(), Counter()
+        mode_calls = defaultdict(set)
+        for utc, call, band, country, km, mode in self.db.execute(
+                "SELECT utc,call,band,country,km,mode FROM contacts" + where, params):
+            unique.add(call)
+            mode_calls[mode].add(call)
+            modes[mode] += 1
             bands[band] += 1
             countries[country] += 1
             dates[utc[:10]] += 1
@@ -195,12 +216,24 @@ class StationHistory:
             if km is not None:
                 longest = max(longest, (km, call))
                 band_dx[band] = max(band_dx[band], km)
-        for band, count, wins in self.db.execute(
-                "SELECT band,count(*),sum(success) FROM replies" + where + " GROUP BY band", params):
-            attempts[band], completed[band] = count, wins
+        mode_attempts, mode_wins = Counter(), Counter()
+        hourly_attempts, hourly_wins = Counter(), Counter()
+        for band, mode, hour, count, wins in self.db.execute(
+                "SELECT band,mode,substr(utc,12,2),count(*),sum(success) FROM replies"
+                + where + " GROUP BY band,mode,substr(utc,12,2)", params):
+            attempts[band] += count
+            completed[band] += wins
+            mode_attempts[mode] += count
+            mode_wins[mode] += wins
+            hourly_attempts[hour] += count
+            hourly_wins[hour] += wins
+        by_mode = [(m, modes[m], len(mode_calls[m]), mode_attempts[m], mode_wins[m])
+                   for m in sorted(modes.keys() | mode_attempts.keys())]
+        efficiency = [(h, hours[h], hourly_attempts[h], hourly_wins[h])
+                      for h in sorted(hours.keys() | hourly_attempts.keys())]
         by_band = [(b, bands[b], attempts[b], completed[b], band_dx[b])
                    for b in sorted(bands.keys() | attempts.keys(), key=lambda b: (-bands[b], b))]
         return Report(sum(bands.values()), sum(attempts.values()), sum(completed.values()), longest, by_band,
                       countries.most_common(), sorted(hours.items()),
                       [(dt, b, count) for (dt, b), count in openings.most_common(12)],
-                      sorted(dates.items(), reverse=True))
+                      sorted(dates.items(), reverse=True), len(unique), by_mode, efficiency)

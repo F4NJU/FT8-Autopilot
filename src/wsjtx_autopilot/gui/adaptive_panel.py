@@ -112,8 +112,6 @@ class AdaptivePanelMixin:
                 f"{radio_model} {t('en ligne' if ftx1.get('connected') else 'hors ligne')}",
                 f"ATT {att if att is not None else '—'}",
             ]
-            if ftx1.get("zero_watts"):
-                fields.insert(0, t("Dernier TX · 0 W mesuré sur toute la séquence"))
             if po is not None:
                 target = f"/{float(requested_po):.0f}" if requested_po is not None else ""
                 fields.append(f"PO {float(po):.1f}{target} W")
@@ -129,14 +127,25 @@ class AdaptivePanelMixin:
             }
             protection_text = protection_labels.get(str(ftx1.get("swr_protection") or "uncertain"), "protection SWR incertaine")
             fields.extend((t(protection_text), t("ATT mémorisée {}", saved_att) if saved_att is not None else t("Sans profil")))
+            warnings = []
+            if ftx1.get("increase_blocked"):
+                warnings.append(t("Hausse audio bloquée · Vérifier le profil ALC de {}", current_band))
+            elif ftx1.get("profile_warning"):
+                warnings.append(t("Écart d’ATT · Vérifier le profil ALC de {}", current_band))
+            if (tx := ftx1.get("tx_diagnosis")) is not None:
+                summary = t("Dernier TX") + " · " + t(tx.message, tx.details)
+                if tx.warning:
+                    warnings.append(summary)
+                else:
+                    fields.append(summary)
+            elif ftx1.get("zero_watts"):
+                warnings.append(t("Dernier TX · 0 W mesuré sur toute la séquence"))
+            self.radio_warning.setText("   ·   ".join(warnings))
+            self.radio_warning.setVisible(bool(warnings))
             self.ftx1_status.setText("  ·  ".join(fields))
             self.ftx1_status.setVisible(True)
-            self.save_ftx1_current_band_profile_button.setVisible(False)
-            self.delete_ftx1_current_band_profile_button.setVisible(False)
-            self.reset_all_ftx1_band_profiles_button.setVisible(True)
+            self.profiles_button.setVisible(True)
         else:
-            self.ftx1_status.setVisible(False)
-            self.save_ftx1_current_band_profile_button.setVisible(False)
-            self.delete_ftx1_current_band_profile_button.setVisible(False)
-            self.reset_all_ftx1_band_profiles_button.setVisible(False)
-
+            self.ftx1_status.hide()
+            self.profiles_button.hide()
+            self.radio_warning.hide()

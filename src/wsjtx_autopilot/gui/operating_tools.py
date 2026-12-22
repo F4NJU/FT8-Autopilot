@@ -52,8 +52,9 @@ def periods(session=False):
 class ReportDialog(ToolDialog):
     requested = Signal(int)
     groups = {
-        "bands": ("Bande", "QSO", "Réponses", "Réussite", "DX max. • km"),
-        "hours": ("Heure UTC", "QSO"),
+        "bands": ("Bande", "QSO", "Réponses", "Abouties", "Réussite", "DX max. • km"),
+        "modes": ("Mode", "QSO", "Indicatifs", "Réponses", "Abouties", "Réussite"),
+        "efficiency": ("Heure UTC", "QSO", "Réponses", "Abouties", "Réussite"),
         "countries": ("Pays / entité DXCC", "QSO"),
         "openings": ("Date et heure UTC", "Bande", "QSO"),
         "days": ("Date UTC", "QSO"),
@@ -64,7 +65,7 @@ class ReportDialog(ToolDialog):
         self.report = None
         self.period = periods(True)
         self.group = QComboBox()
-        for label, key in (("Par bande", "bands"), ("Par heure", "hours"), ("Par pays", "countries"),
+        for label, key in (("Par bande", "bands"), ("Par mode", "modes"), ("Par heure", "efficiency"), ("Par pays", "countries"),
                            ("Meilleures ouvertures", "openings"), ("Par jour", "days")):
             self.group.addItem(label, key)
         top = QHBoxLayout()
@@ -77,7 +78,7 @@ class ReportDialog(ToolDialog):
         self.body.addLayout(top)
         layout = QHBoxLayout()
         self.cards = []
-        for _ in range(4):
+        for _ in range(5):
             card = QLabel()
             card.setObjectName("status")
             card.setTextFormat(Qt.TextFormat.PlainText)
@@ -126,9 +127,10 @@ class ReportDialog(ToolDialog):
             return f"{wins / tries:.0%}" if tries else "—"
 
         km, call = r.farthest
-        captions = ("QSO", "Pays / DXCC", "Réussite", "DX max.")
-        values = (r.total, sum(name != "unknown" for name, _ in r.countries),
-                  rate(r.completed, r.attempts), f"{call} · {km} km" if call else "—")
+        captions = ("QSO", "Indicatifs", "Pays / DXCC", "Réussite", "DX max.")
+        success = f"{r.completed}/{r.attempts} · {rate(r.completed, r.attempts)}" if r.attempts else "—"
+        values = (r.total, r.unique_calls, sum(name != "unknown" for name, _ in r.countries),
+                  success, f"{call} · {km} km" if call else "—")
         for card, caption, value in zip(self.cards, captions, values):
             card.setText(f"{self.language(caption)}\n{value}")
             card.setToolTip(card.text())
@@ -137,8 +139,12 @@ class ReportDialog(ToolDialog):
         for i, row in enumerate(rows):
             if key == "bands":
                 band, n, tries, wins, distance = row
-                row = band, n, tries, rate(wins, tries), distance or "—"
-            elif key in ("hours", "openings"):
+                row = band, n, tries, wins, rate(wins, tries), distance or "—"
+            elif key == "modes":
+                row = (*row, rate(row[-1], row[-2]))
+            elif key == "efficiency":
+                row = (row[0] + ":00", *row[1:], rate(row[-1], row[-2]))
+            elif key == "openings":
                 row = (row[0] + ":00", *row[1:])
             elif key == "countries":
                 row = (self.language("Inconnu" if row[0] == "unknown" else row[0]), row[1])
@@ -153,8 +159,8 @@ class ReportDialog(ToolDialog):
             text = "Aucune donnée sur cette période."
         elif key == "openings":
             text = "Les 12 créneaux d’une heure avec le plus de QSO sur une même bande."
-        elif key == "hours":
-            text = "QSO cumulés par heure UTC sur toute la période."
+        elif key in ("efficiency", "modes"):
+            text = "QSO du carnet et indicatifs uniques. La réussite mesure les réponses AutoPilot abouties sur le total envoyé."
         else:
             text = "Réussite des réponses AutoPilot uniquement. Distances estimées à partir des deux locators."
         self.note.setText(self.language(text))

@@ -53,6 +53,7 @@ class BackendWorker(QObject):
     diagnostics_changed = Signal(object)
     station_checked = Signal(object)
     report_ready = Signal(int, object)
+    profile_result = Signal(bool)
 
     def __init__(self, settings: UserSettings) -> None:
         super().__init__()
@@ -314,10 +315,13 @@ class BackendWorker(QObject):
         if self._runtime is not None:
             self._runtime.delete_ftx1_current_band_profile()
 
+    @Slot(str, int)
+    def restore_profile(self, band, expected):
+        self.profile_result.emit(bool(self._runtime and self._runtime.restore_ftx1_profile(band, expected)))
+
     @Slot()
     def reset_all_ftx1_band_profiles(self) -> None:
-        if self._runtime is not None:
-            self._runtime.reset_all_ftx1_band_profiles()
+        self.profile_result.emit(bool(self._runtime and self._runtime.reset_all_ftx1_band_profiles()))
 
     @Slot(object, str)
     def start_hunt(self, activities: object, manual_target: str = "") -> None:
