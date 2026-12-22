@@ -81,13 +81,16 @@ class DiagnosticDialog(ToolDialog):
     request = Signal()
 
     def __init__(self, parent, worker, settings):
-        super().__init__(parent, "Diagnostic de la station", (620, 480))
+        super().__init__(parent, "Diagnostic de la station", (700, 568))
         self.body.addWidget(hint("Lecture seule. Aucun accord, aucune émission et aucun envoi de QSO."))
         self.rows = {}
         self.results = {}
-        for name in ("WSJT-X", "Hamlib", "Tuner", "Wavelog", "QRZ", "LoTW · TQSL"):
+        self.radio_rows = ("WSJT-X", "Rotation", "Hamlib", "Tuner", "LastTX")
+        self.wave_upload = settings.autolog_wave
+        titles = {"Tuner": "Accordeur", "LastTX": "Dernier TX"}
+        for name in (*self.radio_rows, "Wavelog", "QRZ", "LoTW · TQSL"):
             row = QHBoxLayout()
-            title = QLabel(name if name != "Tuner" else "Accordeur")
+            title = QLabel(titles.get(name, name))
             title.setMinimumWidth(112)
             value = QLabel()
             value.setWordWrap(True)
@@ -97,25 +100,39 @@ class DiagnosticDialog(ToolDialog):
             row.addWidget(value, 1)
             self.rows[name] = value
             self.body.addLayout(row)
-        self.footer()
+        self.refresh_radio = QPushButton("Actualiser le poste")
+        self.refresh_radio.setAutoDefault(False)
+        self.refresh_radio.clicked.connect(self.refresh)
+        self.refresh_radio.setEnabled(False)
+        self.footer().insertWidget(0, self.refresh_radio)
         self.language.changed.connect(self.render)
         self.render()
         self.timeout = QTimer(self)
         self.timeout.setSingleShot(True)
         self.timeout.timeout.connect(self.expire)
         self.timeout.start(15000)
+        self.has_worker = worker is not None
         if worker is not None:
             self.request.connect(worker.check_station)
             worker.station_checked.connect(self.radio_done)
             self.request.emit()
         else:
-            self.radio_done({key: Check("idle", "Non vérifié") for key in ("WSJT-X", "Hamlib", "Tuner")})
+            self.radio_done({key: Check("idle", "Non vérifié") for key in self.radio_rows})
         for name, check in (("Wavelog", check_wave), ("QRZ", check_qrz), ("LoTW · TQSL", check_tqsl)):
             task = Probe(name, check, settings)
-            task.signals.done.connect(self.result, Qt.ConnectionType.QueuedConnection)
+            task.signals.done.connect(self.probe_done, Qt.ConnectionType.QueuedConnection)
             QThreadPool.globalInstance().start(task)
 
+    def refresh(self):
+        self.refresh_radio.setEnabled(False)
+        for key in self.radio_rows:
+            self.results.pop(key, None)
+        self.render()
+        self.timeout.start(15000)
+        self.request.emit()
+
     def expire(self):
+        self.refresh_radio.setEnabled(self.has_worker)
         for name in self.rows:
             self.results.setdefault(name, Check("warn", "Vérification impossible"))
         self.render()
@@ -123,10 +140,11 @@ class DiagnosticDialog(ToolDialog):
     @Slot(object)
     def radio_done(self, results):
         self.results.update(results)
+        self.refresh_radio.setEnabled(self.has_worker)
         self.render()
 
     @Slot(str, object)
-    def result(self, name, result):
+    def probe_done(self, name, result):
         self.results[name] = result
         self.render()
 
@@ -134,7 +152,11 @@ class DiagnosticDialog(ToolDialog):
         self.language.apply(self)
         for name, label in self.rows.items():
             check = self.results.get(name, Check("busy", "Vérification en cours…"))
-            label.setText(self.language(check.message, check.value))
+            text = self.language(check.message, check.value)
+            if name == "Wavelog":
+                mode = "Envoi auto activé" if self.wave_upload else "Envoi auto désactivé"
+                text = f"{self.language(mode)} · {text}"
+            label.setText(text)
             label.setStyleSheet(f"color: {COLORS[check.level]}")
 
 

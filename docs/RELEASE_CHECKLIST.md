@@ -87,3 +87,10 @@ fichiers ci-dessus et des notes reprenant les changements réellement validés.
 - [ ] Wavelog Gate arrêté, comparer les 7 derniers jours avec le bon profil. Vérifier qu’aucune ligne n’est cochée et que les QSO déjà présents sont exclus. Pour un vrai QSO manquant, confirmer uniquement sa ligne, vérifier la fiche dans Wavelog puis comparer à nouveau. Aucun autre carnet ne doit recevoir de copie.
 - [ ] En réception, observer une rotation **Selon l’activité** sur trois bandes. Vérifier le passage sur chaque bande, le maintien des exclusions SWR, le délai après changement manuel et l’absence d’accord automatique. Repasser en **Rotation programmée** et vérifier l’ordre configuré.
 - [ ] Ouvrir **Bilan**, comparer les chiffres sur 7 jours avec le journal WSJT-X puis contrôler le prochain QSO dans **Session en cours** après actualisation. Redémarrer et vérifier que le QSO apparaît une seule fois dans le bilan du jour UTC. Vérifier aussi les libellés en anglais.
+
+### v1.0.13 — rotation et diagnostic du poste
+
+- [ ] En réception et désarmé, ouvrir **Journal et outils > Tester la station**. Comparer les fréquences WSJT-X et Hamlib au cadran. Vérifier le code de l’accordeur et l’état de l’envoi automatique Wavelog. **Actualiser le poste** doit laisser le poste en réception.
+- [ ] Après une attente désarmée supérieure à l’intervalle, vérifier au prochain armement volontaire que le délai repart en entier. Observer aussi le délai après un changement manuel et l’ordre programmé avec le filtre de propagation activé.
+- [ ] Lors d’un QSO normal, vérifier que la rotation attend la fin du TX et que **Dernier TX** conserve la fréquence de l’émission après changement de bande. Ne pas provoquer d’alerte SWR.
+- [ ] En simulation uniquement, refuser une commande de fréquence et omettre la confirmation WSJT-X. Vérifier le désarmement, le motif affiché et l’absence de nouvelle commande.

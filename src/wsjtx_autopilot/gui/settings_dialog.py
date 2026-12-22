@@ -334,6 +334,8 @@ class SettingsDialog(QDialog, SettingsTabsMixin):
         settings = self.settings()
         if settings.automatic_band_hopping_enabled and not settings.allowed_auto_hop_bands:
             return self._invalid("bands", self.band_mode, "Sélectionne au moins une bande autorisée.")
+        if settings.forced_band_hopping_enabled and settings.forced_band_hop_interval_minutes <= 0:
+            return self._invalid("bands", self.forced_band_interval, "Choisis un intervalle de rotation supérieur à zéro.")
         if settings.forced_band_hopping_enabled and not settings.forced_band_hop_bands:
             return self._invalid("bands", self.forced_band_bands, "Indique les bandes dans l’ordre de rotation.")
         if settings.ftx1_cat2_enabled and not settings.ftx1_cat2_port.strip():

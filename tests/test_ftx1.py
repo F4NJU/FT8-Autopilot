@@ -1522,3 +1522,29 @@ def test_invalid_last_swr_sample_cannot_confirm_a_match():
         runtime.handle(None, NOW + timedelta(seconds=seconds), ENDPOINT)
     assert not runtime.control.armed and not runtime._swr_excluded_bands
     assert "insuffisantes" in runtime.last_qso_notice
+
+
+def test_station_diagnostic_uses_complete_tx_window_and_keeps_original_dial():
+    from wsjtx_autopilot.station_checks import radio_checks
+
+    cat = FakeCat(power=45)
+    app = AutopilotRuntime(
+        AppConfig(ftx1_hamlib_enabled=True, ftx1_meter_poll_seconds=0.2, ftx1_alc_control_enabled=False),
+        control=WsjtxUdpControl(FakeTransport(), 15, armed=True),
+        ftx1_band_drive=FTX1BandDriveController(cat),
+    )
+    app.handle(heartbeat(), NOW, ENDPOINT)
+    app.handle(status(7_074_000, transmitting=True), NOW, ENDPOINT)
+    for t, ratio, power in [(2, 1.49, 45), (3, 9.9, 0), (4, 1.04, 44), (5, 1.51, 46)]:
+        cat.swr, cat.power = ratio, power
+        app.handle(None, NOW + timedelta(seconds=t), ENDPOINT)
+    assert app.last_tx_measurement is None
+    app.handle(status(7_074_000), NOW + timedelta(seconds=6), ENDPOINT)
+    app.handle(status(14_074_000), NOW + timedelta(seconds=7), ENDPOINT)
+    count = cat.power_reads
+    check = radio_checks(app, True)["LastTX"]
+    assert check.value.startswith("1.49 / 1.51") and "7.074000 MHz · 45.0 W" in check.value
+    assert cat.power_reads == count and cat.tune_start_count == 0
+    app.control.disarm("wsjtx_offline")
+    app.wsjtx_disconnected()
+    assert app.last_tx_measurement is None

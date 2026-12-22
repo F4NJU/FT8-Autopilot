@@ -22,7 +22,7 @@ def test_radio_probe_only_reads_and_flags_external_report_for_optima(monkeypatch
     log = []
     replies = {"f": "14074000", "\\send_raw ; AC;": "AC101;"}
     monkeypatch.setattr(radio, "_command", lambda cmd: log.append(cmd) or replies[cmd])
-    runtime = SimpleNamespace(control=SimpleNamespace(armed=False), status=SimpleNamespace(transmitting=False),
+    runtime = SimpleNamespace(control=SimpleNamespace(armed=False), status=SimpleNamespace(transmitting=False, dial_frequency=14_074_000),
                               config=SimpleNamespace(ftx1_hamlib_enabled=True, ftx1_tuner_path="00"),
                               ftx1_band_drive=SimpleNamespace(cat=radio), _swr_recovery=None)
     rows = checks.radio_checks(runtime, True)
@@ -98,7 +98,7 @@ def test_dialog_async_results_language_and_early_close(monkeypatch):
     try:
         dialog.show()
         end = time.monotonic() + 4
-        while len(dialog.results) < 6:
+        while len(dialog.results) < len(dialog.rows):
             app.processEvents()
             time.sleep(0.005)
             assert time.monotonic() < end
@@ -111,6 +111,72 @@ def test_dialog_async_results_language_and_early_close(monkeypatch):
         app.processEvents()
         assert QThreadPool.globalInstance().waitForDone(4000)
         app.processEvents()
+    finally:
+        dialog.close()
+        parent.close()
+
+
+@pytest.mark.parametrize("connected,dial,tx,armed,pending", [
+    (False, 14074000, False, False, None),
+    (True, 0, False, False, None),
+    (True, 14074000, True, False, None),
+    (True, 14074000, False, True, None),
+    (True, 14074000, False, False, object()),
+])
+def test_probe_never_opens_cat_without_stable_receive(connected, dial, tx, armed, pending):
+    calls = []
+    radio = SimpleNamespace(read_frequency=lambda: calls.append("f"))
+    runtime = SimpleNamespace(control=SimpleNamespace(armed=armed),
+                              status=SimpleNamespace(transmitting=False, dial_frequency=dial, tx_enabled=tx),
+                              config=SimpleNamespace(ftx1_hamlib_enabled=True),
+                              ftx1_band_drive=SimpleNamespace(cat=radio), _swr_recovery=None,
+                              _pending_dial_frequency=pending)
+    result = checks.radio_checks(runtime, connected)
+    assert not calls and result["Hamlib"].level == "idle"
+    assert result["LastTX"].level == "idle"
+
+
+def test_frequency_mismatch_reports_both_frequencies_and_tuner_independently():
+    radio = SimpleNamespace(read_frequency=lambda: 14_090_000, read_tuner_state=lambda: 1, is_ftx1=False)
+    runtime = SimpleNamespace(control=SimpleNamespace(armed=False),
+                              status=SimpleNamespace(transmitting=False, dial_frequency=14_074_000),
+                              config=SimpleNamespace(ftx1_hamlib_enabled=True),
+                              ftx1_band_drive=SimpleNamespace(cat=radio), _swr_recovery=None)
+    rows = checks.radio_checks(runtime, True)
+    assert rows["WSJT-X"].value == "14.074000 MHz"
+    assert rows["Hamlib"].level == "warn" and rows["Hamlib"].value == "14.090000 MHz (+16000 Hz)"
+    assert rows["Tuner"].level == "ok"
+
+
+def test_refresh_only_rechecks_radio_and_preserves_delivery_status(monkeypatch):
+    from PySide6.QtCore import QObject, Signal
+
+    class Worker(QObject):
+        station_checked = Signal(object)
+        calls = 0
+
+        def check_station(self):
+            self.calls += 1
+            self.station_checked.emit({key: checks.Check("idle", "Non vérifié")
+                                       for key in ("WSJT-X", "Rotation", "Hamlib", "Tuner", "LastTX")})
+
+    app = QApplication.instance() or QApplication([])
+    parent = SettingsDialog(UserSettings())
+    worker = Worker()
+    probes = []
+    monkeypatch.setattr("wsjtx_autopilot.gui.station_tools.check_wave",
+                        lambda _: probes.append(1) or checks.Check("ok", "Activé"))
+    dialog = DiagnosticDialog(parent, worker, UserSettings(autolog_wave=False))
+    try:
+        assert QThreadPool.globalInstance().waitForDone(4000)
+        app.processEvents()
+        dialog.refresh_radio.click()
+        app.processEvents()
+        assert worker.calls == 2 and probes == [1]
+        assert "Envoi auto désactivé" in dialog.rows["Wavelog"].text()
+        dialog.language.choose("en")
+        assert "Auto-upload disabled" in dialog.rows["Wavelog"].text()
+        assert dialog.refresh_radio.text() == "Refresh radio"
     finally:
         dialog.close()
         parent.close()

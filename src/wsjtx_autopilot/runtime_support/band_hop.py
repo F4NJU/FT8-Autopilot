@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 from datetime import datetime, timedelta, timezone
+from math import ceil
 
 from wsjtx_autopilot.engine.state import QsoState
 from wsjtx_autopilot.worked.bands import BandResolver
@@ -13,6 +14,7 @@ LOGGER = logging.getLogger(__name__)
 
 class BandHopMixin:
     def _forced_band_hop_bands(self) -> tuple[str, ...]:
+        mode = self.status.mode or "FT8"
         configured = (
             self.config.forced_band_hop_bands
             if self.config.forced_band_hopping_enabled
@@ -25,27 +27,35 @@ class BandHopMixin:
                 if isinstance(band, str)
                 and band.strip()
                 and band.strip().lower() not in self._swr_excluded_bands
-                and self._band_frequency(band.strip(), "FT8") is not None
+                and self._band_frequency(band.strip(), mode) is not None
             )
         )
+        if self.config.forced_band_hopping_enabled:
+            return bands
         preferred, probes = self._split_bands_by_propagation(bands)
         return preferred + probes
 
     def _timed_band_hopping_enabled(self) -> bool:
-        return bool(
-            self.config.forced_band_hopping_enabled
-            or (
-                self.config.automatic_band_hopping_enabled
-                and self.config.maximum_band_dwell_minutes > 0
-            )
-        )
+        if self.config.forced_band_hopping_enabled:
+            return self.config.forced_band_hop_interval_minutes > 0
+        return self.config.automatic_band_hopping_enabled and self.config.maximum_band_dwell_minutes > 0
 
     def _timed_band_hop_interval_minutes(self) -> float:
         if self.config.forced_band_hopping_enabled:
             return self.config.forced_band_hop_interval_minutes
         return self.config.maximum_band_dwell_minutes
 
+    def _clear_rotation_clock(self) -> None:
+        self._forced_band_hop_dwell_band = None
+        self._forced_band_hop_dwell_started_at = None
+        self._forced_band_hop_pending_band = None
+
     def _observe_forced_band_hop_status(self, now: datetime) -> None:
+        if not getattr(self.control, "armed", False) or not self.status.dial_frequency:
+            return
+        if self.status.mode not in ("FT8", "FT4"):
+            self._clear_rotation_clock()
+            return
         if not self._timed_band_hopping_enabled() or self._pending_dial_frequency is not None:
             return
         bands = self._forced_band_hop_bands()
@@ -53,6 +63,9 @@ class BandHopMixin:
             self._warn_forced_band_hop_configuration()
             return
         current_band = BandResolver().resolve(self.status.dial_frequency) if self.status.dial_frequency else None
+        if current_band is None:
+            self._clear_rotation_clock()
+            return
         if current_band in bands and self._forced_band_hop_dwell_band != current_band:
             self._forced_band_hop_pending_band = None
             self._start_forced_band_hop_dwell(current_band, now)
@@ -65,9 +78,14 @@ class BandHopMixin:
             LOGGER.info("[BAND-HOP] Current band is outside the configured sequence; pending %s", bands[0])
 
     def _run_forced_band_hop(self, now: datetime) -> None:
-        if self._swr_recovery is not None or not self._timed_band_hopping_enabled():
+        if (self._swr_recovery is not None or not self._timed_band_hopping_enabled()
+                or not getattr(self.control, "armed", False) or self._band_transition_pending()
+                or not self.status.dial_frequency or self.status.mode not in ("FT8", "FT4")):
             return
         bands = self._forced_band_hop_bands()
+        # A QSO can defer a rotation past an SWR exclusion or a mode change.
+        if self._forced_band_hop_pending_band and self._forced_band_hop_pending_band not in bands:
+            self._forced_band_hop_pending_band = None
         if not bands:
             self._warn_forced_band_hop_configuration()
             return
@@ -99,6 +117,7 @@ class BandHopMixin:
             self._forced_band_hop_pending_band = None
 
     def _start_forced_band_hop_dwell(self, band: str, now: datetime) -> None:
+        self._forced_band_hop_pending_band = None
         self._forced_band_hop_dwell_band = band
         self._forced_band_hop_dwell_started_at = now
         LOGGER.info(
@@ -132,12 +151,67 @@ class BandHopMixin:
             getattr(self.control, "armed", False)
             and self.status.instance_id
             and not self.status.transmitting
+            and not self.status.tx_enabled
+            and self._swr_recovery is None
+            and (self._band_resume_at is None or (self._last_runtime_at or datetime.now(timezone.utc)) >= self._band_resume_at)
+            and self.pending_tx_audio_attenuation is None
             and self.engine.state.session.state is QsoState.IDLE
             and not self.finalization.active
             and self._pending_watchdog_halt is None
             and not self._band_transition_pending()
             and not self.engine.pending_direct_snapshot(self._last_runtime_at or datetime.now(timezone.utc))
         )
+
+    def rotation_status(self, now: datetime):
+        """One snapshot for the main window and station checks. Never issue a command."""
+        if self._rotation_error:
+            return None, ("Fréquence non confirmée · {}", self._rotation_error)
+        if self._swr_recovery is not None or self._hamlib_swr_fault_latched:
+            return None, ("Rotation suspendue · protection SWR", "")
+        if self._blocked_band_drive_change is not None:
+            return None, ("Profil TX à vérifier · {}", self._blocked_band_drive_change.band)
+        if not self.status.instance_id or not self.status.dial_frequency or not BandResolver().resolve(self.status.dial_frequency):
+            return None, ("En attente de la fréquence WSJT-X", "")
+        if not getattr(self.control, "armed", False):
+            return None, ("Rotation en pause · désarmé", "")
+        if self._pending_dial_frequency:
+            p = self._pending_dial_frequency
+            return (p.band, p.frequency_hz), ("Confirmation WSJT-X · {}", f"{p.frequency_hz / 1e6:.6f} MHz")
+        if self._band_transition_pending() or self.pending_tx_audio_attenuation is not None:
+            return None, ("Réglage du poste en cours", "")
+        if self._hunt_active:
+            return None, ("Rotation suspendue · Hunt", "")
+        timed = self._timed_band_hopping_enabled()
+        activity = self.config.automatic_band_hopping_enabled and self.config.adaptive_operation_enabled
+        if not timed and not activity:
+            return None, ("Manuel", "")
+        if self.status.mode not in ("FT8", "FT4"):
+            return None, ("Mode hors rotation", "")
+        if self._band_resume_at and now < self._band_resume_at:
+            return None, ("Stabilisation · {} s", str(ceil((self._band_resume_at - now).total_seconds())))
+        if self.status.transmitting or self.status.tx_enabled:
+            return None, ("En attente de la fin du TX", "")
+        if self.engine.state.session.state is not QsoState.IDLE or self.finalization.active:
+            return None, ("En attente de la fin du QSO", "")
+        if self._pending_watchdog_halt is not None or self.engine.pending_direct_snapshot(now):
+            return None, ("Rotation en attente", "")
+        target = self._forced_band_hop_pending_band
+        if timed and not target:
+            target = self._next_forced_band_hop_band()
+        scheduled = (target, self._band_frequency(target, self.status.mode)) if target else None
+        destination = scheduled
+        manual_hold = (timed and self._forced_band_hop_dwell_band is not None
+                       and self._forced_band_hop_dwell_band not in self._forced_band_hop_bands())
+        if activity and not self._forced_band_hop_pending_band and not manual_hold:
+            destination = self._next_auto_hop_destination() or scheduled
+        if destination is None:
+            return None, ("Aucune autre fréquence disponible", "")
+        if scheduled and self._forced_band_hop_dwell_started_at:
+            end = self._forced_band_hop_dwell_started_at + timedelta(minutes=self._timed_band_hop_interval_minutes())
+            minutes, seconds = divmod(max(0, ceil((end - now).total_seconds())), 60)
+            label = "Durée restante max. · {}" if activity else "Rotation dans {}"
+            return destination, (label, f"{minutes:02d}:{seconds:02d}")
+        return destination, ("Selon l’activité" if activity else "Rotation en attente", "")
 
     def _warn_forced_band_hop_configuration(self) -> None:
         if not self._forced_band_hop_config_warning_logged:

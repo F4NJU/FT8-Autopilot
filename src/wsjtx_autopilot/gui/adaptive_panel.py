@@ -60,6 +60,21 @@ class AdaptivePanelMixin:
                 "Viables  {}     ·     Sans nouvelle station  {} / {}     ·     Bascule  {}",
                 viable_count, clock(elapsed), clock(threshold), t(switch_text),
             ))
+        if rotation := snapshot.get("rotation"):
+            message = t(*rotation)
+            frequency = snapshot.get("next_frequency_hz")
+            self.next_band_status.setToolTip(f"{frequency / 1e6:.6f} MHz" if frequency else message)
+            if frequency and snapshot.get("next_band") == current_band:
+                self.next_band_status.setText(f"→ {frequency / 1e6:.3f} MHz")
+            if isinstance(opportunities, dict):
+                if rotation[0] == "Selon l’activité":
+                    self.opportunity_status.setToolTip(message)
+                else:
+                    self.opportunity_status.setToolTip(self.opportunity_status.text())
+                    detail = t("Stations viables · {}", viable_count)
+                    if rotation[0] == "Durée restante max. · {}":
+                        detail += "     ·     " + t("Sans nouvelle station · {}", t(switch_text))
+                    self.opportunity_status.setText(detail + "     ·     " + message)
         antenna = snapshot.get("antenna_safety")
         if isinstance(antenna, dict):
             level = str(antenna.get("level") or "ok")

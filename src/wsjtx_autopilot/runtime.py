@@ -193,6 +193,9 @@ class AutopilotRuntime(
         self._hamlib_tx_started_at: datetime | None = None
         self._hamlib_tx_active = False
         self._hamlib_alc_samples: list[float] = []
+        self._tx_readings: list[tuple[datetime, float, float]] = []
+        self._tx_dial: int | None = None
+        self.last_tx_measurement: tuple[datetime, int, float, float, float] | None = None
         self._hamlib_power_samples: list[float] = []
         self._hamlib_zero_power_samples = 0
         self._hamlib_high_swr_samples = 0
@@ -273,6 +276,8 @@ class AutopilotRuntime(
         self._band_resume_band: str | None = None
         self._forced_band_hop_dwell_started_at: datetime | None = None
         self._forced_band_hop_dwell_band: str | None = None
+        self._rotation_error = ""
+        self._rotation_restart = False
         self._forced_band_hop_pending_band: str | None = None
         self._forced_band_hop_config_warning_logged = False
         self._hunt_active = False
@@ -378,7 +383,11 @@ class AutopilotRuntime(
         self._pending_atu100_tune = self._pending_watchdog_halt = None
         self._wsjtx_watchdog_active.clear()
         self._band_resume_at = self._band_resume_band = None
-        self._forced_band_hop_pending_band = self._forced_band_hop_dwell_started_at = None
+        self._clear_rotation_clock()
+        self._rotation_restart = False
+        self._rotation_error = ""
+        self._tx_readings.clear()
+        self.last_tx_measurement = None
         self._hamlib_tx_active = False
         self._hamlib_alc_samples.clear()
         self._hamlib_power_samples.clear()
@@ -447,8 +456,16 @@ class AutopilotRuntime(
             self._pending_ftx1_profile_apply = None
             self._forced_band_hop_pending_band = None
             self.adaptive_state = AdaptiveState.NORMAL
+        was_armed = self.control.armed
         armed = self.control.arm()
         if armed:
+            if not was_armed:
+                self._clear_rotation_clock()
+                self._rotation_restart = True
+                self._rotation_error = ""
+                if self.adaptive_state in (AdaptiveState.BAND_HOP_PENDING, AdaptiveState.PARITY_CHANGE_PENDING):
+                    self.adaptive_state = AdaptiveState.NORMAL
+                    self._adaptive_pending_origin = None
             self._pending_watchdog_halt = None
             self._watchdog_halt_failed = False
             if self.last_qso_notice.startswith("SWR SAFETY"):
@@ -545,6 +562,16 @@ class AutopilotRuntime(
     ) -> IntendedAction | None:
         self._last_runtime_at = now
         self.control.poll()
+        if not getattr(self.control, "armed", False):
+            self._clear_rotation_clock()
+        elif self._rotation_restart:
+            # Base both timers on the first fresh worker tick after arming.
+            self._rotation_restart = False
+            self.last_band_change_at = now
+            band = BandResolver().resolve(self.status.dial_frequency) if self.status.dial_frequency else None
+            self.opportunities.reset(band, self.status.mode or "unknown", now)
+            if band and band not in self._swr_excluded_bands and self._timed_band_hopping_enabled():
+                self._start_forced_band_hop_dwell(band, now)
         if self._swr_recovery is not None and not getattr(self.control, "armed", False):
             self.cancel_swr_recovery()
         if packet is not None:

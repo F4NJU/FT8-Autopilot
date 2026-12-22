@@ -72,18 +72,16 @@ class AdaptiveMixin:
                 "exhausted": self.opportunities.exhausted(observed_at),
             }
         )
+        destination, rotation = self.rotation_status(observed_at)
         snapshot = {
+            "rotation": rotation,
             "ap1_available": self.ap1_controls_available,
             "state": self.adaptive_state.name,
             "current_tx_first": self.current_tx_first,
             "requested_tx_period": self.requested_tx_period,
             "current_band": current_band,
-            "next_band": self._next_auto_hop_band(),
-            "next_frequency_hz": (
-                self._next_auto_hop_destination()[1]
-                if self._next_auto_hop_destination() is not None
-                else None
-            ),
+            "next_band": destination[0] if destination else None,
+            "next_frequency_hz": destination[1] if destination else None,
             "band_changing_to": self._pending_dial_frequency.band if self._pending_dial_frequency else None,
             "opportunities": opportunities,
             "propagation": {
@@ -128,22 +126,37 @@ class AdaptiveMixin:
 
 
 
+    def _stop_unconfirmed_rotation(self, origin: str, frequency: int) -> None:
+        # The radio may have moved even if its acknowledgement was lost.
+        self._rotation_error = f"{origin} · {frequency / 1e6:.6f} MHz"
+        self._clear_rotation_clock()
+        if getattr(self.control, "armed", False):
+            self._disarm_control("band_change_unconfirmed", "band_rotation")
+
     def _request_band_change(self, target: str, frequency: int, now: datetime, source: str) -> bool:
+        if target in self._swr_excluded_bands or not frequency or BandResolver().resolve(frequency) != target:
+            return False
         cat = self.ftx1_band_drive.cat if self.ftx1_band_drive is not None else None
         set_frequency = getattr(cat, "set_frequency", None)
         read_frequency = getattr(cat, "read_frequency", None)
         if callable(set_frequency) and callable(read_frequency):
             if not set_frequency(frequency):
                 LOGGER.error("[HAMLIB] frequency change rejected target=%d", frequency)
+                if source != "swr_recovery":
+                    self._stop_unconfirmed_rotation("Hamlib", frequency)
                 return False
             observed = read_frequency()
             if observed is None or abs(observed - frequency) > 5:
                 LOGGER.error("[HAMLIB] frequency confirmation failed requested=%d observed=%s", frequency, observed)
+                if source != "swr_recovery":
+                    self._stop_unconfirmed_rotation("Hamlib", frequency)
                 return False
             LOGGER.info("[HAMLIB] frequency confirmed=%d", observed)
         elif not self.control.set_dial_frequency(self.status.instance_id, frequency):
             # Compatibility path for dry-run/tests and installations where
             # Hamlib radio control is explicitly unavailable.
+            if source != "swr_recovery":
+                self._stop_unconfirmed_rotation("WSJT-X", frequency)
             return False
         self.engine.clear_candidates()
         self.engine.invalidate_pending_context(self.status.instance_id, target, self.status.mode or "unknown")
@@ -235,13 +248,18 @@ class AdaptiveMixin:
             self.config.adaptive_operation_enabled
             and getattr(self.control, "armed", False)
             and self.status.instance_id
+            and self.status.mode in ("FT8", "FT4")
+            and current_band is not None
             and not self.status.transmitting
+            and not self.status.tx_enabled
+            and self._swr_recovery is None
+            and not self._band_transition_pending()
+            and self._forced_band_hop_pending_band is None
+            and (self._band_resume_at is None or now >= self._band_resume_at)
             and self.engine.state.session.state is QsoState.IDLE
             and not self.finalization.active
             and self._pending_watchdog_halt is None
-            and self._pending_dial_frequency is None
             and self.pending_tx_audio_attenuation is None
-            and self._blocked_band_drive_change is None
             and not has_pending_direct
         )
 
@@ -300,6 +318,7 @@ class AdaptiveMixin:
         session = current_logging_session()
         if session is not None:
             session.context.pending_direct_calls = self.engine.pending_direct_snapshot(now)
+            destination, rotation = self.rotation_status(now)
             session.context.adaptive = {
                 "enabled": self.config.adaptive_operation_enabled,
                 "state": self.adaptive_state.name,
@@ -312,11 +331,8 @@ class AdaptiveMixin:
                 "allowed_bands": list(self.config.allowed_auto_hop_bands),
                 "last_band_change": self.last_band_change_at.isoformat() if self.last_band_change_at else None,
                 "minimum_band_dwell_minutes": self.config.minimum_band_dwell_minutes,
-                "next_band": self._next_auto_hop_band(),
-                "next_frequency_hz": (
-                    self._next_auto_hop_destination()[1]
-                    if self._next_auto_hop_destination() is not None
-                    else None
-                ),
+                "rotation": rotation[0].format(rotation[1]),
+                "next_band": destination[0] if destination else None,
+                "next_frequency_hz": destination[1] if destination else None,
                 "opportunities": self.opportunities.snapshot(now),
             }

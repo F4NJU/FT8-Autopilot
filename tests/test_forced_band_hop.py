@@ -14,7 +14,7 @@ from wsjtx_autopilot.wsjtx.models import (
     SetDialFrequencyPacket,
     StatusPacket,
 )
-from wsjtx_autopilot.wsjtx.protocol import parse_datagram
+from wsjtx_autopilot.wsjtx.protocol import parse_datagram, serialize_query_tx_audio_attenuation
 
 NOW = datetime(2026, 8, 24, 12, 0, tzinfo=timezone.utc)
 ENDPOINT = ("127.0.0.1", 2237)
@@ -295,3 +295,152 @@ def test_manual_selection_returns_to_normal_rotation_when_back_on_list() -> None
     assert not any(isinstance(p, SetDialFrequencyPacket) for p in sent_packets(transport))
     app.handle(None, NOW + timedelta(minutes=12), ENDPOINT)
     assert dial_command(transport).frequency_hz == 14_074_000
+
+
+def test_disarmed_evening_on_secondary_channel_starts_fresh_at_arm():
+    transport = FakeTransport()
+    app = runtime(transport, bands=("15m", "10m", "40m"), interval_minutes=20, frequency=21_091_000)
+    app.control.disarm("operator")
+    app.handle(status(21_091_000), NOW, ENDPOINT)
+    armed_at = NOW + timedelta(hours=2, minutes=27)
+    app.handle(None, armed_at, ENDPOINT)
+    assert app._forced_band_hop_pending_band is None and app._forced_band_hop_dwell_started_at is None
+    assert app.adaptive_snapshot()["rotation"][0] == "Rotation en pause · désarmé"
+    assert app.arm_control()
+    app.handle(None, armed_at, ENDPOINT)
+    snapshot = app.adaptive_snapshot()
+    assert snapshot["next_band"] == "10m" and snapshot["next_frequency_hz"] == 28_074_000
+    assert snapshot["rotation"] == ("Rotation dans {}", "20:00")
+    app.handle(None, armed_at + timedelta(minutes=19, seconds=59), ENDPOINT)
+    assert not any(isinstance(p, SetDialFrequencyPacket) for p in sent_packets(transport))
+    app.handle(None, armed_at + timedelta(minutes=20), ENDPOINT)
+    assert dial_command(transport).frequency_hz == 28_074_000
+
+
+def test_rearm_clears_deferred_target_and_preserves_swr_exclusions():
+    transport = FakeTransport()
+    app = runtime(transport)
+    app._swr_excluded_bands.add("40m")
+    app.engine.state.session.state = QsoState.QSO_ACTIVE
+    app.engine.state.session.last_activity = NOW
+    app.handle(None, NOW + timedelta(minutes=11), ENDPOINT)
+    assert app._forced_band_hop_pending_band == "30m"
+    app.engine.state.reset()
+    app.control.disarm("operator")
+    assert app.arm_control()
+    app.handle(None, NOW + timedelta(hours=2), ENDPOINT)
+    assert app._forced_band_hop_pending_band is None
+    assert app._swr_excluded_bands == {"40m"}
+    assert app._pending_dial_frequency is None
+
+
+def test_deferred_destination_rechecked_after_swr_exclusion():
+    transport = FakeTransport()
+    app = runtime(transport)
+    app.handle(status(14_074_000, transmitting=True), NOW + timedelta(minutes=10), ENDPOINT)
+    assert app._forced_band_hop_pending_band == "30m"
+    app._swr_excluded_bands.add("30m")
+    app.handle(status(14_074_000), NOW + timedelta(minutes=11), ENDPOINT)
+    assert dial_command(transport).frequency_hz == 7_074_000
+
+
+def test_scheduled_order_ignores_propagation_ranking(monkeypatch):
+    transport = FakeTransport()
+    app = runtime(transport)
+    monkeypatch.setattr(app, "_split_bands_by_propagation", lambda bands: (("20m", "40m"), ("30m",)))
+    assert app._forced_band_hop_bands() == ("20m", "30m", "40m")
+    assert app.adaptive_snapshot()["next_band"] == "30m"
+    app.handle(None, NOW + timedelta(minutes=10), ENDPOINT)
+    assert dial_command(transport).frequency_hz == 10_136_000
+
+
+def test_wait_for_tx_enable_and_settling_before_hop():
+    transport = FakeTransport()
+    app = runtime(transport)
+    due = NOW + timedelta(minutes=10)
+    app.handle(replace(status(14_074_000), tx_enabled=True), due, ENDPOINT)
+    assert app.adaptive_snapshot()["rotation"][0] == "En attente de la fin du TX"
+    app._band_resume_at = due + timedelta(seconds=20)
+    app.handle(status(14_074_000), due + timedelta(seconds=2), ENDPOINT)
+    assert app._pending_dial_frequency is None
+    assert app.adaptive_snapshot()["rotation"] == ("Stabilisation · {} s", "18")
+    app.handle(None, due + timedelta(seconds=20), ENDPOINT)
+    assert dial_command(transport).frequency_hz == 10_136_000
+
+
+def test_missing_status_confirmation_disarms_once_and_reports_frequency():
+    transport = FakeTransport()
+    app = runtime(transport)
+    due = NOW + timedelta(minutes=10)
+    app.handle(None, due, ENDPOINT)
+    app.handle(None, due + timedelta(seconds=6), ENDPOINT)
+    app.handle(None, due + timedelta(minutes=15), ENDPOINT)
+    assert not app.control.armed
+    assert app.adaptive_snapshot()["rotation"] == ("Fréquence non confirmée · {}", "WSJT-X · 10.136000 MHz")
+    assert len([p for p in sent_packets(transport) if isinstance(p, SetDialFrequencyPacket)]) == 1
+
+
+@pytest.mark.parametrize("frequency,mode", [(0, "FT8"), (14_074_000, "USB"), (14_074_000, "FT4")])
+def test_no_blind_hop_without_supported_frequency(frequency, mode):
+    transport = FakeTransport()
+    app = runtime(transport)
+    app.handle(replace(status(frequency), mode=mode), NOW + timedelta(minutes=10), ENDPOINT)
+    app.handle(None, NOW + timedelta(hours=1), ENDPOINT)
+    assert not any(isinstance(p, SetDialFrequencyPacket) for p in sent_packets(transport))
+    assert app.control.armed
+
+
+def test_zero_interval_cannot_start_continuous_rotation():
+    transport = FakeTransport()
+    app = runtime(transport, interval_minutes=0)
+    app.handle(None, NOW + timedelta(minutes=1), ENDPOINT)
+    assert app._pending_dial_frequency is None and app.control.armed
+
+
+def test_confirmed_hop_blocked_on_missing_profile_is_explained():
+    transport = FakeTransport()
+    app = runtime(transport)
+    app.handle(None, NOW + timedelta(minutes=10), ENDPOINT)
+    app.handle(status(10_136_000), NOW + timedelta(minutes=10, seconds=1), ENDPOINT)
+    snapshot = app.adaptive_snapshot()
+    assert snapshot["rotation"] == ("Profil TX à vérifier · {}", "30m")
+    assert snapshot["next_frequency_hz"] is None
+
+
+def test_invalid_cross_band_override_is_skipped_before_tuning():
+    transport = FakeTransport()
+    app = runtime(transport)
+    app.config = replace(app.config, auto_hop_band_frequencies={"30m": {"FT8": 3_573_000}})
+    assert app.adaptive_snapshot()["next_band"] == "40m"
+    app.handle(None, NOW + timedelta(minutes=10), ENDPOINT)
+    assert dial_command(transport).frequency_hz == 7_074_000
+
+
+@pytest.mark.parametrize("state", [AdaptiveState.PARITY_CHANGE_PENDING, AdaptiveState.BAND_HOP_PENDING])
+def test_rearm_discards_old_adaptive_requests(state):
+    transport = FakeTransport()
+    app = runtime(transport, enabled=False)
+    app.config = replace(app.config, automatic_band_hopping_enabled=True, minimum_band_dwell_minutes=0)
+    app.control.disarm("operator")
+    app.adaptive_state = state
+    assert app.arm_control()
+    app.handle(None, NOW + timedelta(hours=2), ENDPOINT)
+    assert app.adaptive_state is AdaptiveState.NORMAL
+    assert all(packet == serialize_query_tx_audio_attenuation(3, "WSJT-X") for packet, _ in transport.sent)
+
+
+def test_hamlib_readback_failure_cannot_cause_repeated_retunes():
+    from types import SimpleNamespace
+
+    transport = FakeTransport()
+    app = runtime(transport)
+    writes = []
+    cat = SimpleNamespace(set_frequency=lambda frequency: writes.append(frequency) or True,
+                          read_frequency=lambda: 14_074_000)
+    app.ftx1_band_drive = SimpleNamespace(cat=cat)
+    due = NOW + timedelta(minutes=10)
+    for n in range(20):
+        app.handle(None, due + timedelta(milliseconds=50*n), ENDPOINT)
+    assert writes == [10_136_000]
+    assert not app.control.armed
+    assert app.rotation_status(due)[1][1] == "Hamlib · 10.136000 MHz"

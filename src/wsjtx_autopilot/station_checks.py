@@ -5,6 +5,7 @@ import json
 import os
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass, replace
+from datetime import datetime, timezone
 from pathlib import Path
 from urllib.error import HTTPError
 from urllib.parse import parse_qs, urlencode
@@ -25,11 +26,33 @@ class Check:
 def radio_checks(runtime, connected: bool) -> dict[str, Check]:
     """Run on the radio worker only. Do not disturb an armed or transmitting station."""
     result = {"WSJT-X": Check("ok", "Liaison UDP active") if connected else Check("warn", "Aucun paquet récent")}
+    result["Rotation"] = Check("idle", "Non vérifié")
+    result["LastTX"] = Check("idle", "Aucune mesure TX valide dans cette session")
+    status = getattr(runtime, "status", None)
+    dial = getattr(status, "dial_frequency", None)
+    if connected and dial:
+        result["WSJT-X"] = Check("ok", "Liaison UDP · {}", f"{dial / 1e6:.6f} MHz")
+    elif connected:
+        result["WSJT-X"] = Check("idle", "En attente de la fréquence WSJT-X")
+    if connected and hasattr(runtime, "rotation_status"):
+        _, (message, value) = runtime.rotation_status(runtime._last_runtime_at or datetime.now(timezone.utc))
+        warning = runtime._rotation_error or runtime._blocked_band_drive_change or runtime._hamlib_swr_fault_latched
+        result["Rotation"] = Check("warn" if warning else "idle", message, value)
+    if connected and (measurement := getattr(runtime, "last_tx_measurement", None)):
+        at, hz, median, peak, watts = measurement
+        details = f"{at.astimezone(timezone.utc):%H:%M:%S} UTC · {hz / 1e6:.6f} MHz · {watts:.1f} W"
+        result["LastTX"] = Check("warn" if peak >= runtime.config.ftx1_swr_limit else "idle",
+                                 "SWR médian / max. · {}", f"{median:.2f} / {peak:.2f} · {details}")
     idle = Check("idle", "Contrôle radio désactivé")
     result.update(Hamlib=idle, Tuner=idle)
     if runtime is None or runtime.ftx1_band_drive is None or not runtime.config.ftx1_hamlib_enabled:
         return result
-    if runtime.control.armed or runtime.status.transmitting or runtime._swr_recovery is not None:
+    if not connected or not dial:
+        result.update(Hamlib=Check("idle", "En attente de la fréquence WSJT-X"), Tuner=Check("idle", "Non vérifié"))
+        return result
+    if (runtime.control.armed or runtime.status.transmitting or getattr(status, "tx_enabled", False)
+            or runtime._swr_recovery is not None or getattr(runtime, "_pending_dial_frequency", None) is not None
+            or getattr(runtime, "_pending_atu100_tune", None) is not None):
         busy = Check("idle", "Désarmer et attendre la réception")
         result.update(Hamlib=busy, Tuner=busy)
         return result
@@ -40,6 +63,9 @@ def radio_checks(runtime, connected: bool) -> dict[str, Check]:
         if not frequency or frequency <= 0:
             return result
         result["Hamlib"] = Check("ok", "{} MHz", f"{frequency / 1e6:.6f}")
+        if dial and abs(frequency - dial) > 5:
+            result["Hamlib"] = Check("warn", "Écart avec WSJT-X · {}",
+                                     f"{frequency / 1e6:.6f} MHz ({frequency - dial:+.0f} Hz)")
         result["Tuner"] = Check("warn", "État de l’accordeur illisible")
         state = radio.read_tuner_state()
         if state is None:

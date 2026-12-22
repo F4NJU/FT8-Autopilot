@@ -126,6 +126,6 @@ class FrequencyPlanMixin:
     def _band_frequency(self, band: str, mode: str) -> int | None:
         override = self.config.auto_hop_band_frequencies.get(band.lower(), {}).get(mode.upper())
         if override is not None:
-            return override
+            return override if isinstance(override, int) and BandResolver().resolve(override) == band.lower() else None
         profile = next((item for item in DEFAULT_BAND_PROFILES if item.band.lower() == band.lower()), None)
         return profile.frequency_for(mode) if profile is not None else None

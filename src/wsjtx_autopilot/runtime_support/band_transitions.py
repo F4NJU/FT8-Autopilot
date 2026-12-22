@@ -51,7 +51,7 @@ class BandTransitionMixin:
             return
         # A manual dial change supersedes a queued hop, even off the scan list.
         self.last_band_change_at = now
-        if self._timed_band_hopping_enabled():
+        if self._timed_band_hopping_enabled() and getattr(self.control, "armed", False):
             self._forced_band_hop_pending_band = None
             self._start_forced_band_hop_dwell(band, now)
         if (
@@ -179,11 +179,8 @@ class BandTransitionMixin:
             return
         if pending.source == "forced":
             LOGGER.warning("[BAND-HOP] Request to %s / %.3f MHz timed out waiting for Status", pending.band, pending.frequency_hz / 1_000_000)
-            self._forced_band_hop_pending_band = None
-            current_band = BandResolver().resolve(self.status.dial_frequency) if self.status.dial_frequency else None
-            if current_band is not None:
-                self._start_forced_band_hop_dwell(current_band, now)
         else:
             LOGGER.error("[BAND] requested=%d confirmation timeout", pending.frequency_hz)
         self._pending_dial_frequency = None
         self.adaptive_state = AdaptiveState.NORMAL
+        self._stop_unconfirmed_rotation("WSJT-X", pending.frequency_hz)

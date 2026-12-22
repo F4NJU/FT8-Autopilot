@@ -82,6 +82,14 @@ Une fois le logiciel désarmé et le poste en réception, il lit la fréquence H
 et l’état de l’accordeur. Sur FTX-1, il compare la réponse CAT au choix enregistré.
 Le diagnostic ne commande ni accord ni émission.
 
+**Actualiser le poste** relit uniquement les données radio. L’écran signale un écart de
+plus de 5 Hz entre WSJT-X et Hamlib. Vérifier le décalage du poste et le mode split
+avant de conclure à une panne. **Dernier TX** donne l’heure UTC du dernier échantillon,
+la fréquence du cadran, la puissance médiane et le SWR médian et maximal de la dernière
+émission exploitable de la session (au moins trois mesures avec puissance RF).
+Ces mesures sont historiques. Elles ne donnent pas le ROS brut au pied de l’antenne.
+La ligne Wavelog précise séparément si l’envoi automatique est activé.
+
 - Wavelog vérifie le jeton et ses droits. Le contrôle de l’indicatif du profil
   nécessite aussi `station:read` ([API v2](https://docs.wavelog.org/developer/api-v2/)).
 - QRZ utilise uniquement [STATUS](https://www.qrz.com/docs/logbook/QRZLogbookAPI.html).
@@ -187,6 +195,15 @@ Dans **Bandes**, le mode **Manuel** coupe la rotation automatique.
 suit la liste ordonnée et son intervalle. **Activité et rotation** combine
 les deux, avec l’intervalle programmé à la place de la durée maximale.
 Les listes et les délais sont conservés quand tu changes de mode.
+
+Le délai repart à l’armement et après un changement manuel de bande. Le temps passé
+désarmé ne déclenche pas de saut à la reprise. En mode programmé, la liste conserve
+son ordre même avec le filtre de propagation actif. Les bandes exclues pour SWR restent
+écartées. Pendant un QSO, un TX activé dans WSJT-X ou la stabilisation du poste, la
+rotation attend. L’écran principal indique le délai ou le motif de l’attente.
+Si la commande de changement échoue ou si la fréquence n’est pas confirmée,
+AutoPilot se désarme. Vérifier la fréquence du poste, WSJT-X et le profil TX
+avant de réarmer.
 
 ### Choix des bandes selon l’activité
 

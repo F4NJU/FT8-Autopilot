@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import math
 import statistics
 from datetime import datetime, timedelta
 
@@ -19,6 +20,12 @@ class HamlibMetersMixin:
             return
         if not self.status.transmitting:
             if self._hamlib_tx_active:
+                if len(self._tx_readings) >= 3 and self._tx_dial and self._swr_recovery is None:
+                    times, ratios, watts = zip(*self._tx_readings)
+                    self.last_tx_measurement = (
+                        times[-1], self._tx_dial, statistics.median(ratios), max(ratios), statistics.median(watts),
+                    )
+                self._tx_readings.clear()
                 self._finish_hamlib_alc_period()
             self._hamlib_tx_active = False
             self._hamlib_tx_started_at = None
@@ -27,6 +34,8 @@ class HamlibMetersMixin:
             return
         if not self._hamlib_tx_active:
             self._hamlib_tx_active = True
+            self._tx_dial = self.status.dial_frequency
+            self._tx_readings.clear()
             self._hamlib_tx_started_at = now
             self._hamlib_next_meter_at = now + timedelta(seconds=1.5)
             self._hamlib_alc_samples.clear()
@@ -66,6 +75,12 @@ class HamlibMetersMixin:
             if power is not None:
                 self._hamlib_power_samples.append(float(power))
         rf_valid_for_swr = power is not None and float(power) >= _SWR_TUNE_MIN_RF_WATTS
+        if self._tx_dial != self.status.dial_frequency or self._swr_recovery is not None:
+            self._tx_dial = None
+            self._tx_readings.clear()
+        if (self._tx_dial and rf_valid_for_swr and math.isfinite(float(power)) and swr is not None
+                and math.isfinite(float(swr)) and float(swr) >= 1 and self.last_hamlib_swr_protection == "numeric"):
+            self._tx_readings.append((now, float(swr), float(power)))
         if (
             self.config.ftx1_swr_protection_enabled
             and rf_valid_for_swr
