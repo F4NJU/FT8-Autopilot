@@ -65,12 +65,13 @@ class SwrRecoveryMixin:
                 return
             if recovery.next_poll_at and now < recovery.next_poll_at:
                 return
-            if getattr(cat, "is_ftx1", False) and cat.read_ptt() is not False:
+            if (getattr(cat, "is_ftx1", False) or self.ptt_unconfirmed) and self._read_stop_ptt() is not False:
                 if recovery.rx_deadline is None or now >= recovery.rx_deadline:
                     self._finish_swr_recovery_fault(now, "état de réception du poste non confirmé")
                 else:
                     recovery.next_poll_at = now + _SWR_TUNE_POLL_INTERVAL
                 return
+            self.ptt_unconfirmed = False
             recovery.rx_deadline = None
             self._antenna_event(now, "Réception confirmée, lancement de l'accord automatique")
             read_power = getattr(cat, "read_rf_power_fraction", None)

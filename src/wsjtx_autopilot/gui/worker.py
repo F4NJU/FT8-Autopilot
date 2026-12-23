@@ -54,6 +54,7 @@ class BackendWorker(QObject):
     station_checked = Signal(object)
     report_ready = Signal(int, object)
     profile_result = Signal(bool)
+    restore_ready = Signal(bool)
 
     def __init__(self, settings: UserSettings) -> None:
         super().__init__()
@@ -76,6 +77,17 @@ class BackendWorker(QObject):
         self._special_calls: set[str] = set()
         self._dxcc_resolver = None
         self._wsjtx_process = WsjtxProcessManager()
+
+    @Slot()
+    def check_restore_ready(self):
+        radio = self._runtime
+        busy = radio and (
+            getattr(radio.control, "armed", False) or radio.status.transmitting or radio.status.tx_enabled
+            or radio._swr_recovery is not None or radio._pending_watchdog_halt is not None
+            or radio._pending_atu100_tune is not None or radio.ptt_unconfirmed
+            or radio.pending_tx_audio_attenuation is not None or radio._pending_dial_frequency is not None
+        )
+        self.restore_ready.emit(not busy)
 
     @Slot(int)
     def station_report(self, days):

@@ -47,6 +47,7 @@ class WsjtxUdpControl:
         self._local_callsign = local_callsign.upper()
         self._direct_reply_patched = direct_reply_patched
         self._armed = armed
+        self.profile_pending = False
         self._actions_used = 0
         self._sessions: dict[str, WsjtxSession] = {}
         self._used_decodes: set[tuple[object, ...]] = set()
@@ -201,6 +202,7 @@ class WsjtxUdpControl:
     def _disarm(self, reason: str, source: str) -> None:
         if self._armed:
             self._armed = False
+            self.profile_pending = False
             context: Mapping[str, object] = {}
             if self._disarm_context is not None:
                 try:
@@ -333,7 +335,7 @@ class WsjtxUdpControl:
 
     def _ap1_session(self, instance_id: str, *, require_armed: bool = True) -> WsjtxSession | None:
         session = self._sessions.get(instance_id)
-        if session is None or not session.ap1_controls_available or (require_armed and not self._armed):
+        if session is None or not session.ap1_controls_available or (require_armed and (not self._armed or self.profile_pending)):
             LOGGER.warning("[CONTROL] AP1 command rejected instance=%s", instance_id)
             return None
         return session
@@ -345,7 +347,7 @@ class WsjtxUdpControl:
         direct_reply_available = bool(
             self._direct_reply_patched or (session is not None and session.ap1_controls_available)
         )
-        if not self._armed or not direct_reply_available:
+        if not self._armed or self.profile_pending or not direct_reply_available:
             LOGGER.warning(
                 "[FINALIZE] retry rejected armed=%s ap1_available=%s",
                 self._armed,
@@ -399,6 +401,8 @@ class WsjtxUdpControl:
     def _validate(self, action: IntendedAction, now: datetime) -> str | None:
         if not self._armed:
             return "control is disarmed"
+        if self.profile_pending:
+            return "waiting for TX profile confirmation"
         if action.kind not in {ActionKind.CQ_REPLY, ActionKind.DIRECT_REPLY, ActionKind.RARE_REPLY} or action.original_decode is None:
             return "missing exact source Decode"
         decode = action.original_decode

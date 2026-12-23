@@ -123,12 +123,7 @@ class WatchdogMixin:
         if packet.transmitting or packet.tx_enabled:
             halt_result = self._request_halt_tx(packet.header.instance_id, "WSJT-X Runaway TX watchdog")
             halted = halt_result.radio_ok and halt_result.wsjtx_ok
-            if not halted and halt_result.wsjtx_ok and not packet.transmitting:
-                halted = True
-                LOGGER.warning(
-                    "[WATCHDOG] Hamlib PTT OFF confirmation unavailable, but WSJT-X is already in RX"
-                )
-            elif not halted and halt_result.wsjtx_ok and not isinstance(self.control, DryRunControl):
+            if not halted and halt_result.wsjtx_ok and not isinstance(self.control, DryRunControl):
                 self._pending_watchdog_halt = PendingWatchdogHalt(
                     packet.header.instance_id,
                     remote,
@@ -164,7 +159,9 @@ class WatchdogMixin:
         pending = self._pending_watchdog_halt
         if pending is None:
             return
-        if not self.status.transmitting:
+        if self.ptt_unconfirmed and not self.status.transmitting and now >= pending.deadline:
+            self.ptt_unconfirmed = self._read_stop_ptt() is not False
+        if not self.status.transmitting and not self.ptt_unconfirmed:
             self._pending_watchdog_halt = None
             self._watchdog_halt_failed = False
             LOGGER.warning(
@@ -178,9 +175,10 @@ class WatchdogMixin:
         self._pending_watchdog_halt = None
         self._disarm_control(pending.disarm_reason, pending.source)
         self._watchdog_halt_failed = True
-        self.last_qso_notice = f"SAFETY FAULT - TX still active after HaltTx ({pending.remote})"
+        state = "TX still active" if self.status.transmitting else "RX unconfirmed"
+        self.last_qso_notice = f"SAFETY FAULT - {state} after HaltTx ({pending.remote})"
         LOGGER.critical(
-            "[%s] WSJT-X still transmitting after HaltTx confirmation timeout; AutoPilot disarmed remote=%s",
+            "[%s] RX still unconfirmed after HaltTx timeout; AutoPilot disarmed remote=%s",
             pending.context,
             pending.remote or "unknown",
         )

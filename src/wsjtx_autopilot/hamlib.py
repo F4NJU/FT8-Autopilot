@@ -115,6 +115,19 @@ class HamlibFtx1Controller:
     def start(self) -> bool:
         if self._socket is not None and (self._process is None or self._process.poll() is None):
             return True
+        if self._process is not None and self._process.poll() is None:
+            # A slow serial reply can invalidate TCP without killing our daemon.
+            # Reconnect once and verify ownership before trusting the new socket.
+            try:
+                connection = socket.create_connection(("127.0.0.1", self.tcp_port), timeout=self.timeout_seconds)
+            except OSError:
+                self.close()
+                return False
+            if not self._existing_daemon_matches(connection):
+                connection.close()
+                return False
+            self._socket = connection
+            return True
         self.close()
         # Reuse a daemon which already owns the configured TCP port.  This is
         # important after an unclean application exit: starting another
@@ -138,8 +151,11 @@ class HamlibFtx1Controller:
                 self.tcp_port,
             )
             return True
-        except OSError:
+        except ConnectionRefusedError:
             pass
+        except OSError:
+            LOGGER.warning("[HAMLIB] daemon ownership unknown, delaying startup")
+            return False
         executable = discover_rigctld(self.rigctld_path)
         if executable is None:
             LOGGER.error("[HAMLIB] rigctld not found configured=%s", self.rigctld_path or "auto")
@@ -245,13 +261,21 @@ class HamlibFtx1Controller:
             return None
         return response
 
-    def close(self) -> None:
+    def _disconnect(self) -> None:
+        self._identified = False
+        self._supported_get_levels = None
+        self._ftx1_tuner_prefix = None
+        self.detected_radio_model = GENERIC_RADIO_NAME
+        self.detected_cat_id = None
         if self._socket is not None:
             try:
                 self._socket.close()
             except OSError:
                 pass
         self._socket = None
+
+    def close(self) -> None:
+        self._disconnect()
         if self._process is not None and self._process.poll() is None:
             self._process.terminate()
             try:
@@ -259,11 +283,6 @@ class HamlibFtx1Controller:
             except subprocess.TimeoutExpired:
                 self._process.kill()
         self._process = None
-        self._identified = False
-        self.detected_radio_model = GENERIC_RADIO_NAME
-        self.detected_cat_id = None
-        self._ftx1_tuner_prefix = None
-        self._supported_get_levels = None
 
     def identify(self) -> bool:
         if self._identified:
@@ -279,6 +298,8 @@ class HamlibFtx1Controller:
         if identified:
             self._identified = True
             self._detect_radio_model()
+            if not self._identified:
+                return False
             LOGGER.info(
                 "[HAMLIB] radio identified backend_model=%d detected=%s cat_id=%r frequency=%s",
                 self.rig_model,
@@ -548,6 +569,20 @@ class HamlibFtx1Controller:
         return response == "RPRT 0"
 
     def _command(self, command: str) -> str | None:
+        # Only the read-only identity probe may be replayed after a lost connection.
+        # All other commands must return to the caller for a fresh safety check.
+        try:
+            return self._exchange(command)
+        except OSError:
+            self._disconnect()
+            if command == "f":
+                try:
+                    return self._exchange(command)
+                except OSError:
+                    self._disconnect()
+            return None
+
+    def _exchange(self, command: str) -> str | None:
         if not self.start() or self._socket is None:
             return None
         try:
@@ -561,8 +596,7 @@ class HamlibFtx1Controller:
             response = bytes(payload).split(b"\n", 1)[0].decode("ascii", errors="replace").strip()
         except OSError as exc:
             LOGGER.error("[HAMLIB] command failed command=%s error=%s", command.split(" ", 1)[0], exc)
-            self.close()
-            return None
+            raise
         if response.startswith("RPRT -"):
             LOGGER.error("[HAMLIB] command rejected command=%s response=%s", command.split(" ", 1)[0], response)
             return None

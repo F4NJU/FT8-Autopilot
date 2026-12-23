@@ -82,25 +82,32 @@ def test_sanitize_redacts_nested_secrets() -> None:
     }
 
 
-def test_export_contains_logs_metadata_and_sanitized_settings(tmp_path: Path) -> None:
+def test_export_contains_only_anonymous_counts_and_allowed_settings(tmp_path: Path) -> None:
     app_paths = paths(tmp_path)
     session = configure_logging(app_paths, now=NOW)
     session.context.wsjtx_version = "2.7.0"
     session.context.pending_direct_calls = [{"callsign": "S51DD", "repeat_count": 2}]
-    logging.getLogger("test").info("session content")
+    logging.getLogger("test").error("command failed command=T error=timed out S51DD JN29 token=private-key")
+    session.context.wsjtx_instance = "WSJT-X F4NJU"
+    session.context.wsjtx_endpoint = "192.168.10.12:2300"
+    session.context.adaptive = {"station": "S51DD"}
     flush_logs()
-    settings = {"local_callsign": "F4NJU", "api_token": "do-not-export"}
+    settings = {"local_callsign": "F4NJU", "api_token": "do-not-export", "autolog_wave": True,
+                "ftx1_cat2_enabled": "private-key", "unknown_future_setting": "secret-user"}
 
     destination = export_diagnostic(app_paths, settings, now=NOW + timedelta(minutes=1))
 
     with zipfile.ZipFile(destination) as archive:
-        assert {"current.log", "diagnostic.json", "settings-sanitized.json"} <= set(archive.namelist())
+        assert {"event-counts.json", "diagnostic.json", "settings-sanitized.json"} == set(archive.namelist())
+        assert json.loads(archive.read("event-counts.json"))["current"]["ptt_timeout"] == 1
+        payload = b"".join(archive.read(name) for name in archive.namelist())
+        for marker in (b"192.168.", b"S51DD", b"F4NJU", b"JN29", b"private-key", b"do-not-export", b"secret-user"):
+            assert marker not in payload
         diagnostic = json.loads(archive.read("diagnostic.json"))
         exported_settings = json.loads(archive.read("settings-sanitized.json"))
     assert diagnostic["wsjtx_version"] == "2.7.0"
-    assert diagnostic["pending_direct_calls"] == [{"callsign": "S51DD", "repeat_count": 2}]
-    assert exported_settings["api_token"] == "***REDACTED***"
-    assert "do-not-export" not in destination.read_bytes().decode("latin1")
+    assert diagnostic["pending_direct_count"] == 1
+    assert exported_settings == {"autolog_wave": True}
 
 
 def test_cleanup_applies_age_and_total_size_limits(tmp_path: Path) -> None:

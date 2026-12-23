@@ -1,6 +1,22 @@
 """English translations for the French UI. Values and protocol tokens are never translated."""
 
 ENGLISH = {
+    "Armement en attente · Confirmation du profil par AP1": "Arming pending · Waiting for AP1 profile confirmation",
+    "Désarmé · Profil TX non confirmé. Vérifier AP1 et le niveau audio.": "Disarmed · TX profile unconfirmed. Check AP1 and the audio level.",
+    "PTT non confirmé · Vérifier le retour en réception sur le poste": "PTT unconfirmed · Check RX on the radio",
+    "Sauvegarde": "Backup",
+    "Sauvegarder les préférences": "Back up preferences",
+    "Restaurer les préférences": "Restore preferences",
+    "Préférences, profils ALC, langue et clés chiffrés pour ce compte Windows sur ce PC. Les journaux de QSO restent séparés.": "Preferences, ALC profiles, language and keys are encrypted for this Windows account on this PC. QSO logs are separate.",
+    "Choisissez un fichier .ft8backup.": "Choose a .ft8backup file.",
+    "Sauvegarde impossible. Vérifiez le dossier et votre compte Windows.": "Backup failed. Check the folder and your Windows account.",
+    "Sauvegarde chiffrée enregistrée dans {}": "Encrypted backup saved to {}",
+    "Sauvegarde illisible, incompatible ou liée à un autre compte Windows.": "The backup is unreadable, incompatible or tied to a different Windows account.",
+    "Restaurer la station {} et ses {} profils ALC ? Les réglages, clés, chemins et carnets configurés seront remplacés. Une copie de secours sera créée. AutoPilot restera désarmé.": "Restore station {} and its {} ALC profiles? Settings, keys, paths and logbook configuration will be replaced. A recovery copy will be saved. AutoPilot will remain disarmed.",
+    "Restauration impossible. Vérifiez le dossier des préférences.": "Restore failed. Check the preferences folder.",
+    "Préférences restaurées. Copie précédente dans {}": "Preferences restored. Previous settings saved to {}",
+    "Exporter le ZIP anonymisé": "Export anonymous ZIP",
+    "Versions, options et compteurs techniques. Aucun journal brut, indicatif, chemin ou identifiant.": "Versions, options and diagnostic counts. No raw logs, callsigns, paths or identifiers.",
     "Hausse audio bloquée · Vérifier le profil ALC de {}": "Drive increase blocked · Check the {} ALC profile",
     "Diagnostic TX": "TX diagnosis",
     "0 W · WSJT-X en TX, PTT lu inactif · {}": "0 W · WSJT-X in TX, PTT reported off · {}",

@@ -584,18 +584,21 @@ class MainWindow(
         LOGGER.info("[GUI] feedback form opened")
         self.statusBar().showMessage("Formulaire de signalement ouvert sur GitHub.", 6_000)
 
-    def _apply_settings(self, settings: UserSettings) -> None:
+    def _apply_settings(self, settings: UserSettings, *, restoring: bool = False) -> None:
         previous = self._settings
-        # The worker may have learned a new attenuation while the dialog was open.
-        settings.ftx1_band_profiles = deepcopy(previous.ftx1_band_profiles)
+        # A normal edit must not replace a profile learned while the dialog was open.
+        if not restoring:
+            settings.ftx1_band_profiles = deepcopy(previous.ftx1_band_profiles)
         changed = {f.name for f in fields(settings) if getattr(previous, f.name) != getattr(settings, f.name)}
         if not changed:
             return
         if changed & {"local_callsign", "wsjtx_log_path"}:
             if report := self.findChild(ReportDialog):
                 report.close()
-        self._settings = settings
         self._store.save(settings)
+        self._settings = settings
+        if restoring and (profiles := self.findChild(ProfilesDialog)):
+            profiles.close()
         if changed & (LOG_FIELDS | {"local_callsign", "wavelog_api_url", "wavelog_api_token", "udp_port", "wsjtx_log_path"}):
             self.logbooks.configure(settings)
         if changed <= LOG_FIELDS | {"wavelog_api_url", "wavelog_api_token", "wavelog_lotw_refresh_minutes"}:

@@ -741,7 +741,7 @@ def test_hamlib_swr_trip_halts_tx_and_disarms_when_automatic_tune_is_disabled(mo
     assert any(parse_datagram(data).header.packet_type == 8 for data, _ in transport.sent)
 
 
-def test_hamlib_ptt_timeout_is_not_fatal_when_wsjtx_is_already_in_rx() -> None:
+def test_hamlib_ptt_timeout_requires_radio_confirmation_even_if_wsjtx_is_in_rx() -> None:
     cat = FakeHamlibCat()
     cat.stop_transmit = lambda: False  # type: ignore[method-assign]
     cat.read_ptt = lambda: None  # type: ignore[method-assign]
@@ -756,8 +756,13 @@ def test_hamlib_ptt_timeout_is_not_fatal_when_wsjtx_is_already_in_rx() -> None:
     runtime.handle(status(14_074_000, transmitting=False), NOW, ENDPOINT)
     transport.sent.clear()
 
-    assert runtime._halt_tx("WSJT-X", "remote engaged another station")
-    assert control.armed
+    assert not runtime._halt_tx("WSJT-X", "remote engaged another station")
+    assert runtime.ptt_unconfirmed
+    control.disarm("operator")
+    assert not runtime.arm_control()
+    cat.read_ptt = lambda: False
+    assert runtime.arm_control()
+    assert not runtime.ptt_unconfirmed
     assert parse_datagram(transport.sent[-1][0]).header.packet_type == 8
 
 
@@ -896,7 +901,7 @@ class FailingPttOffTuneCat(FakeTuneCat):
         return None
 
 
-def test_swr_recovery_waits_for_wsjtx_rx_when_hamlib_ptt_off_times_out(monkeypatch) -> None:
+def test_swr_recovery_waits_for_both_wsjtx_and_hardware_rx_after_ptt_timeout(monkeypatch) -> None:
     monkeypatch.setattr("wsjtx_autopilot.runtime._SWR_AUTOMATIC_RECOVERY_ENABLED", True)
     cat = FailingPttOffTuneCat([5.0, 5.0, 0.0], [1.5, 1.4, 1.4])
     transport = FakeTransport()
@@ -915,6 +920,10 @@ def test_swr_recovery_waits_for_wsjtx_rx_when_hamlib_ptt_off_times_out(monkeypat
     assert runtime._swr_recovery.phase == "wait_rx"
     assert control.armed
     runtime.handle(status(14_074_000, transmitting=False), NOW + timedelta(seconds=1.3), ENDPOINT)
+    assert not cat.tune_started and runtime.ptt_unconfirmed
+    cat.read_ptt = lambda: False
+    runtime.handle(None, NOW + timedelta(seconds=2.3), ENDPOINT)
+    assert not runtime.ptt_unconfirmed
     assert cat.tune_started
     assert runtime._swr_recovery is not None
     assert runtime._swr_recovery.phase == "tuning"
@@ -1738,8 +1747,8 @@ def test_drift_limit_blocks_drive_increase_but_allows_protective_reduction():
     assert runtime.adaptive_snapshot()["ftx1"]["profile_warning"]
     assert drive.profiles["40m"].tx_audio_attenuation == 42
     _drive_period(runtime, cat, [(47, 1)] * 10, start=NOW + timedelta(seconds=60))
-    assert runtime.pending_tx_audio_attenuation == 15
-    runtime._observe_tx_audio_attenuation(15, NOW + timedelta(seconds=68))
+    assert runtime.pending_tx_audio_attenuation == 24
+    runtime._observe_tx_audio_attenuation(24, NOW + timedelta(seconds=68))
     assert drive.profiles["40m"].tx_audio_attenuation == 42
     assert drive.profiles["40m"].validated_attenuation == 42
 
@@ -1784,3 +1793,113 @@ def test_untrusted_saved_profile_never_sent_to_ap1():
     assert drive.restore_validated("40m", 42)
     assert drive.apply_profile("40m", 55)
     assert sent == [42]
+
+
+def _arm_profile_station():
+    transport = FakeTransport()
+    drive = FTX1BandDriveController(FakeCat(), {
+        "20m": {"tx_audio_attenuation": 57},
+        "15m": {"tx_audio_attenuation": 85},
+    })
+    control = WsjtxUdpControl(transport, 15, armed=False)
+    app = AutopilotRuntime(AppConfig(ftx1_auto_apply_band_profiles=True), control=control, ftx1_band_drive=drive)
+    app.current_tx_audio_attenuation = 12
+    app.handle(heartbeat(), NOW, ENDPOINT)
+    app.handle(status(21_074_000), NOW, ENDPOINT)
+    app.handle(status(14_074_000), NOW, ENDPOINT)
+    assert not transport.sent and app.current_tx_audio_attenuation == 12
+    return app, transport
+
+
+def test_disarmed_dial_change_restores_final_band_only_after_arm():
+    app, transport = _arm_profile_station()
+    assert app.arm_control()
+    assert app.control.profile_pending and app.pending_tx_audio_attenuation == 57
+    assert not app.control.set_tx_period("WSJT-X", True)
+    assert app.control._validate(None, NOW) == "waiting for TX profile confirmation"
+    for value, instance, endpoint in [(85, "WSJT-X", ENDPOINT), (57, "Other", ENDPOINT), (57, "WSJT-X", ("127.0.0.1", 42))]:
+        app.handle(TxAudioAttenuationStatePacket(PacketHeader(3, 1, instance), value), NOW, endpoint)
+        assert app.control.profile_pending
+    app.handle(TxAudioAttenuationStatePacket(PacketHeader(3, 1, "WSJT-X"), 57), NOW, ENDPOINT)
+    assert app.control.armed and not app.control.profile_pending and not app._band_transition_pending()
+    assert app.current_tx_audio_attenuation == 57
+    assert [parse_datagram(data).header.packet_type for data, _ in transport.sent] == [21]
+
+
+@pytest.mark.parametrize("event", ["timeout", "new_band", "tx", "operator", "missing_ap1"])
+def test_profile_arm_is_cancelled_and_late_ack_does_not_rearm(event):
+    app, transport = _arm_profile_station()
+    if event == "missing_ap1":
+        app.ap1_controls_available = False
+        assert not app.arm_control()
+    else:
+        assert app.arm_control()
+        if event == "operator":
+            app.control.disarm("operator")
+        packet = {"new_band": status(21_074_000), "tx": status(14_074_000, transmitting=True)}.get(event)
+        app.handle(packet, NOW + timedelta(seconds=2 if event == "timeout" else 1), ENDPOINT)
+    app.handle(TxAudioAttenuationStatePacket(PacketHeader(3, 1, "WSJT-X"), 57), NOW + timedelta(seconds=3), ENDPOINT)
+    assert not app.control.armed and not app.control.profile_pending
+    assert app.profile_arm_error == (event != "operator")
+    if event == "tx":
+        assert any(parse_datagram(data).header.packet_type == 8 for data, _ in transport.sent)
+
+
+@pytest.mark.parametrize("values,expected", [
+    ([1.0, 1.0, 1.0], 24), ([0.9, 0.9, 0.9], 24), ([1.0, 0.23, 0.23], None),
+    ([0.35, 0.35, 0.35], 15), ([1.0, 1.0], 15),
+])
+def test_saturation_accelerates_reduction_only_for_sustained_high_alc(values, expected):
+    app, cat, _ = _drive_station()
+    app.current_tx_audio_attenuation = 12
+    _drive_period(app, cat, [(48.4, value) for value in values])
+    assert app.pending_tx_audio_attenuation == expected
+
+
+def test_failed_stop_checks_radio_without_replaying_ptt_command():
+    app, cat, transport = _drive_station()
+    app.handle(heartbeat(), NOW, ENDPOINT)
+    calls = []
+    ptt = iter([True, False])
+    cat.stop_transmit = lambda: calls.append("stop") or False
+    cat.read_ptt = lambda: next(ptt)
+    result = app._request_halt_tx("WSJT-X", "test")
+    assert result.radio_ok and result.wsjtx_ok and result.observed_ptt is False
+    assert calls == ["stop"] and not app.ptt_unconfirmed
+    assert parse_datagram(transport.sent[-1][0]).header.packet_type == 8
+
+
+@pytest.mark.parametrize("command", ["f", "T 0", "F 7074000", "G TUNE"])
+def test_hamlib_reconnect_verifies_daemon_and_never_replays_writes(monkeypatch, command):
+    class Link:
+        def __init__(self, replies):
+            self.sent = []
+            self.replies = iter(replies)
+
+        def sendall(self, data):
+            self.sent.append(data.decode().strip())
+
+        def recv(self, size):
+            if (value := next(self.replies)) is None:
+                raise TimeoutError()
+            return value
+
+        def settimeout(self, seconds):
+            pass
+
+        def close(self):
+            pass
+
+    first = Link([None])
+    second = Link([b"COM5\n", b"38400\n", b"14074000\n"])
+    controller = HamlibFtx1Controller("COM5", 38_400, 0.25)
+    controller._socket = first
+    controller._identified = True
+    monkeypatch.setattr("wsjtx_autopilot.hamlib.socket.create_connection", lambda *a, **k: second)
+    response = controller._command(command)
+    assert first.sent == [command]
+    if command != "f":
+        assert response is None and not second.sent
+        response = controller._command("f")
+    assert response == "14074000"
+    assert second.sent == [r"\get_conf rig_pathname", r"\get_conf serial_speed", "f"]

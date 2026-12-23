@@ -205,6 +205,24 @@ Si la commande de changement échoue ou si la fréquence n’est pas confirmée,
 AutoPilot se désarme. Vérifier la fréquence du poste, WSJT-X et le profil TX
 avant de réarmer.
 
+### Sauvegarde privée et diagnostic à partager
+
+Dans **Préférences > Journal et outils > Sauvegarde**, enregistrer les préférences
+appliquées dans un fichier `.ft8backup`. Le fichier contient les réglages AutoPilot,
+les profils ALC, la langue et les clés, protégés par Windows pour le compte courant
+sur ce PC. Il ne contient ni journal de QSO, ni base de données, ni configuration
+propre à WSJT-X. Garder ce fichier privé.
+
+Pour restaurer, désarmer AutoPilot, désactiver **Enable Tx** et rester en réception.
+Vérifier l’indicatif et le nombre de profils avant de confirmer. Une copie de secours
+chiffrée des réglages précédents est créée dans le dossier `backups` à côté des
+préférences. La restauration ne réarme pas la station.
+
+Dans **Diagnostic**, **Exporter le ZIP anonymisé** inclut les versions, une sélection
+d’options activées ou non et des compteurs d’incidents sur les deux derniers
+journaux (jusqu’à 2 Mo par fichier). Le ZIP ne reprend aucune ligne de journal,
+clé, adresse, configuration de port, chemin, grille ou indicatif. Il reste sur le PC.
+
 ### Choix des bandes selon l’activité
 
 Dans **Bandes > Propagation**, **Utiliser les résultats locaux par heure UTC** est activé
@@ -285,6 +303,21 @@ Si la régulation ALC est activée et AutoPilot armé, il demande aussi l’arr�
 du TX et se désarme. Une lecture à 0 W ne prouve pas une absence d’émission.
 Vérifiez la puissance au poste et l’atténuation mémorisée avant de réarmer.
 La mise à jour conserve les profils existants.
+
+Quand l’application des profils est activée, un changement manuel de bande
+en mode désarmé ne commande pas WSJT-X. À l’armement, si un profil existe
+pour la bande courante, le premier appel attend la confirmation AP1 du niveau.
+Le délai maximal est de deux secondes. Un refus, une perte d’AP1 ou une
+bascule pendant cette attente annule l’armement.
+
+Avec au moins trois mesures valides et une ALC médiane à 0,90 ou plus au-dessus
+du plafond, la réduction du niveau audio est accélérée. Le pas par défaut passe
+de 3 à 12 unités pour cette correction. Un pic isolé ne suffit pas.
+
+Après une perte de liaison Hamlib, seule la lecture de fréquence est retentée
+automatiquement sur une nouvelle connexion. AutoPilot vérifie le port CAT et le
+débit avant de réutiliser un service existant. Après un arrêt demandé, un PTT
+illisible ou toujours actif bloque la reprise même si WSJT-X indique RX.
 
 ### Diagnostic du dernier TX et profils ALC
 

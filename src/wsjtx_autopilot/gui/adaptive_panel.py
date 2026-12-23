@@ -128,6 +128,12 @@ class AdaptivePanelMixin:
             protection_text = protection_labels.get(str(ftx1.get("swr_protection") or "uncertain"), "protection SWR incertaine")
             fields.extend((t(protection_text), t("ATT mémorisée {}", saved_att) if saved_att is not None else t("Sans profil")))
             warnings = []
+            if ftx1.get("ptt_unconfirmed"):
+                warnings.append(t("PTT non confirmé · Vérifier le retour en réception sur le poste"))
+            if ftx1.get("arm_pending"):
+                warnings.append(t("Armement en attente · Confirmation du profil par AP1"))
+            elif ftx1.get("arm_failed"):
+                warnings.append(t("Désarmé · Profil TX non confirmé. Vérifier AP1 et le niveau audio."))
             if ftx1.get("increase_blocked"):
                 warnings.append(t("Hausse audio bloquée · Vérifier le profil ALC de {}", current_band))
             elif ftx1.get("profile_warning"):

@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 import logging
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 from wsjtx_autopilot.engine.adaptive import AdaptiveState
 from wsjtx_autopilot.worked.bands import BandResolver
-from wsjtx_autopilot.wsjtx.models import StatusPacket
+from wsjtx_autopilot.wsjtx.models import HeartbeatPacket, StatusPacket, TxAudioAttenuationStatePacket
 
 from .constants import _tr_period_seconds  # noqa: F401 - shared helper
 from .models import PendingDialFrequency
@@ -16,6 +16,66 @@ LOGGER = logging.getLogger(__name__)
 
 
 class BandTransitionMixin:
+    def _prepare_arm_profile(self) -> bool:
+        drive = self.ftx1_band_drive
+        if not self.config.ftx1_auto_apply_band_profiles or drive is None or not drive.profiles:
+            return True
+        dial = self.status.dial_frequency
+        band = BandResolver().resolve(dial) if dial else None
+        if (not band or self.status.transmitting or self.status.tx_enabled or self._band_transition_pending()
+                or self.pending_tx_audio_attenuation is not None):
+            return self._reject_arm_profile("station not idle or frequency unknown")
+        if band in self._swr_excluded_bands:
+            return self._reject_arm_profile("excluded band")
+        if band not in drive.profiles:
+            return True
+        if not self.ap1_controls_available:
+            return self._reject_arm_profile("AP1 unavailable")
+        if not drive.apply_profile(band, self.current_tx_audio_attenuation, force_attenuation=True):
+            return self._reject_arm_profile("profile unavailable or out of range")
+        now = self._last_runtime_at or datetime.now(timezone.utc)
+        self._tx_audio_attenuation_deadline = now + timedelta(seconds=2)
+        self._pending_ftx1_profile_apply = PendingDialFrequency(
+            self.status.instance_id, dial, band, self._tx_audio_attenuation_deadline, None, "arm",
+        )
+        self.control.profile_pending = True
+        LOGGER.info("[DRIVE] Waiting for AP1 confirmation before first Reply band=%s", band)
+        return True
+
+    def _reject_arm_profile(self, reason: str) -> bool:
+        LOGGER.error("[DRIVE] ARM cancelled: %s", reason)
+        self.profile_arm_error = True
+        self._pending_ftx1_profile_apply = None
+        self.invalidate_tx_audio_attenuation_state(reason)
+        self._disarm_control("arm_profile_unconfirmed", "arm_profile")
+        return False
+
+    def _check_arm_profile(self, packet, now, endpoint) -> bool:
+        pending = self._pending_ftx1_profile_apply
+        if pending is None or pending.source != "arm":
+            return True
+        if not self.control.armed:
+            self._pending_ftx1_profile_apply = None
+            self.invalidate_tx_audio_attenuation_state("disarmed while applying profile")
+            return True
+        if now >= pending.deadline:
+            self._reject_arm_profile("confirmation timeout")
+            return True
+        if packet is None:
+            return True
+        if isinstance(packet, (StatusPacket, TxAudioAttenuationStatePacket, HeartbeatPacket)):
+            if packet.header.instance_id != pending.instance_id or not self.control.accepts_endpoint(pending.instance_id, endpoint):
+                return False
+        if isinstance(packet, StatusPacket) and (
+            packet.dial_frequency != pending.frequency_hz or packet.transmitting or packet.tx_enabled
+        ):
+            if packet.transmitting or packet.tx_enabled:
+                self._request_halt_tx(pending.instance_id, "TX before profile confirmation")
+            self._reject_arm_profile("station changed before confirmation")
+        elif isinstance(packet, HeartbeatPacket) and "AP1" not in packet.revision.upper():
+            self._reject_arm_profile("AP1 lost")
+        return True
+
     def _confirm_dial_frequency(self, packet: StatusPacket, now: datetime) -> None:
         pending = self._pending_dial_frequency
         if pending is None or packet.header.instance_id != pending.instance_id:
@@ -58,6 +118,7 @@ class BandTransitionMixin:
             self._pending_ftx1_band_change is not None
             or self._pending_ftx1_profile_apply is not None
             or self.ftx1_band_drive is None
+            or not getattr(self.control, "armed", False)
             or not self.config.ftx1_auto_apply_band_profiles
         ):
             return
@@ -120,6 +181,10 @@ class BandTransitionMixin:
         if pending is None or self.pending_tx_audio_attenuation is not None:
             return
         self._pending_ftx1_profile_apply = None
+        if pending.source == "arm":
+            self.control.profile_pending = False
+            LOGGER.info("[DRIVE] AP1 profile confirmed on ARM band=%s", pending.band)
+            return
         if pending.source == "forced":
             LOGGER.info("[BAND-HOP] Drive state ready")
         self._finish_band_change(pending, self.status.period, now)

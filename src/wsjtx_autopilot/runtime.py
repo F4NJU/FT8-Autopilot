@@ -194,6 +194,7 @@ class AutopilotRuntime(
         self._hamlib_tx_active = False
         self._blocked_alc_band: str | None = None
         self._tx_initial_att: int | None = None
+        self.ptt_unconfirmed = False
         self._tx_ptt: list[bool | None] = []
         self._next_ptt_sample: datetime | None = None
         self.last_tx_diagnosis = None
@@ -230,6 +231,7 @@ class AutopilotRuntime(
         self._pending_ftx1_band_change: PendingDialFrequency | None = None
         self._pending_ftx1_profile_apply: PendingDialFrequency | None = None
         self._blocked_band_drive_change: PendingDialFrequency | None = None
+        self.profile_arm_error = False
         self._pending_atu100_tune: PendingAtu100Tune | None = None
         self.ftx1_band_drive = ftx1_band_drive
         direct_ftx1_allowed = config.ftx1_cat2_confirmed_ftx1 and not config.ftx1_hamlib_enabled
@@ -384,6 +386,7 @@ class AutopilotRuntime(
         self.current_tx_first = self.requested_tx_period = None
         self._pending_dial_frequency = self._pending_ftx1_band_change = None
         self._pending_ftx1_profile_apply = self._pending_ftx1_profile_save_band = None
+        self.profile_arm_error = False
         self._pending_atu100_tune = self._pending_watchdog_halt = None
         self._wsjtx_watchdog_active.clear()
         self._band_resume_at = self._band_resume_band = None
@@ -442,6 +445,11 @@ class AutopilotRuntime(
                 LOGGER.warning(
                     "[HAMLIB] radio source unavailable during ARM; ALC monitoring will retry during TX"
                 )
+        if self.ptt_unconfirmed:
+            if self._read_stop_ptt() is not False:
+                self._disarm_control("ptt_not_confirmed", "arm_control")
+                return False
+            self.ptt_unconfirmed = False
         if self._hamlib_swr_fault_latched:
             LOGGER.info("[HAMLIB] SWR safety latch reset by explicit ARM request")
             self._hamlib_swr_fault_latched = False
@@ -467,6 +475,9 @@ class AutopilotRuntime(
         armed = self.control.arm()
         if armed:
             if not was_armed:
+                self.profile_arm_error = False
+                if not self._prepare_arm_profile():
+                    return False
                 self._clear_rotation_clock()
                 self._rotation_restart = True
                 self._rotation_error = ""
@@ -526,22 +537,34 @@ class AutopilotRuntime(
             return HaltTxResult(True, wsjtx_ok, False)
         cat = self.ftx1_band_drive.cat if self.ftx1_band_drive is not None else None
         stop_transmit = getattr(cat, "stop_transmit", None)
-        read_ptt = getattr(cat, "read_ptt", None)
-        radio_ok = True
-        observed_ptt: bool | None = None
+        command_ok = True
         if callable(stop_transmit):
-            radio_ok = bool(stop_transmit())
-            observed_ptt = read_ptt() if radio_ok and callable(read_ptt) else None
-            if observed_ptt is True:
-                radio_ok = False
-            LOGGER.warning(
-                "[HAMLIB] PTT OFF reason=%s command_ok=%s observed_ptt=%s",
-                reason,
-                radio_ok,
-                observed_ptt,
-            )
+            try:
+                command_ok = bool(stop_transmit())
+            except OSError:
+                command_ok = False
+        # Always cancel the scheduler, even if the CAT command timed out.
         wsjtx_ok = self.control.halt_tx(instance_id, reason)
-        return HaltTxResult(radio_ok, wsjtx_ok, observed_ptt)
+        read_ptt = getattr(cat, "read_ptt", None)
+        observed = None
+        if callable(stop_transmit) and callable(read_ptt):
+            observed = self._read_stop_ptt()
+            if observed is not False:
+                observed = self._read_stop_ptt()
+            self.ptt_unconfirmed = observed is not False
+        elif callable(stop_transmit):
+            self.ptt_unconfirmed = not command_ok
+        LOGGER.warning(
+            "[HAMLIB] PTT OFF reason=%s command_ok=%s observed_ptt=%s", reason, command_ok, observed,
+        )
+        return HaltTxResult(not self.ptt_unconfirmed, wsjtx_ok, observed)
+
+    def _read_stop_ptt(self) -> bool | None:
+        read_ptt = getattr(getattr(self.ftx1_band_drive, "cat", None), "read_ptt", None)
+        try:
+            return read_ptt() if callable(read_ptt) else None
+        except (OSError, ValueError):
+            return None
 
     def fail_safe_disarm(self, reason: str, source: str) -> HaltTxResult:
         """Request an immediate TX halt and always leave control disarmed."""
@@ -553,12 +576,6 @@ class AutopilotRuntime(
     def _halt_tx(self, instance_id: str | None, reason: str) -> bool:
         """Drop hardware PTT through Hamlib, then cancel WSJT-X's TX scheduler."""
         result = self._request_halt_tx(instance_id, reason)
-        if not result.radio_ok and result.wsjtx_ok and not self.status.transmitting:
-            LOGGER.warning(
-                "[HAMLIB] PTT OFF confirmation unavailable, but WSJT-X is already in RX; "
-                "continuing without disarming"
-            )
-            return True
         return result.radio_ok and result.wsjtx_ok
 
     def handle(
@@ -583,6 +600,8 @@ class AutopilotRuntime(
             self.cancel_swr_recovery()
         if packet is not None:
             self.control.observe(packet, endpoint)
+        if not self._check_arm_profile(packet, now, endpoint):
+            return None
         handled_action: IntendedAction | None = None
         if isinstance(packet, HeartbeatPacket):
             self._last_heartbeat_at = now
@@ -668,7 +687,8 @@ class AutopilotRuntime(
                     self.engine.state.confirm_reply(now)
                 LOGGER.info("[ENGINE] QSO active remote=%s", self.engine.state.session.remote_callsign)
         elif isinstance(packet, DecodePacket):
-            self._handle_decode(packet, now, endpoint)
+            if not getattr(self.control, "profile_pending", False) and not self.ptt_unconfirmed:
+                self._handle_decode(packet, now, endpoint)
         elif isinstance(packet, ClearPacket):
             instance_id = packet.header.instance_id
             self._clear_epochs[instance_id] = self._clear_epochs.get(instance_id, 0) + 1
@@ -754,6 +774,8 @@ class AutopilotRuntime(
         self._expire_tx_audio_attenuation_request(now)
         self._query_tx_audio_attenuation_if_needed(self._attenuation_query_instance_id, now)
         self._complete_pending_ftx1_band_change(now)
+        if getattr(self.control, "profile_pending", False) or self.ptt_unconfirmed:
+            return None
         self._run_pending_atu100_tune(now)
         if self._hunt_active:
             self._run_hunt(now)
@@ -1029,12 +1051,7 @@ class AutopilotRuntime(
             if self.status.tx_enabled and self.status.dx_call.upper() == remote.upper():
                 halt_result = self._request_halt_tx(event.original.instance_id, "remote engaged another station")
                 halted = halt_result.radio_ok and halt_result.wsjtx_ok
-                if not halted and halt_result.wsjtx_ok and not self.status.transmitting:
-                    halted = True
-                    LOGGER.warning(
-                        "[REMOTE-BUSY] Hamlib PTT OFF confirmation unavailable, but WSJT-X is already in RX"
-                    )
-                elif not halted and halt_result.wsjtx_ok and not isinstance(self.control, DryRunControl):
+                if not halted and halt_result.wsjtx_ok and not isinstance(self.control, DryRunControl):
                     self._pending_watchdog_halt = PendingWatchdogHalt(
                         event.original.instance_id,
                         remote,

@@ -109,3 +109,12 @@ fichiers ci-dessus et des notes reprenant les changements réellement validés.
 - [ ] Après une séquence stable et une correction ultérieure, vérifier qu’une confirmation AP1 seule conserve la référence. Si une restauration est nécessaire, désarmer et couper **Enable Tx**. Vérifier que seule la bande choisie change et que le niveau actif reste intact.
 - [ ] En mode **Selon l’activité**, observer un tour complet. Vérifier le passage sur les bandes autorisées, les exclusions SWR, le respect du changement manuel et l’absence d’accord automatique. Contrôler séparément l’ordre en **Rotation programmée**.
 - [ ] Dans **Bilan**, comparer les QSO et les indicatifs uniques avec le carnet. Contrôler les réponses abouties par mode, bande et heure UTC. Vérifier l’affichage en français et anglais avec les détails radio repliés puis ouverts.
+
+
+### v1.0.16 WIP — réglages, diagnostic et premier appel
+
+- [ ] **Avant tout essai**, en réception et désarmé, vérifier le niveau actif et les profils de bande, notamment les anciennes valeurs non validées. Vérifier la puissance et l’ALC au poste. Ne pas provoquer de saturation ou d’incident SWR.
+- [ ] Avec AP1 et les profils automatiques activés, changer de bande désarmé. Lors du prochain armement volontaire, vérifier le profil de la dernière bande sélectionnée et sa confirmation avant le premier appel. Aucun accord ne doit démarrer.
+- [ ] Sur une émission normale, comparer les relevés Hamlib au poste. Un pic bref d’ALC ne doit pas provoquer la correction accélérée. Tester la saturation prolongée, le défaut de confirmation AP1 et la perte du PTT uniquement en simulation.
+- [ ] Désarmé et en réception, sauvegarder les réglages, modifier une préférence anodine, restaurer sur le même compte Windows et vérifier la préférence, la langue, les profils et le maintien du désarmement. Vérifier la présence de la copie de secours.
+- [ ] Exporter le ZIP anonymisé. Vérifier les trois fichiers JSON et l’absence de journaux bruts, de clés, d’indicatifs et de chemins. Ne pas partager le fichier privé .ft8backup.

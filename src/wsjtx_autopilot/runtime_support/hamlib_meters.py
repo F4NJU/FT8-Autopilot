@@ -154,8 +154,11 @@ class HamlibMetersMixin:
             return
         power_ratio = measured_power / requested_power if requested_power is not None else None
         if measured > max(0.32, self.config.ftx1_alc_maximum):
-            requested = min(450, current + step)
-            direction = "reduce drive (ALC ceiling)"
+            # A median near full scale, not a single spike, indicates sustained saturation.
+            saturated = len(valid) >= 3 and measured >= 0.90
+            reduction = max(step, min(12, 4 * step)) if saturated else step
+            requested = min(450, current + reduction)
+            direction = "reduce drive (ALC saturation)" if saturated else "reduce drive (ALC ceiling)"
         elif power_ratio is not None and power_ratio > POWER_HIGH:
             requested = min(450, current + step)
             direction = "reduce drive (PO above requested power)"

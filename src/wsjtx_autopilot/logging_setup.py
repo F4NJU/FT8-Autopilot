@@ -2,10 +2,12 @@ import json
 import logging
 import os
 import platform
+import re
 import sys
 import threading
 import traceback
 import zipfile
+from collections import Counter
 from dataclasses import asdict, dataclass, field, is_dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -132,6 +134,34 @@ def sanitize(value: Any) -> Any:
     return value
 
 
+def _event_counts(path: Path) -> dict[str, int]:
+    """Only fixed keys and counts leave the log, never a line or an identifier."""
+    events = Counter()
+    patterns = {
+        "ptt_off_unknown": "PTT OFF confirmation unavailable",
+        "ptt_timeout": "command failed command=T ",
+        "hamlib_timeout": "error=timed out",
+        "hamlib_mismatch": "refusing reuse",
+        "profile_failure": "profile apply failed",
+        "arm_cancelled": "ARM cancelled",
+        "zero_power": "TX readings report 0 W",
+        "alc_saturation": "ALC saturation",
+        "swr_trip": "SWR SAFETY TRIP",
+        "disarm": "[CONTROL] DISARM",
+    }
+    with path.open("rb") as stream:
+        # Keep export responsive even after days of verbose logging.
+        stream.seek(max(0, path.stat().st_size - 2_000_000))
+        for raw in stream:
+            line = raw.decode("utf-8", errors="replace")
+            for key, pattern in patterns.items():
+                if pattern in line:
+                    events[key] += 1
+            if " ERROR " in line or " CRITICAL " in line:
+                events["errors"] += 1
+    return dict(events)
+
+
 def export_diagnostic(
     paths: AppPaths,
     settings: Any,
@@ -142,24 +172,36 @@ def export_diagnostic(
     created_at = now or datetime.now(timezone.utc)
     destination = destination or paths.log_dir / f"FT8-AutoPilot-diagnostic-{created_at.strftime('%Y%m%d-%H%M%S')}.zip"
     destination.parent.mkdir(parents=True, exist_ok=True)
-    metadata = build_metadata(session.path if session is not None else None)
-    context = asdict(session.context) if session is not None else asdict(DiagnosticContext())
-    diagnostic = sanitize({**metadata, **context, "created_at": created_at.isoformat()})
-    safe_settings = sanitize(settings)
-    current_log = session.path if session is not None and session.path.is_file() else None
-    logs = sorted(
-        (path for path in paths.log_dir.glob("FT8-AutoPilot_*.log") if path != current_log),
-        key=lambda path: path.stat().st_mtime,
-        reverse=True,
+    context = session.context if session else DiagnosticContext()
+    data = asdict(settings) if is_dataclass(settings) else settings
+    # Deliberately opt in. New settings and free-form data must never leak by default.
+    flags = (
+        "ftx1_cat2_enabled", "ftx1_hamlib_enabled", "ftx1_alc_control_enabled", "ftx1_swr_protection_enabled",
+        "ftx1_auto_apply_band_profiles", "automatic_band_hopping_enabled", "forced_band_hopping_enabled",
+        "autolog_wave", "autolog_qrz", "autolog_lotw", "autolog_udp", "autolog_adif", "learn_band_activity",
     )
-    with zipfile.ZipFile(destination, "w", compression=zipfile.ZIP_DEFLATED) as archive:
-        if current_log is not None:
-            archive.write(current_log, "current.log")
-        if logs:
-            archive.write(logs[0], "previous.log" if current_log is not None else "current.log")
-        archive.writestr("diagnostic.json", json.dumps(diagnostic, indent=2, sort_keys=True))
-        archive.writestr("settings-sanitized.json", json.dumps(safe_settings, indent=2, sort_keys=True))
-    LOGGER.info("[DIAGNOSTIC] exported path=%s", destination)
+    safe_settings = {key: data[key] for key in flags if type(data.get(key)) is bool}
+    version = context.wsjtx_version or ""
+    diagnostic = {
+        "app_version": __version__,
+        "build": "pyinstaller" if getattr(sys, "frozen", False) else "source",
+        "python": platform.python_version(),
+        "platform": sys.platform,
+        "wsjtx_version": version if re.fullmatch(r"[0-9]{1,3}(?:\.[0-9]{1,3}){1,3}", version) else "unknown",
+        "ap1": bool(context.ap1_controls_available),
+        "pending_direct_count": len(context.pending_direct_calls),
+    }
+    current = session.path if session and session.path.is_file() else None
+    logs = sorted(paths.log_dir.glob("FT8-AutoPilot_*.log"), key=lambda path: path.stat().st_mtime, reverse=True)
+    if current:
+        logs = [current] + [path for path in logs if path != current]
+    summary = {key: _event_counts(path) for key, path in zip(("current", "previous"), logs)}
+    with zipfile.ZipFile(destination, "w") as archive:
+        for name, result in (("diagnostic.json", diagnostic), ("settings-sanitized.json", safe_settings),
+                             ("event-counts.json", summary)):
+            archive.writestr(zipfile.ZipInfo(name), json.dumps(result, indent=2, sort_keys=True),
+                             compress_type=zipfile.ZIP_DEFLATED)
+    LOGGER.info("[DIAGNOSTIC] anonymized export complete")
     return destination
 
 

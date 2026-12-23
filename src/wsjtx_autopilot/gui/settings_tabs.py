@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import logging
+from datetime import datetime
+from pathlib import Path
 
 from PySide6.QtCore import Qt, QUrl
 from PySide6.QtGui import QColor, QDesktopServices, QPainter, QPen
@@ -10,6 +12,7 @@ from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
     QDoubleSpinBox,
+    QFileDialog,
     QGridLayout,
     QHBoxLayout,
     QLineEdit,
@@ -24,6 +27,7 @@ from PySide6.QtWidgets import (
 )
 
 from wsjtx_autopilot.config import AppPaths, DirectCallPolicy
+from wsjtx_autopilot.config.backup import read_backup, write_backup
 from wsjtx_autopilot.logbooks import tqsl_default
 from wsjtx_autopilot.logging_setup import current_logging_session, export_diagnostic
 
@@ -597,6 +601,20 @@ class SettingsTabsMixin:
         form.addRow("Fichier ADIF", _path_picker(self, self.adif_path, "ADIF (*.adi *.adif);;Tous les fichiers (*)"))
         form.addRow("Fichier cty.dat", _path_picker(self, self.cty_path, "CTY (*.dat);;Tous les fichiers (*)"))
 
+        form = page.group("Sauvegarde", "sauvegarder restaurer paramètres préférences profils backup restore")
+        form.addRow(hint("Préférences, profils ALC, langue et clés chiffrés pour ce compte Windows sur ce PC. Les journaux de QSO restent séparés."))
+        backup_actions = QHBoxLayout()
+        backup_actions.setSpacing(8)
+        self.backup_button = QPushButton("Sauvegarder les préférences")
+        self.restore_button = QPushButton("Restaurer les préférences")
+        self.restore_button.setEnabled(hasattr(self.parent(), "_worker"))
+        self.backup_button.clicked.connect(self._backup_settings)
+        self.restore_button.clicked.connect(self._restore_settings)
+        backup_actions.addWidget(self.backup_button)
+        backup_actions.addWidget(self.restore_button)
+        backup_actions.addStretch()
+        form.addRow(backup_actions)
+
         form = page.group("Diagnostic", "journaux logs export zip debug traces test station WSJT-X Hamlib tuner QRZ Wavelog TQSL")
         self.diagnostic_button = QPushButton("Tester la station")
         self.diagnostic_button.clicked.connect(self._check_station)
@@ -616,13 +634,84 @@ class SettingsTabsMixin:
         open_folder.clicked.connect(
             lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(AppPaths.from_environment().log_dir)))
         )
-        self.export_button = QPushButton("Exporter le ZIP")
+        self.export_button = QPushButton("Exporter le ZIP anonymisé")
+        self.export_button.setToolTip("Versions, options et compteurs techniques. Aucun journal brut, indicatif, chemin ou identifiant.")
         self.export_button.clicked.connect(self._export_diagnostic)
         actions.addWidget(open_folder)
         actions.addWidget(self.export_button)
         actions.addStretch()
         form.addRow(actions)
         return page
+
+    def _backup_settings(self):
+        if self._values() != self._initial:
+            Prompt.warning(self, "Sauvegarde", "Applique d’abord les changements de préférences.")
+            return
+        name = f"AutoPilot-{datetime.now():%Y%m%d-%H%M%S}.ft8backup"
+        filename, _ = QFileDialog.getSaveFileName(
+            self, self.language("Sauvegarder les préférences"), str(Path.home() / name), "AutoPilot (*.ft8backup)",
+        )
+        if not filename:
+            return
+        path = Path(filename)
+        if path.suffix.lower() != ".ft8backup":
+            Prompt.warning(self, "Sauvegarde", "Choisissez un fichier .ft8backup.")
+            return
+        try:
+            write_backup(path, getattr(self.parent(), "_settings", self._settings), self.language.code)
+        except Exception:
+            Prompt.critical(self, "Sauvegarde", "Sauvegarde impossible. Vérifiez le dossier et votre compte Windows.")
+            return
+        Prompt.information(self, "Sauvegarde", self.language("Sauvegarde chiffrée enregistrée dans {}", path))
+
+    def _restore_settings(self):
+        if self._values() != self._initial:
+            Prompt.warning(self, "Sauvegarde", "Applique d’abord les changements de préférences.")
+            return
+        if getattr(self.parent(), "_armed", True):
+            Prompt.warning(self, "Sauvegarde", "Désarmer et attendre la réception")
+            return
+        filename, _ = QFileDialog.getOpenFileName(
+            self, self.language("Restaurer les préférences"), str(Path.home()), "AutoPilot (*.ft8backup)",
+        )
+        if not filename:
+            return
+        try:
+            settings, language = read_backup(Path(filename))
+        except Exception:
+            Prompt.warning(self, "Sauvegarde", "Sauvegarde illisible, incompatible ou liée à un autre compte Windows.")
+            return
+        message = self.language(
+            "Restaurer la station {} et ses {} profils ALC ? Les réglages, clés, chemins et carnets configurés seront remplacés. Une copie de secours sera créée. AutoPilot restera désarmé.",
+            settings.local_callsign or "—", len(settings.ftx1_band_profiles),
+        )
+        buttons = QMessageBox.StandardButton
+        if Prompt.question(self, "Restaurer les préférences", message, buttons.Yes | buttons.Cancel, buttons.Cancel) != buttons.Yes:
+            return
+        self._restore_candidate = (settings, language)
+        self.setEnabled(False)
+        self.restore_check.emit()
+
+    def _finish_restore(self, ready):
+        candidate, self._restore_candidate = self._restore_candidate, None
+        if candidate is None or not self.isVisible():
+            return
+        self.setEnabled(True)
+        parent = self.parent()
+        if not ready or parent._armed:
+            Prompt.warning(self, "Sauvegarde", "Désarmer et attendre la réception")
+            return
+        settings, language = candidate
+        recovery = parent._store.path.parent / "backups" / f"AutoPilot-{datetime.now():%Y%m%d-%H%M%S-%f}.ft8backup"
+        try:
+            write_backup(recovery, parent._settings, self.language.code)
+            parent._apply_settings(settings, restoring=True)
+        except Exception:
+            Prompt.critical(self, "Sauvegarde", "Restauration impossible. Vérifiez le dossier des préférences.")
+            return
+        self.language.choose(language)
+        Prompt.information(self, "Sauvegarde", self.language("Préférences restaurées. Copie précédente dans {}", recovery))
+        self.reject()
 
     def _export_diagnostic(self) -> None:
         try:

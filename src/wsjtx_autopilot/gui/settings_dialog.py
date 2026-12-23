@@ -46,6 +46,7 @@ class SettingsSearch(QLineEdit):
 
 class SettingsDialog(QDialog, SettingsTabsMixin):
     settings_applied = Signal(object)
+    restore_check = Signal()
 
     def __init__(self, settings: UserSettings, parent: QWidget | None = None, ap1_available: bool = True) -> None:
         super().__init__(parent)
@@ -58,6 +59,10 @@ class SettingsDialog(QDialog, SettingsTabsMixin):
         self.setMinimumSize(min(650, available.width()), min(450, available.height()))
         self.resize(self._size_for_available_geometry(available))
         self._settings = settings
+        self._restore_candidate = None
+        if worker := getattr(parent, "_worker", None):
+            self.restore_check.connect(worker.check_restore_ready)
+            worker.restore_ready.connect(self._finish_restore)
         self._ap1_available = ap1_available
         self.pages = {
             "station": self._station_tab(),
@@ -170,6 +175,8 @@ class SettingsDialog(QDialog, SettingsTabsMixin):
         self.buttons.setStandardButtons(QDialogButtonBox.StandardButton.Cancel)
         self.buttons.button(QDialogButtonBox.StandardButton.Cancel).setText("Fermer")
         self.export_button.setEnabled(False)
+        self.backup_button.setEnabled(False)
+        self.restore_button.setEnabled(False)
         self.diagnostic_button.setEnabled(False)
         self.history_button.setEnabled(False)
         self.catch_up_button.setEnabled(False)
