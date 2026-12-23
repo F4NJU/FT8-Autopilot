@@ -1,0 +1,174 @@
+# FT8 AutoPilot
+
+[![Lire le guide en français](docs/assets/francais.svg)](README.md)
+
+**Windows · FT8 and FT4 · WSJT-X AP1 included · Français / English · WIP**
+
+[**Download the Windows installer**](https://github.com/F4NJU/FT8-Autopilot/releases/latest/download/WSJTX-AutoPilot-Setup.exe) · [Latest release and SHA-256 checksum](https://github.com/F4NJU/FT8-Autopilot/releases/latest) · [Changelog](CHANGELOG.md)
+
+The bundled engine is an unofficial fork of WSJT-X Improved PLUS. [Download the modified AP1 v1.0 source code](https://github.com/F4NJU/WSJTX-AutoPilot-AP1/releases/download/v1.0/WSJTX-AutoPilot-AP1-v1.0-source.zip) · [Credits and licenses](docs/THIRD_PARTY.md)
+
+[Quick overview](#quick-overview) · [Quick start](#quick-start) · [Full overview](#full-overview) · [Full guide](#full-guide)
+
+## Quick overview
+
+FT8 AutoPilot selects stations to reply to from the messages WSJT-X decodes and follows each QSO through the final exchange. You set the priorities, choose the bands and decide when automatic replies can begin.
+
+In FT8, you can select a starting band from the main window. Stay on that band, let AutoPilot switch bands based on activity, or hunt for specific stations. Online logbooks and DX services are optional.
+
+> **AutoPilot starts disarmed.** Once armed, it can initiate multiple transmissions in succession. You remain responsible for your transmissions and for complying with local regulations. An online spot alone never triggers a call.
+
+## Quick start
+
+For your first QSO, use one band and leave DX hunting and automatic log uploads off.
+
+1. **Run** `WSJTX-AutoPilot-Setup.exe`, then open **WSJTX AutoPilot**. The installer includes WSJT-X AP1. On a fresh installation, AP1 starts minimized by default.
+2. **Bring up the WSJT-X AP1 window** and check your callsign, grid locator, radio and audio devices. Configure the three settings in the table below.
+3. **In AutoPilot**, open **Preferences → Station**. Enter your own callsign and the same UDP port you use in WSJT-X. Under **Bands**, select **Manual**, then click **Save**.
+4. **Stay in receive mode.** Wait for **AP1 available** in the top panel. Check the frequency and incoming decodes. Open **Preferences → Log and tools → Diagnostics → Test station**. This check does not transmit or start an antenna tuning cycle.
+5. **Choose a starting band** using **Start** above **Arm**. Leave it on **Current** if the radio is already on the right frequency or you are using FT4. In FT8, you can select a band to switch to when you arm AutoPilot.
+6. **Before you start**, check the antenna, power and TX audio level. Click **Arm**, check the proposed frequency if switching bands, then confirm. Watch the first exchange. Click **Disarm** to take back control.
+
+| WSJT-X AP1 tab | Setting |
+| --- | --- |
+| **Reporting** | UDP server `127.0.0.1`, default port `2237` |
+| **Reporting** | Check **Accept UDP requests** |
+| **General** | Check **Double-click on call sets Tx enable** |
+
+To explore the interface without connecting the radio, run `WSJTX-AutoPilot.exe --preview-ui` or launch [Apercu-AutoPilot.cmd](Apercu-AutoPilot.cmd) from the source tree. The preview uses simulated data.
+
+## Full overview
+
+### During a session
+
+| Feature | What it does |
+| --- | --- |
+| **Replies** | Filters CQs and direct calls, then follows the QSO. WSJT-X controls the TX audio frequency. |
+| **DX Hunt** | Gives priority to FT8 targets decoded locally. A PSK Reporter spot can direct the radio to another band once the current QSO ends. |
+| **FT8 starting band** | Sets up a frequency change for the next time you arm AutoPilot. You can choose a band independently of the rotation list. |
+| **Band rotation** | Tries the other TX period if allowed, then looks for activity on your selected bands or follows a schedule. |
+| **Radio** | Monitors power, adjusts the audio level and protects against high SWR, depending on the radio and the readings Hamlib provides. |
+| **Logbooks and QSLs** | Sends new QSOs to enabled destinations, compares the local log with Wavelog and groups pending confirmations by callsign. |
+| **Report** | Compares QSO counts, unique callsigns and reply success rates by band, mode and UTC hour. |
+
+AutoPilot can **reply to a CQ**. Calling CQ automatically is planned for a future release. AutoPilot does not switch antennas or change the radio’s USB MOD gain.
+
+### Reading the main window
+
+The top panel shows the frequency, band, mode, UTC time and RX/TX state. The band next to the mode is the one WSJT-X reports. **Start** shows the selection for the next time you arm AutoPilot. The **ⓘ** button opens the credits, licenses and source links. The **DF** graph plots the last 30 seconds of decodes by audio frequency. Bar height represents the signal-to-noise ratio.
+
+**Decisions** shows the three most recent events. Next to it, **Report** shows results for the current session, the current UTC day or the last 7, 30 or 90 days. QSOs imported from the ADIF log count toward the totals. Only replies sent by AutoPilot count toward the reply success rate.
+
+## Full guide
+
+[Station](#station-and-ap1) · [Replies](#choosing-who-to-work) · [Bands](#band-rotation) · [DX Hunt](#dx-hunt-and-qsls) · [Logbooks](#logbooks-and-missing-qsos) · [Radio](#radio-and-protection) · [Troubleshooting](#troubleshooting)
+
+In **Preferences**, press **Ctrl+F** to find a setting such as `SWR`, `Wavelog` or `rotation`. Use the language button in the title bar to switch languages.
+
+### Station and AP1
+
+The first time AutoPilot starts the bundled engine, it copies your existing WSJT-X settings into a separate AP1 profile if that profile does not already exist. Your original profile stays intact. AutoPilot closes only the instance it started.
+
+In **Preferences → Station → WSJT-X startup**, leave **Application** blank to use the bundled AP1 engine. To start WSJT-X yourself, clear **Start WSJT-X minimized with AutoPilot**. Check that the intended instance sends its decodes to the selected UDP port.
+
+### Choosing who to work
+
+In **Preferences → Replies**, set the receive threshold, blocklist, geographic preferences and rules for direct calls.
+
+- **Stations already worked** — choose **Never**, **If the station calls me** or **Always**. To skip a callsign you have worked on any band or day, enable **Exclude all previously worked stations across all bands** and check the ADIF log path under **Log and tools → Logbook**.
+- **Favor good propagation paths (SFI / Kp)** — AutoPilot uses SFI, Kp, time and distance to rank ordinary CQs.
+- **Rare stations only** — filters out ordinary stations. To keep making regular QSOs while giving priority to selected targets, use **DX Hunt → Priorities**.
+
+### Band rotation
+
+Set **Start** while AutoPilot is disarmed. **Current** keeps the displayed frequency. Selecting a band leaves the radio untouched until you confirm arming. If the radio is outside the usual FT8 frequencies, keep WSJT-X in FT8 mode and the radio in receive mode. Select **20m**, for example, then click **Arm** and confirm. AutoPilot requests 14.074 MHz (or your configured frequency) and waits for WSJT-X to confirm the frequency and, when required, the TX profile. If confirmation fails, AutoPilot disarms.
+
+The selection stays in place for the next time you arm AutoPilot during the same session. It leaves the rotation list and mode unchanged. Bands excluded for high SWR remain blocked. Selecting a starting band does not trigger automatic antenna tuning.
+
+In **Preferences → Bands**, select the bands your antenna supports for adaptive scanning and DX hunting. **Scheduled rotation has its own list.** Check that list before arming as well.
+
+| Mode | When the band changes |
+| --- | --- |
+| **Manual** | You choose the band. To stay there, also pause DX hunting and remote station tracking. |
+| **Activity-based** | AutoPilot considers recent decodes and, if enabled, your local results at the same UTC hour over the past 30 days. |
+| **Scheduled rotation** | AutoPilot follows the list in the order and at the interval you set. |
+| **Activity and rotation** | Adaptive scanning stays active. The scheduled interval replaces the maximum time on a band. |
+
+If you request a frequency change on arming, the rotation timer starts when WSJT-X confirms the frequency. If the starting band is outside the list, scheduled rotation then moves to the first available band on the list. With **Current**, the timer starts on arming. A manual band change also restarts it. An ongoing QSO, enabled TX or a radio that is still settling delays the switch. If the requested frequency is not confirmed, AutoPilot disarms. Bands excluded for high SWR stay out of rotation for the session.
+
+### DX Hunt and QSLs
+
+1. Under **DX Hunt → Priorities**, enter targets such as `3Y0K, TM*, EA8, Japan` to track a callsign, a prefix, a DXCC entity and a country. You can leave the list empty.
+2. Set the priority order. By default, **Watchlist** comes first, followed by **Missing DXCCs** and **Special callsigns**. Among DXCC entities, those you have never worked take priority over those you have worked but have yet to confirm.
+3. Click **Start hunting**. Arming is a separate step. Click **Pause** to edit the list or **Stop** to restore your usual reply settings.
+
+Direct calls still take priority. AutoPilot waits for the current QSO to end before changing bands, then listens for the target for **1 minute**. If it gets no usable decode, rotation resumes and the same callsign cannot trigger another band change for **5 minutes**. You can still reply if you decode the station locally.
+
+To identify countries, AutoPilot uses the `cty.dat` file selected under **Log and tools → Logbook**, if available, together with a built-in prefix list.
+
+The [afu.tools key](https://afu.tools/api) is used only for the special callsign catalog. Enter it under **Preferences → Replies → Special callsigns and DX Hunt**. Double-clicking a station or selecting **Track all** switches from mixed hunting to exclusive tracking.
+
+After [setting up Wavelog](#logbooks-and-missing-qsos), open **DX Hunt → Pending QSLs**. Select a callsign and click **QRZ** to open its profile. **Requested today** records today’s date without sending a request. Double-click a date or note to edit it. Once Wavelog records a confirmation by any method, the entry disappears at the next sync. Notes stay on this PC.
+
+[Detailed DX Hunt and QSL guide (French)](docs/CHASSE_DX_PROJET.md)
+
+### Logbooks and missing QSOs
+
+Open **Preferences → Log and tools → Automatic logging**. All destinations are off by default. Once enabled, they receive new QSOs logged by WSJT-X on this PC under your callsign, **even when AutoPilot is disarmed**. A decode, a 73 on its own or an ADIF import never triggers an upload.
+
+| Destination | Setup |
+| --- | --- |
+| Wavelog | API v2 URL, token and station profile number |
+| QRZ Logbook | Logbook API key and a compatible subscription |
+| LoTW | TQSL application, valid certificate and exact station name |
+| Log4OM | Local `ADIF_MESSAGE` UDP input, suggested port `2235` |
+| ADIF file | An `.adi` or `.adif` file separate from the WSJT-X log |
+
+**Read-only Wavelog access.** Search for `Wavelog` with **Ctrl+F** to display the fields without enabling uploads. DXCC hunting and QSL tracking require `station:read`, `qso:read` and `confirmation:read`. Add `qso:write` only if you want to upload contacts.
+
+Avoid sending the same QSO to a logbook from multiple programs, particularly Wavelog Gate. To recover a missing QSO, open **Wavelog catch-up**, choose the UTC date range and click **Compare**. Check the station profile and select the contacts you want to upload. **Upload selected** checks again for duplicates. If an upload fails, open **Delivery history** and check the destination logbook before retrying.
+
+### Radio and protection
+
+Set the radio, CAT port and baud rate under **Preferences → Radio**. Audio control and protection settings are under **Transmission**.
+
+- **ALC profiles.** Check the attenuation for each band under **Radio details → ALC profiles**. If profile restoration is enabled and a profile exists, AP1 must confirm the level within two seconds of arming. Otherwise, AutoPilot disarms. When radio power management is enabled, DX Hunt skips bands without a profile.
+- **Power.** ALC control adjusts the audio level when the radio returns to receive mode. If Hamlib reports 0 W throughout a transmission sequence (at least three readings), an armed AutoPilot with ALC control enabled requests a TX halt and disarms. Check the power on the radio before arming again. A 0 W reading alone does not rule out an actual transmission.
+- **High SWR.** When protection is enabled, AutoPilot requests a TX halt. On the FTX-1, select the tuner installed at your station, for example **Internal (Optima)**. Once the radio is back in receive mode, the recovery process may start a controlled tuning cycle. If SWR stays too high, AutoPilot excludes the band. A normal band change does not start a Hamlib tuning cycle.
+
+### Troubleshooting
+
+| Symptom | What to check first |
+| --- | --- |
+| **AP1 not detected** or no decodes | Check the WSJT-X instance, address and UDP port in the [quick start](#quick-start). |
+| Stations visible but no replies | Check both WSJT-X checkboxes, the armed state, filters and recent **Decisions**. |
+| Start refused or frequency unconfirmed | Check that WSJT-X is in FT8 mode, the radio is receiving and **Enable Tx** is off. Check the CAT or AP1 connection and any SWR exclusions. Compare the radio’s frequency with the WSJT-X display before arming again. |
+| Band unchanged | Read the reason for the delay in the main window. Check the allowed bands, ALC profiles and SWR exclusions. |
+| Unexpected disarm | Open **Test station → Last TX**. AutoPilot disarms after more than 45 seconds without UDP traffic. Wait for the connection to return before arming manually. |
+| QSL or DXCC data unavailable | Check the profile and token permissions, then click **Refresh Wavelog**. |
+
+### Backups, updates and support
+
+- **Backup** under **Log and tools** creates a private `.ft8backup` file for the same Windows account on the same PC. It contains settings, ALC profiles, language and keys. QSO logs, QSL notes and the WSJT-X profile remain separate. Before restoring, disarm AutoPilot and turn off **Enable Tx**.
+- The [changelog](CHANGELOG.md) lists changes by version. The [latest release](https://github.com/F4NJU/FT8-Autopilot/releases/latest) describes new features and tests still needed.
+- **Update** downloads the installer with your approval and verifies its SHA-256 checksum before offering to install it.
+- To [report an issue](https://github.com/F4NJU/FT8-Autopilot/issues), include the version, band and steps to reproduce the problem. Use **Diagnostics → Export anonymous ZIP**. Keep your keys, backups and raw logs private.
+
+Logs are stored in `%LOCALAPPDATA%\FT8-AutoPilot\logs` and preferences in `%APPDATA%\WSJTX-AutoPilot\settings.json`.
+
+### Development and licensing
+
+**WSJT-X AutoPilot AP1** is an unofficial fork of [WSJT-X Improved PLUS 3.2.0](https://sourceforge.net/projects/wsjt-x-improved/), distributed under GNU GPL v3. Thanks to Joe Taylor K1JT, Steve Franke K9AN, Bill Somerville G4WJS, Uwe Risse DG2YCB for Improved PLUS, and all contributors. F4NJU added UDP commands for replies, TX period, dial frequency and audio attenuation. These changes were recorded on September 3, 2026 and released in AP1 v1.0 on October 20, 2026.
+
+[Modified AP1 v1.0 source code (ZIP)](https://github.com/F4NJU/WSJTX-AutoPilot-AP1/releases/download/v1.0/WSJTX-AutoPilot-AP1-v1.0-source.zip) · [Building AP1](https://github.com/F4NJU/WSJTX-AutoPilot-AP1/blob/v1.0/BUILD_AP1.md) · [GNU GPL v3](https://www.gnu.org/licenses/gpl-3.0.html)
+
+FT8 AutoPilot is distributed under GPL-3.0-or-later, without warranty. Open **ⓘ → Local licenses** to view the installed licenses.
+
+With Python 3.12 or later, install the dependencies and run the tests from the repository root on Windows.
+
+```powershell
+python -m pip install -e ".[gui,test,build]"
+python -m pytest -q
+```
+
+[Bundling AP1](docs/AP1_BUNDLING.md) · [Direct reply protocol](docs/WSJTX_DIRECT_REPLY.md) · [Preparing a release](docs/RELEASE_CHECKLIST.md) · [GPL-3.0-or-later license](LICENSE)

@@ -1,5 +1,7 @@
 # FT8 AutoPilot
 
+[![Read the guide in English](docs/assets/english.svg)](README.en.md)
+
 **Windows · FT8 et FT4 · WSJT-X AP1 intégré · Français / English · WIP**
 
 [**Télécharger l’installateur Windows**](https://github.com/F4NJU/FT8-Autopilot/releases/latest/download/WSJTX-AutoPilot-Setup.exe) · [Dernière release et somme SHA-256](https://github.com/F4NJU/FT8-Autopilot/releases/latest) · [Changelog](CHANGELOG.md)

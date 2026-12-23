@@ -1,5 +1,9 @@
 # Changelog de FT8 AutoPilot
 
+## À paraître
+
+- Le [guide français](README.md) et sa [traduction anglaise complète](README.en.md) disposent chacun d’un bouton de langue en haut de page.
+
 ## [v1.0.18](https://github.com/F4NJU/FT8-Autopilot/releases/tag/v1.0.18) — 23 décembre 2026
 
 ### Bande de départ FT8

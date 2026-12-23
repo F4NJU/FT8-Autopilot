@@ -6,7 +6,7 @@ explicite.
 
 ## Documentation à chaque modification
 
-- À chaque modification, relire les quatre parties du [README](../README.md), mettre à jour les passages concernés et publier le README complet sur GitHub avec les changements. Conserver la présentation rapide, le guide rapide, la présentation complète et le guide complet.
+- À chaque modification, relire les quatre parties des guides [français](../README.md) et [anglais](../README.en.md), mettre à jour les deux versions ensemble, vérifier les boutons de langue et publier les deux fichiers complets sur GitHub avec les changements. Conserver la présentation rapide, le guide rapide, la présentation complète et le guide complet.
 - Tenir [CHANGELOG.md](../CHANGELOG.md) à jour au fil des modifications. Regrouper les changements en attente sous « À paraître », puis les dater et les rattacher à la version publiée.
 - À chaque release demandée, publier le changelog de la version directement dans la description GitHub, avec les essais restant à faire et les crédits AP1. Utiliser le titre « FT8 AutoPilot vX.Y.Z — WIP », le tag « vX.Y.Z » et une release normale pour le client de mise à jour.
 
