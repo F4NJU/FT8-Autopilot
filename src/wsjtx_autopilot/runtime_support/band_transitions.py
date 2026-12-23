@@ -16,6 +16,38 @@ LOGGER = logging.getLogger(__name__)
 
 
 class BandTransitionMixin:
+    def _start_on_ft8_band(self, band: str) -> bool:
+        frequency = self._band_frequency(band, "FT8")
+        if (not frequency or self.status.mode != "FT8" or not self.status.dial_frequency
+                or band in self._swr_excluded_bands or not self._forced_band_hop_safe()):
+            LOGGER.warning("[ARM] Initial FT8 band refused: %s", band)
+            return False
+        cat = getattr(self.ftx1_band_drive, "cat", None)
+        if callable(getattr(cat, "read_ptt", None)) and self._read_stop_ptt() is not False:
+            LOGGER.warning("[ARM] Initial FT8 band refused: RX not confirmed")
+            return False
+        if self.status.dial_frequency == frequency:
+            # WSJT-X may still show its old dial after a manual move on the radio.
+            read_frequency = getattr(cat, "read_frequency", None)
+            if not callable(read_frequency) or read_frequency() == frequency:
+                return True
+        now = self._last_runtime_at or datetime.now(timezone.utc)
+        if not self._request_band_change(band, frequency, now, "arm"):
+            return False
+        # The operator can disarm immediately, but no Reply may leave before both acknowledgements.
+        self.control.profile_pending = True
+        return True
+
+    def _cancel_pending_start(self) -> None:
+        pending = self._pending_dial_frequency
+        if pending and pending.source == "arm":
+            self._pending_dial_frequency = None
+            self.adaptive_state = AdaptiveState.NORMAL
+        profile = self._pending_ftx1_profile_apply
+        if profile and profile.source == "arm":
+            self._pending_ftx1_profile_apply = None
+            self.invalidate_tx_audio_attenuation_state("disarmed while applying profile")
+
     def _prepare_arm_profile(self) -> bool:
         drive = self.ftx1_band_drive
         if not self.config.ftx1_auto_apply_band_profiles or drive is None or not drive.profiles:
@@ -51,23 +83,39 @@ class BandTransitionMixin:
         return False
 
     def _check_arm_profile(self, packet, now, endpoint) -> bool:
-        pending = self._pending_ftx1_profile_apply
+        dial = self._pending_dial_frequency
+        waiting_for_dial = dial is not None and dial.source == "arm"
+        pending = dial if waiting_for_dial else self._pending_ftx1_profile_apply
         if pending is None or pending.source != "arm":
             return True
         if not self.control.armed:
-            self._pending_ftx1_profile_apply = None
-            self.invalidate_tx_audio_attenuation_state("disarmed while applying profile")
+            self._cancel_pending_start()
             return True
         if now >= pending.deadline:
-            self._reject_arm_profile("confirmation timeout")
+            if waiting_for_dial:
+                self._cancel_pending_start()
+                self._stop_unconfirmed_rotation("WSJT-X", pending.frequency_hz)
+            else:
+                self._reject_arm_profile("confirmation timeout")
             return True
         if packet is None:
             return True
         if isinstance(packet, (StatusPacket, TxAudioAttenuationStatePacket, HeartbeatPacket)):
             if packet.header.instance_id != pending.instance_id or not self.control.accepts_endpoint(pending.instance_id, endpoint):
                 return False
-        if isinstance(packet, StatusPacket) and (
+        if waiting_for_dial:
+            if isinstance(packet, StatusPacket):
+                if packet.transmitting or packet.tx_enabled:
+                    self._request_halt_tx(pending.instance_id, "TX before dial confirmation")
+                elif packet.mode == "FT8" and pending.band not in self._swr_excluded_bands:
+                    return True  # Old dial reports are harmless until the deadline.
+            elif not isinstance(packet, HeartbeatPacket) or "AP1" in packet.revision.upper():
+                return True
+            self._cancel_pending_start()
+            self._stop_unconfirmed_rotation("WSJT-X", pending.frequency_hz)
+        elif isinstance(packet, StatusPacket) and (
             packet.dial_frequency != pending.frequency_hz or packet.transmitting or packet.tx_enabled
+            or packet.mode != self.status.mode or pending.band in self._swr_excluded_bands
         ):
             if packet.transmitting or packet.tx_enabled:
                 self._request_halt_tx(pending.instance_id, "TX before profile confirmation")
@@ -84,6 +132,16 @@ class BandTransitionMixin:
             return
         self._pending_dial_frequency = None
         self._last_reported_band = pending.band
+        if pending.source == "arm":
+            self.adaptive_state = AdaptiveState.NORMAL
+            self._adaptive_pending_origin = None
+            self.stagnation.reset()
+            self.opportunities.reset(pending.band, packet.mode, now)
+            self.last_band_change_at = now
+            self.control.profile_pending = False
+            if self._prepare_arm_profile() and self._timed_band_hopping_enabled():
+                self._start_forced_band_hop_dwell(pending.band, now)
+            return
         if pending.source == "forced":
             LOGGER.info("[BAND-HOP] Frequency confirmed: %s / %.3f MHz", pending.band, pending.frequency_hz / 1_000_000)
             if self.ftx1_band_drive is None or not self.config.ftx1_auto_apply_band_profiles:

@@ -5,6 +5,7 @@ from dataclasses import fields
 from PySide6.QtCore import QEvent, Qt, QThread, QTimer, QUrl, Signal
 from PySide6.QtGui import QCloseEvent, QDesktopServices
 from PySide6.QtWidgets import (
+    QComboBox,
     QFrame,
     QHBoxLayout,
     QLabel,
@@ -21,6 +22,7 @@ from PySide6.QtWidgets import (
 )
 
 from wsjtx_autopilot.config import AppPaths, SettingsStore, UserSettings
+from wsjtx_autopilot.engine.adaptive import DEFAULT_BAND_PROFILES
 
 # Kept here because SettingsTabsMixin resolves this symbol at call time, so
 # existing monkeypatches of ``main_window.list_supported_radios`` still apply.
@@ -28,7 +30,9 @@ from wsjtx_autopilot.hamlib import list_supported_radios  # noqa: F401
 from wsjtx_autopilot.logbooks import LOG_FIELDS
 from wsjtx_autopilot.logging_setup import build_metadata, set_file_log_level
 from wsjtx_autopilot.updates import UpdateRelease, feedback_issue_url, version_key
+from wsjtx_autopilot.worked.bands import BandResolver
 
+from .about import AboutDialog
 from .activity_panel import ActivityPanelMixin
 from .adaptive_panel import AdaptivePanelMixin
 from .drive_profiles import ProfilesDialog
@@ -62,6 +66,7 @@ class MainWindow(
 ):
     apply_settings_requested = Signal(object)
     arm_requested = Signal()
+    arm_band_requested = Signal(str)
     disarm_requested = Signal(str)
     ignore_requested = Signal(str)
     reset_adaptive_requested = Signal()
@@ -133,6 +138,7 @@ class MainWindow(
         self.stop_requested.connect(self._worker.stop)
         self.apply_settings_requested.connect(self._worker.apply_settings)
         self.arm_requested.connect(self._worker.arm)
+        self.arm_band_requested.connect(self._worker.arm)
         self.disarm_requested.connect(self._worker.disarm)
         self.ignore_requested.connect(self._worker.ignore_station)
         self.reset_adaptive_requested.connect(self._worker.reset_adaptive_strategy)
@@ -220,15 +226,25 @@ class MainWindow(
         self.update_button.setToolTip("Vérifier les mises à jour")
         self.update_button.setObjectName("updateButton")
         self.update_button.clicked.connect(self._on_update_button_clicked)
-        settings_button = QPushButton(symbol("settings"), "Préférences")
-        settings_button.clicked.connect(lambda: self._edit_settings())
+        self.settings_button = QToolButton()
+        self.settings_button.setIcon(symbol("settings"))
+        self.settings_button.setText("Préférences")
+        self.settings_button.setToolTip("Préférences")
+        self.settings_button.clicked.connect(lambda: self._edit_settings())
         self.feedback_button = QToolButton()
         self.feedback_button.setIcon(symbol("feedback"))
         self.feedback_button.setText("SIGNALER")
         self.feedback_button.setObjectName("feedbackButton")
         self.feedback_button.setToolTip("Signaler un bug ou proposer une amélioration sur GitHub")
         self.feedback_button.clicked.connect(self._open_feedback_form)
-        for button in (self.feedback_button, self.update_button, settings_button):
+        self.about_button = QToolButton()
+        self.about_button.setText("ⓘ")
+        self.about_button.setFixedSize(28, 28)
+        self.about_button.setStyleSheet('QToolButton { font: 17px "Segoe UI Symbol"; padding: 0; }')
+        self.about_button.setToolTip("À propos")
+        self.about_button.clicked.connect(self._show_about)
+        self._about_dialog = None
+        for button in (self.about_button, self.feedback_button, self.update_button, self.settings_button):
             self.title_bar.actions.addWidget(button)
 
         console = QFrame()
@@ -281,7 +297,20 @@ class MainWindow(
         self.arm_button.installEventFilter(self)
         self.arm_button.setToolTip("Autoriser AutoPilot à commander WSJT-X après confirmation")
         self.arm_button.clicked.connect(self._toggle_arm)
-        instruments.addWidget(self.arm_button)
+        start = QHBoxLayout()
+        start.setSpacing(4)
+        start.addWidget(QLabel("Départ"))
+        self.start_band = QComboBox()
+        self.start_band.setObjectName("startBand")
+        self.start_band.setToolTip("Bande FT8 à l’armement. Actuelle conserve la fréquence du poste.")
+        self._populate_start_bands()
+        self.start_band.installEventFilter(self)
+        start.addWidget(self.start_band, 1)
+        controls = QVBoxLayout()
+        controls.setSpacing(4)
+        controls.addLayout(start)
+        controls.addWidget(self.arm_button)
+        instruments.addLayout(controls)
         layout.addWidget(console)
 
         adaptive = QFrame()
@@ -467,6 +496,8 @@ class MainWindow(
 
     def _translate(self):
         self.language.apply(self)
+        self.about_button.setAccessibleName(self.language("À propos"))
+        self.start_band.setAccessibleName(self.language("Bande de départ FT8"))
         self._fit_control_buttons()
         self._update_reply_mode_summary()
         self._translate_activity()
@@ -513,6 +544,9 @@ class MainWindow(
 
     def eventFilter(self, watched, event):
         # Never let a held key or a dialog restoring focus toggle radio control.
+        if watched is getattr(self, "start_band", None) and event.type() == QEvent.Type.Wheel:
+            event.ignore()
+            return True
         if watched is getattr(self, "arm_button", None) and event.type() in (
             QEvent.Type.ShortcutOverride, QEvent.Type.KeyPress, QEvent.Type.KeyRelease
         ) and event.key() in (Qt.Key.Key_Space, Qt.Key.Key_Enter, Qt.Key.Key_Return, Qt.Key.Key_Select):
@@ -522,15 +556,40 @@ class MainWindow(
             return True
         return super().eventFilter(watched, event)
 
+    def _populate_start_bands(self):
+        previous = self.start_band.currentData()
+        self.start_band.clear()
+        self.start_band.addItem(self.language("Actuelle"), "")
+        frequencies = {p.band: p.ft8_frequency_hz for p in DEFAULT_BAND_PROFILES}
+        for band, modes in self._settings.auto_hop_band_frequencies.items():
+            if "FT8" in modes:
+                frequencies[band] = modes["FT8"]
+        for band, frequency in sorted(frequencies.items(), key=lambda item: item[1] or 0):
+            if frequency and BandResolver().resolve(frequency) == band:
+                self.start_band.addItem(band, band)
+                self.start_band.setItemData(self.start_band.count() - 1, f"{frequency / 1e6:.6f} MHz", Qt.ItemDataRole.ToolTipRole)
+        self.start_band.setCurrentIndex(max(0, self.start_band.findData(previous)))
+
+    def _show_about(self):
+        if self._about_dialog is None:
+            self._about_dialog = AboutDialog(self)
+        self._about_dialog.show()
+        self._about_dialog.raise_()
+        self._about_dialog.activateWindow()
+
     def _toggle_arm(self) -> None:
         LOGGER.info("[GUI] ARM button clicked current_ui_state=%s", self._armed)
         if self._armed:
             self.disarm_requested.emit("user_request")
             return
+        band = self.start_band.currentData()
+        frequency = self.start_band.currentData(Qt.ItemDataRole.ToolTipRole)
+        target = f"{band} · {frequency}"
+        prefix = self.language("QSY FT8 sur {} avant le premier appel.", target) + "\n\n" if band else ""
         answer = Prompt.warning(
             self,
             "Armer AutoPilot ?",
-            "AutoPilot pourra envoyer des réponses à WSJT-X et déclencher une émission.\n\n"
+            prefix + "AutoPilot pourra envoyer des réponses à WSJT-X et déclencher une émission.\n\n"
             "Le contrôle restera armé jusqu’au désarmement, à la perte de liaison, à la fermeture ou à un défaut de sécurité. Continuer ?",
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
             QMessageBox.StandardButton.Cancel,
@@ -538,7 +597,10 @@ class MainWindow(
         LOGGER.info("[GUI] ARM confirmation result=%r", answer)
         if answer == QMessageBox.StandardButton.Yes:
             LOGGER.info("[GUI] ARM requested by operator")
-            self.arm_requested.emit()
+            if band:
+                self.arm_band_requested.emit(band)
+            else:
+                self.arm_requested.emit()
 
     def _update_swr_reset_button(self) -> None:
         self.reset_swr_safety_button.setVisible(self._antenna_reset_available)
@@ -612,6 +674,7 @@ class MainWindow(
                 report.close()
         self._store.save(settings)
         self._settings = settings
+        self._populate_start_bands()
         if changed & {"wavelog_api_url", "wavelog_api_token", "autolog_wave_profile", "local_callsign"}:
             self.dx_panel.set_log(None)
             self.dx_log_received.emit(None)

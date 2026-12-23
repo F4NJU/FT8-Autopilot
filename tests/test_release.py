@@ -144,3 +144,10 @@ def test_release_checksums_are_accepted_by_the_updater(
 
     assert staged.read_bytes() == payload
     assert sha256(staged.read_bytes()).hexdigest() == _checksum_for(checksums, INSTALLER_NAME)
+
+
+def test_integrated_release_requires_ap1_notice(tmp_path):
+    bundle = _artifact_tree(tmp_path, build_info_dir=Path("_internal"))
+    (bundle / "_internal/wsjtx-ap1").mkdir()
+    with pytest.raises(release_tools.ReleaseError, match="AP1-SOURCE"):
+        release_tools.check_artifact(tmp_path)

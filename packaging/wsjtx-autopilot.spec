@@ -59,15 +59,13 @@ def bundled_ap1_data() -> list[tuple[str, str]]:
     source_url = os.environ.get("WSJTX_AP1_SOURCE_URL", "").strip()
     if required and not source_url:
         raise SystemExit("FT8_REQUIRE_AP1_BUNDLE=1 requires WSJTX_AP1_SOURCE_URL")
-    notice = Path(tempfile.gettempdir()) / "AP1-SOURCE.txt"
-    notice.write_text(
-        "Bundled FT8 engine: WSJT-X Improved / AP1\n"
-        f"Runtime source directory: {runtime.name}\n"
-        f"Corresponding source: {source_url or 'not bundled in this developer build'}\n"
-        "AutoPilot AP1 changes: patches/wsjtx-3.2-direct-reply.patch in the AutoPilot source tree.\n"
-        "Licence: GNU GPL version 3 or later.\n",
-        encoding="utf-8",
-    )
+    notice = PROJECT_ROOT / "docs" / "AP1-SOURCE.txt"
+    if source_url and f"Corresponding source: {source_url}" not in notice.read_text(encoding="utf-8").splitlines():
+        raise SystemExit("AP1 source URL does not match the reviewed docs/AP1-SOURCE.txt")
+    if required:
+        for name in ("COPYING", "AUTHORS"):
+            if not (runtime / "share" / "doc" / "wsjtx" / name).is_file():
+                raise SystemExit(f"AP1 distribution lacks {name}")
     files = [
         (str(path), str(Path("wsjtx-ap1") / path.relative_to(runtime).parent))
         for path in runtime.rglob("*")
@@ -80,6 +78,8 @@ def bundled_ap1_data() -> list[tuple[str, str]]:
 DATA_FILES = [
     (str(BUILD_INFO_PATH), "."),
     (str(PROJECT_ROOT / "LICENSE"), "licenses"),
+    (str(PROJECT_ROOT / "docs" / "THIRD_PARTY.md"), "licenses"),
+    (str(PROJECT_ROOT / "docs" / "licenses" / "*.txt"), "licenses"),
     (
         str(PROJECT_ROOT / "src" / "wsjtx_autopilot" / "gui" / "assets" / "naturalearth-110m-countries.geojson"),
         "wsjtx_autopilot/gui/assets",

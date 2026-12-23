@@ -110,6 +110,14 @@ def check_artifact(dist_dir: Path, installer_name: str = INSTALLER_NAME) -> dict
         raise ReleaseError(f"Build info not found; searched {searched}")
     if not checksums_path.is_file():
         raise ReleaseError(f"Checksum file not found: {checksums_path}")
+    internal = build_info_path.parent
+    if (internal / "wsjtx-ap1").is_dir():
+        for item in ("wsjtx-ap1/AP1-SOURCE.txt", "wsjtx-ap1/share/doc/wsjtx/COPYING",
+                     "wsjtx-ap1/share/doc/wsjtx/AUTHORS", "licenses/LICENSE", "licenses/THIRD_PARTY.md",
+                     "licenses/LGPL-3.0.txt", "licenses/LGPL-2.1.txt", "licenses/GPL-2.0.txt"):
+            notice = internal / item
+            if not notice.is_file() or not notice.stat().st_size:
+                raise ReleaseError(f"Missing distribution notice: {item}")
 
     try:
         info = json.loads(build_info_path.read_text(encoding="utf-8"))

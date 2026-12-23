@@ -130,7 +130,9 @@ class AdaptivePanelMixin:
             warnings = []
             if ftx1.get("ptt_unconfirmed"):
                 warnings.append(t("PTT non confirmé · Vérifier le retour en réception sur le poste"))
-            if ftx1.get("arm_pending"):
+            if ftx1.get("arm_pending") and changing_to:
+                warnings.append(t("Armement en attente · Confirmation du QSY sur {}", changing_to))
+            elif ftx1.get("arm_pending"):
                 warnings.append(t("Armement en attente · Confirmation du profil par AP1"))
             elif ftx1.get("arm_failed"):
                 warnings.append(t("Désarmé · Profil TX non confirmé. Vérifier AP1 et le niveau audio."))

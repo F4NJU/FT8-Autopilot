@@ -444,3 +444,70 @@ def test_hamlib_readback_failure_cannot_cause_repeated_retunes():
     assert writes == [10_136_000]
     assert not app.control.armed
     assert app.rotation_status(due)[1][1] == "Hamlib · 10.136000 MHz"
+
+
+@pytest.mark.parametrize("enabled", [True, False])
+def test_initial_qsy_before_dwell_even_outside_rotation(enabled):
+    transport = FakeTransport()
+    app = runtime(transport, frequency=14_250_000, enabled=enabled)
+    app.control.disarm("operator")
+    assert app.arm_control("15m")
+    assert dial_command(transport).frequency_hz == 21_074_000
+    assert app.control.profile_pending and not app.control.set_tx_period("WSJT-X", True)
+    app.handle(status(14_250_000), NOW, ENDPOINT)
+    app.handle(status(21_074_000), NOW, ("127.0.0.1", 42))
+    app.handle(replace(status(21_074_000), header=PacketHeader(3, 1, "Other")), NOW, ENDPOINT)
+    assert app._forced_band_hop_dwell_started_at is None and app.control.profile_pending
+    confirmed = NOW + timedelta(seconds=1)
+    app.handle(status(21_074_000), confirmed, ENDPOINT)
+    assert app.control.armed and not app.control.profile_pending
+    assert app.config.forced_band_hop_bands == ("20m", "30m", "40m")
+    assert app.last_band_change_at == confirmed
+    assert app._forced_band_hop_dwell_started_at == (confirmed if enabled else None)
+    app.handle(None, confirmed + timedelta(minutes=10) - timedelta(seconds=1))
+    assert [p for p in sent_packets(transport) if isinstance(p, SetDialFrequencyPacket)] == [sent_packets(transport)[0]]
+    app.handle(None, confirmed + timedelta(minutes=10))
+    if enabled:
+        assert dial_command(transport).frequency_hz == 14_074_000
+    else:
+        assert all(p.header.packet_type in (20, 22) for p in sent_packets(transport))
+        assert sum(isinstance(p, SetDialFrequencyPacket) for p in sent_packets(transport)) == 1
+
+
+@pytest.mark.parametrize("event", ["tx", "mode", "timeout", "cancel", "lost_ap1"])
+def test_initial_qsy_fails_closed(event):
+    transport = FakeTransport()
+    app = runtime(transport, frequency=7_135_000)
+    app.control.disarm("operator")
+    assert app.arm_control("40m")
+    assert dial_command(transport).frequency_hz == 7_074_000
+    if event == "cancel":
+        app.control.disarm("operator")
+    packet = {
+        "tx": status(7_074_000, transmitting=True),
+        "mode": replace(status(7_074_000), mode="FT4"),
+        "lost_ap1": replace(heartbeat(), revision="standard"),
+    }.get(event, status(7_074_000))
+    now = NOW + timedelta(seconds=60 if event == "timeout" else 1)
+    app.handle(packet, now, ENDPOINT)
+    app.handle(status(7_074_000), now, ENDPOINT)
+    assert not app.control.armed and not app.control.profile_pending
+    assert not app._band_transition_pending()
+    # Periodic read-only attenuation queries (22) can run even when disarmed.
+    commands = [p.header.packet_type for p in sent_packets(transport) if p.header.packet_type != 22]
+    assert commands == ([20, 8] if event == "tx" else [20])
+
+
+def test_initial_band_guards_and_no_redundant_dial():
+    transport = FakeTransport()
+    app = runtime(transport)
+    app.control.disarm("operator")
+    app._swr_excluded_bands.add("40m")
+    assert not app.arm_control("40m") and not app.arm_control("invalid")
+    for packet in [status(14_074_000, transmitting=True), replace(status(14_074_000), tx_enabled=True),
+                   replace(status(14_074_000), mode="FT4")]:
+        app.handle(packet, NOW, ENDPOINT)
+        assert not app.arm_control("15m") and not app.control.armed
+    app.handle(status(14_074_000), NOW, ENDPOINT)
+    assert app.arm_control("20m") and not app.control.profile_pending
+    assert not transport.sent and app._swr_excluded_bands == {"40m"}

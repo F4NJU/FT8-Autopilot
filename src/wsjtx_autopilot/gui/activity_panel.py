@@ -324,6 +324,7 @@ class ActivityPanelMixin:
         if self._armed != armed:
             LOGGER.warning("[GUI] ARM state divergence backend_armed=%s ui_armed=%s; resynchronizing", armed, self._armed)
         self._armed = armed
+        self.start_band.setEnabled(not armed)
         self.arm_button.setText(self.language("DÉSARMER" if armed else "ARMER"))
         self.arm_button.setToolTip(self.language("Désarmer immédiatement" if armed else "Autoriser le contrôle de WSJT-X après confirmation"))
         self.arm_button.setProperty("armed", armed)

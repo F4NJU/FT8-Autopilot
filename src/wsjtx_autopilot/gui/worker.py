@@ -146,7 +146,8 @@ class BackendWorker(QObject):
             self.error.emit(str(exc))
 
     @Slot()
-    def arm(self) -> None:
+    @Slot(str)
+    def arm(self, start_band: str = "") -> None:
         LOGGER.info("[WORKER] ARM request received")
         if self._runtime is None or self._listener is None:
             self.error.emit("Backend is not running")
@@ -165,7 +166,13 @@ class BackendWorker(QObject):
             type(control).__name__,
             id(self._listener),
         )
-        armed = self._runtime.arm_control()
+        try:
+            armed = self._runtime.arm_control(start_band) if start_band else self._runtime.arm_control()
+        except Exception as exc:
+            self._handle_runtime_exception(exc)
+            return
+        if start_band and not armed:
+            self.error.emit("Départ refusé. Vérifiez le mode FT8, la réception, la liaison et les protections du poste.")
         if armed:
             self._last_swr_safety_notice = ""
         self._last_reported_armed = armed

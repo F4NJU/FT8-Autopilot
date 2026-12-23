@@ -1,6 +1,22 @@
 """English translations for the French UI. Values and protocol tokens are never translated."""
 
 ENGLISH = {
+    "À propos": "About",
+    "Sources AutoPilot": "AutoPilot source",
+    "Licences locales": "Local licenses",
+    "Logiciel libre, sans garantie.": "Free software, provided without warranty.",
+    "Fork non officiel de WSJT-X Improved PLUS 3.2.0.": "Unofficial fork of WSJT-X Improved PLUS 3.2.0.",
+    "et les contributeurs.": "and contributors.",
+    "Commandes UDP ajoutées par F4NJU pour les réponses, la période TX, la fréquence et l’atténuation. Modifications du 3 septembre 2026.": "F4NJU added UDP commands for replies, TX period, frequency and attenuation on 3 September 2026.",
+    "Sources AP1 (ZIP)": "AP1 source (ZIP)",
+    "Crédits et licences": "Credits and licenses",
+    "Armement en attente · Confirmation du QSY sur {}": "Arming · Waiting for QSY to {}",
+    "Départ": "Start",
+    "Actuelle": "Current",
+    "Bande de départ FT8": "Initial FT8 band",
+    "Bande FT8 à l’armement. Actuelle conserve la fréquence du poste.": "FT8 band on arm. Current keeps the radio frequency.",
+    "QSY FT8 sur {} avant le premier appel.": "Switch to FT8 on {} before the first call.",
+    "Départ refusé. Vérifiez le mode FT8, la réception, la liaison et les protections du poste.": "Could not start. Check FT8 mode, RX, connection and radio safety settings.",
     "Écoute DX · {}": "DX listening · {}",
     "Liste personnelle": "Watchlist",
     "DXCC manquants": "Missing DXCCs",

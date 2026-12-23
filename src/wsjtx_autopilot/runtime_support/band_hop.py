@@ -170,13 +170,13 @@ class BandHopMixin:
             return None, ("Rotation suspendue · protection SWR", "")
         if self._blocked_band_drive_change is not None:
             return None, ("Profil TX à vérifier · {}", self._blocked_band_drive_change.band)
+        if self._pending_dial_frequency and getattr(self.control, "armed", False):
+            p = self._pending_dial_frequency
+            return (p.band, p.frequency_hz), ("Confirmation WSJT-X · {}", f"{p.frequency_hz / 1e6:.6f} MHz")
         if not self.status.instance_id or not self.status.dial_frequency or not BandResolver().resolve(self.status.dial_frequency):
             return None, ("En attente de la fréquence WSJT-X", "")
         if not getattr(self.control, "armed", False):
             return None, ("Rotation en pause · désarmé", "")
-        if self._pending_dial_frequency:
-            p = self._pending_dial_frequency
-            return (p.band, p.frequency_hz), ("Confirmation WSJT-X · {}", f"{p.frequency_hz / 1e6:.6f} MHz")
         if self._band_transition_pending() or self.pending_tx_audio_attenuation is not None:
             return None, ("Réglage du poste en cours", "")
         if self._hunt_active:

@@ -403,7 +403,7 @@ class AutopilotRuntime(
         self._hamlib_drive_samples.clear()
         self._hamlib_high_swr_samples = 0
 
-    def arm_control(self) -> bool:
+    def arm_control(self, start_band: str = "") -> bool:
         """Arm the live UDP control adapter on an explicit GUI request."""
         LOGGER.info("[RUNTIME] ARM request received")
         if not isinstance(self.control, WsjtxUdpControl):
@@ -471,16 +471,21 @@ class AutopilotRuntime(
             self._pending_ftx1_profile_apply = None
             self._forced_band_hop_pending_band = None
             self.adaptive_state = AdaptiveState.NORMAL
+        if not self.control.armed:
+            self._cancel_pending_start()
         was_armed = self.control.armed
         armed = self.control.arm()
         if armed:
             if not was_armed:
                 self.profile_arm_error = False
-                if not self._prepare_arm_profile():
-                    return False
                 self._clear_rotation_clock()
-                self._rotation_restart = True
                 self._rotation_error = ""
+                if start_band and not self._start_on_ft8_band(start_band):
+                    self._disarm_control("start_band_unavailable", "arm_control")
+                    return False
+                self._rotation_restart = not start_band or self._pending_dial_frequency is None
+                if self._rotation_restart and not self._prepare_arm_profile():
+                    return False
                 if self.adaptive_state in (AdaptiveState.BAND_HOP_PENDING, AdaptiveState.PARITY_CHANGE_PENDING):
                     self.adaptive_state = AdaptiveState.NORMAL
                     self._adaptive_pending_origin = None
@@ -598,10 +603,10 @@ class AutopilotRuntime(
                 self._start_forced_band_hop_dwell(band, now)
         if self._swr_recovery is not None and not getattr(self.control, "armed", False):
             self.cancel_swr_recovery()
-        if packet is not None:
-            self.control.observe(packet, endpoint)
         if not self._check_arm_profile(packet, now, endpoint):
             return None
+        if packet is not None:
+            self.control.observe(packet, endpoint)
         handled_action: IntendedAction | None = None
         if isinstance(packet, HeartbeatPacket):
             self._last_heartbeat_at = now

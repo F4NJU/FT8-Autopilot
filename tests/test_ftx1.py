@@ -1903,3 +1903,31 @@ def test_hamlib_reconnect_verifies_daemon_and_never_replays_writes(monkeypatch, 
         response = controller._command("f")
     assert response == "14074000"
     assert second.sent == [r"\get_conf rig_pathname", r"\get_conf serial_speed", "f"]
+
+
+def test_initial_qsy_applies_only_destination_profile_after_status():
+    app, transport = _arm_profile_station()
+    assert app.arm_control("15m")
+    assert app.pending_tx_audio_attenuation is None and app.control.profile_pending
+    app.handle(status(21_074_000), NOW, ENDPOINT)
+    assert app.pending_tx_audio_attenuation == 85 and app.control.profile_pending
+    app.handle(TxAudioAttenuationStatePacket(PacketHeader(3, 23, "WSJT-X"), 85), NOW, ENDPOINT)
+    assert app.control.armed and not app.control.profile_pending and not app._band_transition_pending()
+    assert [parse_datagram(data).header.packet_type for data, _ in transport.sent] == [20, 21]
+
+
+@pytest.mark.parametrize("ptt", [False, True, None])
+def test_initial_qsy_checks_hardware_even_if_wsjtx_already_shows_target(ptt):
+    app, transport = _arm_profile_station()
+    cat = FakeHamlibCat()
+    cat.frequency = 14_250_000
+    cat.read_ptt = lambda: ptt
+    app.ftx1_band_drive.cat = cat
+    assert app.arm_control("20m") == (ptt is False)
+    assert cat.frequency_requests == ([14_074_000] if ptt is False else [])
+    assert not transport.sent and app.pending_tx_audio_attenuation is None
+    if ptt is False:
+        app.handle(status(14_074_000), NOW, ENDPOINT)
+        assert app.control.profile_pending and app.pending_tx_audio_attenuation == 57
+    else:
+        assert not app.control.armed

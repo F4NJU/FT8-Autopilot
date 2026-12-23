@@ -68,7 +68,11 @@ jobs:
           New-Item -ItemType Directory -Force (Join-Path $stub 'bin') | Out-Null
           Set-Content -Path (Join-Path $stub 'bin\wsjtx.exe') -Value 'CI stub'
           $env:WSJTX_AP1_RUNTIME_DIR = $stub
-          $env:WSJTX_AP1_SOURCE_URL = 'https://example.invalid/wsjtx-ap1-source.zip'
+          $notices = Join-Path $stub 'share\doc\wsjtx'
+          New-Item -ItemType Directory -Force $notices | Out-Null
+          Copy-Item LICENSE (Join-Path $notices 'COPYING')
+          Set-Content (Join-Path $notices 'AUTHORS') 'CI stub'
+          $env:WSJTX_AP1_SOURCE_URL = ((Get-Content docs/AP1-SOURCE.txt | Where-Object { $_ -like 'Corresponding source: *' }) -replace '^Corresponding source: ', '')
           $env:FT8_REQUIRE_AP1_BUNDLE = '1'
           python -m PyInstaller --clean -y packaging/wsjtx-autopilot.spec
           if ($LASTEXITCODE -ne 0) { throw "PyInstaller failed with exit code $LASTEXITCODE" }

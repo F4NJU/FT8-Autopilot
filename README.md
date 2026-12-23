@@ -4,6 +4,8 @@
 
 [**Télécharger l’installateur Windows**](https://github.com/F4NJU/FT8-Autopilot/releases/latest/download/WSJTX-AutoPilot-Setup.exe) · [Dernière release et somme SHA-256](https://github.com/F4NJU/FT8-Autopilot/releases/latest)
 
+Le moteur intégré est un fork non officiel de WSJT-X Improved PLUS. [Télécharger les sources modifiées AP1 v1.0](https://github.com/F4NJU/WSJTX-AutoPilot-AP1/releases/download/v1.0/WSJTX-AutoPilot-AP1-v1.0-source.zip) · [Crédits et licences](docs/THIRD_PARTY.md)
+
 [Présentation rapide](#présentation-rapide) · [Guide rapide](#guide-rapide) · [Présentation complète](#présentation-complète) · [Guide complet](#guide-complet)
 
 ## Présentation rapide
@@ -75,6 +77,10 @@ Dans **Préférences → Réponses**, réglez le seuil de réception, la liste n
 
 ### Rotation des bandes
 
+À partir de la v1.0.18, dans la console, **Départ** permet de choisir une bande avant d’armer. **Actuelle** conserve la fréquence affichée. Pour partir d’une fréquence hors FT8, laissez WSJT-X en mode FT8 et en réception, choisissez par exemple **20m**, puis confirmez **Armer**. AutoPilot demande 14,074 MHz (ou la fréquence configurée), attend la confirmation de WSJT-X et, si nécessaire, celle du profil TX. Sans confirmation, il se désarme.
+
+Ce choix reste affiché pour le prochain armement de la session. Il ne modifie ni la liste des bandes ni le mode de rotation. Une bande exclue pour ROS reste bloquée. Aucun accord automatique n’est lancé au départ.
+
 Dans **Préférences → Bandes**, cochez les bandes utilisables avec votre antenne pour la recherche adaptative et la chasse DX. **La rotation programmée utilise sa propre liste.** Vérifiez-la aussi avant d’armer.
 
 | Mode | Quand la bande change |
@@ -145,6 +151,12 @@ Configurez le poste, le port CAT et le débit dans **Préférences → Radio**. 
 Les journaux se trouvent dans `%LOCALAPPDATA%\FT8-AutoPilot\logs` et les préférences dans `%APPDATA%\WSJTX-AutoPilot\settings.json`.
 
 ### Développement et licence
+
+**WSJT-X AutoPilot AP1** est un fork non officiel de [WSJT-X Improved PLUS 3.2.0](https://sourceforge.net/projects/wsjt-x-improved/), distribué sous GNU GPL v3. Merci à Joe Taylor K1JT, Steve Franke K9AN, Bill Somerville G4WJS, à Uwe Risse DG2YCB pour Improved PLUS et à tous les contributeurs. F4NJU a ajouté des commandes UDP pour les réponses, la période TX, la fréquence et l’atténuation audio. Modifications enregistrées le 3 septembre 2026 et publiées dans AP1 v1.0 le 20 octobre 2026.
+
+[Sources modifiées AP1 v1.0 (ZIP)](https://github.com/F4NJU/WSJTX-AutoPilot-AP1/releases/download/v1.0/WSJTX-AutoPilot-AP1-v1.0-source.zip) · [Compilation d’AP1](https://github.com/F4NJU/WSJTX-AutoPilot-AP1/blob/v1.0/BUILD_AP1.md) · [GNU GPL v3](https://www.gnu.org/licenses/gpl-3.0.html)
+
+FT8 AutoPilot est distribué sous GPL-3.0-or-later, sans garantie. À partir de la v1.0.18, le bouton **ⓘ** donne accès aux sources et aux licences depuis l’application.
 
 Avec Python 3.12 ou plus récent, depuis la racine du dépôt sous Windows, installez les dépendances et lancez les tests.
 

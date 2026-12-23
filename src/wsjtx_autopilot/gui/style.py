@@ -39,8 +39,10 @@ QPushButton:hover { background: #303e52; border-color: #5d7087; }
 QPushButton:focus, QComboBox:focus, QLineEdit:focus { border-color: #ccf866; }
 QPushButton:pressed, QPushButton:checked { background: #394755; color: #ccf866; }
 QPushButton:disabled { color: #8795ab; background: #1e2532; border-color: #293444; }
+QComboBox#startBand { padding: 1px 3px; min-width: 70px; color: #ccf866; }
+QComboBox#startBand:disabled { color: #8795ab; }
 QPushButton#armButton { background: #ccf866; color: #141d0a; border-color: #ccf866; min-width: 94px;
-    padding: 14px 10px; font-size: 14px; font-weight: 750; letter-spacing: 0.6px; }
+    padding: 9px 10px; font-size: 14px; font-weight: 750; letter-spacing: 0.6px; }
 QPushButton#armButton:hover { background: #e1ffa1; }
 QPushButton#armButton[armed='true'] { background: #d33749; border-color: #ff7786; color: white; }
 QPushButton#armButton[armed='true']:hover { background: #bb2536; }

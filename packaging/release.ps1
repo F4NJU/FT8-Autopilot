@@ -15,6 +15,11 @@ $projectRoot = Split-Path -Parent $PSScriptRoot
 $distDir = Join-Path $projectRoot 'dist'
 Push-Location $projectRoot
 try {
+    $engine = Join-Path $Ap1RuntimePath 'bin\wsjtx.exe'
+    $expected = ((Get-Content 'docs\AP1-SOURCE.txt' | Where-Object { $_ -like 'wsjtx.exe SHA-256: *' }) -replace '^wsjtx.exe SHA-256: ', '')
+    if ((Get-FileHash -LiteralPath $engine -Algorithm SHA256).Hash -ne $expected) {
+        throw 'AP1 executable does not match the reviewed docs/AP1-SOURCE.txt.'
+    }
     $version = (& @Python 'tools\release.py' version | Select-Object -Last 1).Trim()
     if ($LASTEXITCODE -ne 0) { throw 'Unable to read the release version.' }
 

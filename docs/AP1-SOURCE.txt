@@ -1,0 +1,17 @@
+WSJT-X AutoPilot AP1 v1.0 (260818-AP1)
+Unofficial modification of WSJT-X Improved PLUS 3.2.0. No upstream endorsement.
+WSJT-X by Joe Taylor K1JT, Steve Franke K9AN, Bill Somerville G4WJS and contributors.
+WSJT-X Improved PLUS by Uwe Risse DG2YCB and contributors.
+F4NJU changes recorded 2026-09-03, released 2026-10-20.
+AP1 adds private UDP messages for replies, TX period, dial frequency and TX audio attenuation.
+
+GNU General Public License version 3. No warranty. You may modify and redistribute
+under its terms. Preserve the copyright and license notices in the individual files.
+See share/doc/wsjtx/COPYING, AUTHORS and the WSJT-X About dialog.
+Third-party components retain their own licenses. See ../licenses/THIRD_PARTY.md.
+
+Corresponding source: https://github.com/F4NJU/WSJTX-AutoPilot-AP1/releases/download/v1.0/WSJTX-AutoPilot-AP1-v1.0-source.zip
+wsjtx.exe SHA-256: 5679f3cbb22ed1ce89daee95b54a3df523877eb87ba4e40508d32cc99e7bb496
+Source ZIP SHA-256: a28e1d844ab1905b7a7c78d532260ad70c263126c9d361f3194a611c388df71f
+Build guide: https://github.com/F4NJU/WSJTX-AutoPilot-AP1/blob/v1.0/BUILD_AP1.md
+Upstream: https://sourceforge.net/projects/wsjt-x-improved/

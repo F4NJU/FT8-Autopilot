@@ -9,6 +9,12 @@ Au premier lancement du moteur intégré, `WSJT-X.ini` est copié de
 seulement si ce dernier fichier n'existe pas. La configuration d'origine n'est
 jamais modifiée ; un profil AP1 déjà présent n'est jamais remplacé.
 
+## Sources du moteur
+
+[Notice AP1 v1.0](AP1-SOURCE.txt) · [Compilation](https://github.com/F4NJU/WSJTX-AutoPilot-AP1/blob/v1.0/BUILD_AP1.md) · [Composants tiers](THIRD_PARTY.md)
+
+Pour une nouvelle révision, actualiser la notice datée, les empreintes, les liens du README et le guide de compilation. La distribution doit donner accès aux sources modifiées de cette révision et aux éléments de reconstruction de ses dépendances.
+
 ## Construire une distribution intégrée
 
 Le runtime AP1 ne doit pas être commité dans ce dépôt. Construire avec le
@@ -17,7 +23,7 @@ répertoire complet du runtime et l'URL exacte de ses sources GPL :
 ```powershell
 .\packaging\build-integrated.ps1 `
   -Ap1RuntimePath 'C:\chemin\vers\WSJTX-AP1-install-stage' `
-  -Ap1SourceUrl 'https://sourceforge.net/projects/wsjt-x-improved/files/WS_v3.2.0/Source%20code/'
+  -Ap1SourceUrl 'https://github.com/F4NJU/WSJTX-AutoPilot-AP1/releases/download/v1.0/WSJTX-AutoPilot-AP1-v1.0-source.zip'
 ```
 
 La construction échoue volontairement s'il manque le runtime complet ou l'URL

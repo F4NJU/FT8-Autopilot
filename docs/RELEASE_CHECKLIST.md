@@ -4,6 +4,13 @@ Cette procédure prépare les fichiers d'une release sans la publier. Aucune
 release GitHub n'est créée tant que l'opérateur n'a pas donné une validation
 explicite.
 
+## Sources et licences à chaque publication
+
+- [ ] Vérifier la révision réelle du moteur et le SHA-256 de ses sources dans [AP1-SOURCE.txt](AP1-SOURCE.txt). Télécharger le ZIP sans être connecté et contrôler les fichiers modifiés et le guide de compilation.
+- [ ] Vérifier les [composants tiers](THIRD_PARTY.md), leurs notices, les sources correspondant aux DLL et les éléments de reconstruction des bibliothèques liées statiquement. Conserver les preuves avec la version.
+- [ ] Ouvrir **ⓘ** en français et en anglais dans le logiciel installé. Contrôler les sources AutoPilot et AP1, les licences locales et les auteurs.
+- [ ] Dans la description GitHub, reprendre les crédits et liens directs de la section « Moteur radio » de THIRD_PARTY.md et ajouter le lien vers le tag AutoPilot. Garder WIP dans le titre.
+
 ## 1. État du dépôt
 
 - [ ] La branche `main` est à jour et la CI est verte.
@@ -114,6 +121,7 @@ fichiers ci-dessus et des notes reprenant les changements réellement validés.
 ### v1.0.16 WIP — réglages, diagnostic et premier appel
 
 - [ ] **Avant tout essai**, en réception et désarmé, vérifier le niveau actif et les profils de bande, notamment les anciennes valeurs non validées. Vérifier la puissance et l’ALC au poste. Ne pas provoquer de saturation ou d’incident SWR.
+- [ ] En simulation, choisir une bande de départ hors rotation depuis une fréquence non FT8. Vérifier le QSY après confirmation, le profil de destination, le délai complet avant rotation et le désarmement si la fréquence n’est pas confirmée. Sur le poste, rester en réception avec émission matériellement inhibée.
 - [ ] Avec AP1 et les profils automatiques activés, changer de bande désarmé. Lors du prochain armement volontaire, vérifier le profil de la dernière bande sélectionnée et sa confirmation avant le premier appel. Aucun accord ne doit démarrer.
 - [ ] Sur une émission normale, comparer les relevés Hamlib au poste. Un pic bref d’ALC ne doit pas provoquer la correction accélérée. Tester la saturation prolongée, le défaut de confirmation AP1 et la perte du PTT uniquement en simulation.
 - [ ] Désarmé et en réception, sauvegarder les réglages, modifier une préférence anodine, restaurer sur le même compte Windows et vérifier la préférence, la langue, les profils et le maintien du désarmement. Vérifier la présence de la copie de secours.

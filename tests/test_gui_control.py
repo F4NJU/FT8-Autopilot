@@ -1281,3 +1281,55 @@ def test_ftx1_tuner_choice_roundtrips_only_for_ftx1(tmp_path, monkeypatch):
         assert dialog.settings().to_app_config(tmp_path / "worked.db").ftx1_tuner_path == "auto"
     finally:
         dialog.close()
+
+
+def test_start_band_is_explicit_and_never_tunes_on_selection(monkeypatch):
+    application = QApplication.instance() or QApplication([])
+    window = MainWindow(preview=True)
+    requests = []
+    prompts = []
+    window.arm_band_requested.connect(requests.append)
+    try:
+        assert window.start_band.currentData() == ""
+        window.start_band.setCurrentIndex(window.start_band.findData("20m"))
+        assert not requests
+        monkeypatch.setattr(Prompt, "warning", lambda *args: prompts.append(args[2]) or QMessageBox.StandardButton.Cancel)
+        window._toggle_arm()
+        assert "20m" in prompts[0] and not requests
+        monkeypatch.setattr(Prompt, "warning", lambda *args: QMessageBox.StandardButton.Yes)
+        window._toggle_arm()
+        assert requests == ["20m"]
+        window._show_armed(True)
+        assert not window.start_band.isEnabled()
+        window._show_armed(False)
+        assert window.start_band.isEnabled() and window.start_band.currentData() == "20m"
+    finally:
+        window.close()
+        application.processEvents()
+
+
+def test_initial_band_reaches_worker_and_about_switches_language(monkeypatch):
+    application = QApplication.instance() or QApplication([])
+    window = MainWindow(preview=True)
+    backend = BackendWorker(UserSettings())
+    backend._listener = object()
+    backend._connected = True
+    backend._runtime = AutopilotRuntime(AppConfig(), control=WsjtxUdpControl(backend._listener, 15, armed=False))
+    requests = []
+    monkeypatch.setattr(backend._runtime, "arm_control", lambda band: requests.append(band) or True)
+    window.arm_band_requested.connect(backend.arm)
+    try:
+        window.arm_band_requested.emit("40m")
+        assert requests == ["40m"]
+        window.about_button.click()
+        application.processEvents()
+        dialog = window._about_dialog
+        assert "Fork non officiel" in dialog.browser.toPlainText()
+        window.language.choose("en")
+        assert "Unofficial fork" in dialog.browser.toPlainText()
+        assert "WSJTX-AutoPilot-AP1-v1.0-source.zip" in dialog.browser.toHtml()
+        assert window.start_band.itemText(0) == "Current"
+        dialog.close()
+    finally:
+        window.close()
+        application.processEvents()
