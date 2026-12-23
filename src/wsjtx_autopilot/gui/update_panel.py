@@ -89,7 +89,7 @@ class UpdatePanelMixin:
         answer = Prompt.question(
             self,
             "Installer la mise à jour ?",
-            self.language("Télécharger et vérifier WSJTX AutoPilot v{} ?", release.version) + "\n\n"
+            self.language("Télécharger et vérifier FT8 AutoPilot v{} ?", release.version) + "\n\n"
             "L'installateur ne sera lancé qu'après vérification SHA-256. AutoPilot restera ouvert pendant le téléchargement.",
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
             QMessageBox.StandardButton.Yes,

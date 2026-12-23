@@ -1198,6 +1198,9 @@ def test_preview_never_starts_the_station_or_writes_settings(tmp_path, monkeypat
         assert app.run_gui() == 0
         window.assert_not_called()
         save.assert_not_called()
+    assert QApplication.applicationName() == "FT8 AutoPilot"
+    assert QApplication.organizationName() == "FT8 AutoPilot"
+    assert not (tmp_path / "Roaming" / "FT8-AutoPilot" / "settings.json").exists()
     assert not (tmp_path / "Roaming" / "WSJTX-AutoPilot" / "settings.json").exists()
 
 

@@ -45,8 +45,8 @@ def logged(call: str = "DL1ABC") -> QsoLoggedPacket:
 def test_app_paths_use_roaming_for_settings_and_local_for_mutable_data(tmp_path: Path) -> None:
     paths = AppPaths.from_environment(environment(tmp_path))
 
-    assert paths.settings_path == tmp_path / "Roaming" / "WSJTX-AutoPilot" / "settings.json"
-    assert paths.database_path == tmp_path / "Local" / "WSJTX-AutoPilot" / "autopilot.sqlite3"
+    assert paths.settings_path == tmp_path / "Roaming" / "FT8-AutoPilot" / "settings.json"
+    assert paths.database_path == tmp_path / "Local" / "FT8-AutoPilot" / "autopilot.sqlite3"
     assert paths.log_dir == tmp_path / "Local" / "FT8-AutoPilot" / "logs"
     assert paths.default_adif_path == tmp_path / "Local" / "WSJT-X" / "wsjtx_log.adi"
 
@@ -75,7 +75,7 @@ def test_legacy_roaming_database_is_migrated_once(tmp_path: Path) -> None:
 
 
 def test_mutable_files_do_not_follow_executable_or_current_directory(tmp_path: Path, monkeypatch) -> None:
-    install_dir = tmp_path / "Program Files" / "WSJTX-AutoPilot"
+    install_dir = tmp_path / "Program Files" / "FT8-AutoPilot"
     install_dir.mkdir(parents=True)
     monkeypatch.chdir(install_dir)
     monkeypatch.setattr(sys, "_MEIPASS", str(install_dir), raising=False)
@@ -145,3 +145,23 @@ def test_custom_adif_path_and_sync_preference_persist_without_arming(tmp_path: P
     assert loaded.wsjtx_log_path == str(custom)
     assert not loaded.sync_adif_on_startup
     assert "armed" not in store.path.read_text(encoding="utf-8")
+
+
+def test_existing_station_keeps_settings_language_and_local_data(tmp_path: Path) -> None:
+    env = environment(tmp_path)
+    roaming = Path(env["APPDATA"]) / "WSJTX-AutoPilot"
+    local = Path(env["LOCALAPPDATA"]) / "WSJTX-AutoPilot"
+    roaming.mkdir(parents=True)
+    local.mkdir(parents=True)
+    (local.parent / "FT8-AutoPilot" / "logs").mkdir(parents=True)
+    (roaming / "settings.json").write_text('{"local_callsign":"F4NJU"}', encoding="utf-8")
+    (roaming / "interface.ini").write_text("language=en", encoding="utf-8")
+    for filename in ("autopilot.sqlite3", "logbook-queue.sqlite3"):
+        (local / filename).write_bytes(b"existing station")
+    paths = AppPaths.from_environment(env).ensure_directories()
+    assert paths.config_dir == roaming and paths.data_dir == local
+    assert SettingsStore(paths.settings_path).load().local_callsign == "F4NJU"
+    assert (paths.config_dir / "interface.ini").read_text() == "language=en"
+    assert paths.database_path.read_bytes() == b"existing station"
+    assert (paths.data_dir / "logbook-queue.sqlite3").read_bytes() == b"existing station"
+    assert not (roaming.parent / "FT8-AutoPilot").exists()

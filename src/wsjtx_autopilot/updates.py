@@ -21,7 +21,8 @@ GITHUB_RELEASES_URL = "https://api.github.com/repos/F4NJU/FT8-Autopilot/releases
 RELEASES_PAGE_URL = "https://github.com/F4NJU/FT8-Autopilot/releases"
 ISSUES_PAGE_URL = "https://github.com/F4NJU/FT8-Autopilot/issues"
 NEW_ISSUE_URL = f"{ISSUES_PAGE_URL}/new"
-INSTALLER_NAME = "WSJTX-AutoPilot-Setup.exe"
+INSTALLER_NAME = "FT8-AutoPilot-Setup.exe"
+LEGACY_INSTALLER_NAME = "WSJTX-AutoPilot-Setup.exe"
 CHECKSUMS_NAME = "SHA256SUMS.txt"
 _VERSION = re.compile(r"^v?(\d+)\.(\d+)\.(\d+)$", re.IGNORECASE)
 
@@ -118,7 +119,7 @@ def parse_latest_release(payload: object, current_version: str) -> UpdateCheckRe
             version=version,
             release_url=str(payload.get("html_url", RELEASES_PAGE_URL)).strip() or RELEASES_PAGE_URL,
             notes=str(payload.get("body", "")).strip(),
-            installer=assets.get(INSTALLER_NAME.casefold()),
+            installer=assets.get(INSTALLER_NAME.casefold()) or assets.get(LEGACY_INSTALLER_NAME.casefold()),
             checksums=assets.get(CHECKSUMS_NAME.casefold()),
         ),
     )
@@ -182,7 +183,7 @@ class GitHubUpdateClient:
 
 
 def _request(url: str) -> Request:
-    return Request(url, headers={"Accept": "application/vnd.github+json", "User-Agent": "WSJTX-AutoPilot-Updater"})
+    return Request(url, headers={"Accept": "application/vnd.github+json", "User-Agent": "FT8-AutoPilot-Updater"})
 
 
 def _checksum_for(contents: str, filename: str) -> str | None:

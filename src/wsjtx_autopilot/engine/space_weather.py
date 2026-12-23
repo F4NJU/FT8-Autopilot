@@ -43,7 +43,7 @@ class NoaaSpaceWeatherClient:
 
 
 def _fetch_json(url: str, timeout_seconds: float) -> object:
-    request = Request(url, headers={"User-Agent": "WSJTX-AutoPilot/1.0"})
+    request = Request(url, headers={"User-Agent": "FT8-AutoPilot/1.0"})
     with urlopen(request, timeout=timeout_seconds) as response:  # nosec B310 - fixed public NOAA endpoints
         return json.loads(response.read().decode("utf-8"))
 

@@ -29,8 +29,8 @@ try {
 
     & "$PSScriptRoot\build-integrated.ps1" -Ap1RuntimePath $Ap1RuntimePath -Ap1SourceUrl $Ap1SourceUrl
 
-    $sourceDir = Join-Path $distDir 'WSJTX-AutoPilot'
-    & $Iscc "/DAppSourceDir=$sourceDir" "/DAppVersion=$version" "$PSScriptRoot\WSJTX-AutoPilot.iss"
+    $sourceDir = Join-Path $distDir 'FT8-AutoPilot'
+    & $Iscc "/DAppSourceDir=$sourceDir" "/DAppVersion=$version" "$PSScriptRoot\FT8-AutoPilot.iss"
     if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed with exit code $LASTEXITCODE" }
 
     & @Python 'tools\release.py' checksums --dist $distDir
@@ -42,7 +42,7 @@ try {
     & @Python 'tools\release.py' check-artifact --dist $distDir
     if ($LASTEXITCODE -ne 0) { throw 'Built artifact validation failed.' }
 
-    Write-Host "Release files ready: $distDir\WSJTX-AutoPilot-Setup.exe and $distDir\SHA256SUMS.txt"
+    Write-Host "Release files ready: $distDir\FT8-AutoPilot-Setup.exe, $distDir\compat\WSJTX-AutoPilot-Setup.exe and $distDir\SHA256SUMS.txt"
 }
 finally {
     Pop-Location

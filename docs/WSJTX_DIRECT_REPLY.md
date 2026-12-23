@@ -21,4 +21,4 @@ Autopilot does not modify or validate TX DF before or after Reply.
 
 Type 18 has no active implementation and must not be reused. The fork source,
 build instructions, and source archive are maintained in the companion
-`WSJTX-AutoPilot-AP1` repository.
+[WSJT-X AP1 repository](https://github.com/F4NJU/WSJTX-AutoPilot-AP1).

@@ -3,6 +3,7 @@ import logging
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+from wsjtx_autopilot import APP_NAME
 from wsjtx_autopilot.config import AppConfig, AppPaths
 from wsjtx_autopilot.control.base import ControlAdapter, DatagramTransport
 from wsjtx_autopilot.control.dry_run import DryRunControl
@@ -20,7 +21,7 @@ LOGGER = logging.getLogger(__name__)
 
 
 def _arguments() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="WSJT-X FT8 AutoPilot")
+    parser = argparse.ArgumentParser(description=APP_NAME)
     parser.add_argument("--gui", action="store_true", help="launch the Windows desktop interface")
     parser.add_argument("--callsign", default="F4NJU", help="local amateur callsign")
     parser.add_argument("--bind", default="127.0.0.1", help="UDP bind address")

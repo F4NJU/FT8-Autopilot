@@ -1,8 +1,8 @@
 @echo off
 setlocal
-set "APP=%~dp0dist\WSJTX-AutoPilot"
-if exist "%APP%\WSJTX-AutoPilot.exe" (
-  start "Demo FT8 AutoPilot" /D "%APP%" "%APP%\WSJTX-AutoPilot.exe" --preview-ui
+set "APP=%~dp0dist\FT8-AutoPilot"
+if exist "%APP%\FT8-AutoPilot.exe" (
+  start "Demo FT8 AutoPilot" /D "%APP%" "%APP%\FT8-AutoPilot.exe" --preview-ui
 ) else (
   cd /d "%~dp0"
   set "PYTHONPATH=%~dp0src;%PYTHONPATH%"

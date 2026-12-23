@@ -40,7 +40,10 @@ def test_checksums_are_generated_and_verified_with_the_updater_parser(tmp_path: 
 
     target = release_tools.write_checksums(tmp_path)
 
-    assert target.read_text(encoding="utf-8") == f"{expected} *{installer.name}\n"
+    legacy = release_tools.LEGACY_INSTALLER_NAME
+    assert target.read_text(encoding="utf-8") == f"{expected} *{installer.name}\n{expected} *{legacy}\n"
+    assert (tmp_path / "compat" / legacy).read_bytes() == installer.read_bytes()
+    assert _checksum_for(target.read_text(encoding="utf-8"), legacy) == expected
     assert _checksum_for(target.read_text(encoding="utf-8"), installer.name) == expected
     assert release_tools.verify_checksums(tmp_path) == expected
 
@@ -151,3 +154,21 @@ def test_integrated_release_requires_ap1_notice(tmp_path):
     (bundle / "_internal/wsjtx-ap1").mkdir()
     with pytest.raises(release_tools.ReleaseError, match="AP1-SOURCE"):
         release_tools.check_artifact(tmp_path)
+
+
+def test_compatibility_copy_must_match_the_new_installer(tmp_path):
+    _artifact_tree(tmp_path)
+    legacy = tmp_path / "compat" / release_tools.LEGACY_INSTALLER_NAME
+    legacy.write_bytes(b"outdated installer")
+    with pytest.raises(release_tools.ReleaseError, match="Compatibility installer"):
+        release_tools.check_artifact(tmp_path)
+
+
+def test_installer_brand_and_upgrade_identity():
+    script = (REPO_ROOT / "packaging" / "FT8-AutoPilot.iss").read_text(encoding="utf-8")
+    assert "AppId={{F8C1E36B-D6B9-40A2-A9D0-76B0C2AB89B8}" in script
+    assert "AppName=FT8 AutoPilot" in script
+    assert "UsePreviousAppDir=yes" in script
+    assert f"OutputBaseFilename={Path(INSTALLER_NAME).stem}" in script
+    assert "FT8-AutoPilot.exe" in script
+    assert release_tools.INSTALLER_NAME == INSTALLER_NAME == "FT8-AutoPilot-Setup.exe"

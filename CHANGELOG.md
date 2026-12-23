@@ -2,6 +2,8 @@
 
 ## À paraître
 
+- **FT8 AutoPilot** devient le nom unique dans l’interface, l’installateur Windows, les raccourcis, les mises à jour et les guides. Les nouvelles installations utilisent `FT8-AutoPilot.exe` et `FT8-AutoPilot-Setup.exe`.
+- Les mises à jour conservent les dossiers existants. Une copie identique de l’installateur reste disponible sous l’ancien nom pour les clients jusqu’à la v1.0.18.
 - Le [guide français](README.md) et sa [traduction anglaise complète](README.en.md) disposent chacun d’un bouton de langue en haut de page.
 
 ## [v1.0.18](https://github.com/F4NJU/FT8-Autopilot/releases/tag/v1.0.18) — 23 décembre 2026

@@ -10,16 +10,18 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import shutil
 import sys
 from datetime import datetime
 from hashlib import sha256
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-INSTALLER_NAME = "WSJTX-AutoPilot-Setup.exe"
+INSTALLER_NAME = "FT8-AutoPilot-Setup.exe"
+LEGACY_INSTALLER_NAME = "WSJTX-AutoPilot-Setup.exe"
 CHECKSUMS_NAME = "SHA256SUMS.txt"
-BUNDLE_NAME = "WSJTX-AutoPilot"
-APP_EXE_NAME = "WSJTX-AutoPilot.exe"
+BUNDLE_NAME = "FT8-AutoPilot"
+APP_EXE_NAME = "FT8-AutoPilot.exe"
 BUILD_INFO_NAME = "ft8-autopilot-build-info.json"
 # PyInstaller 6 moved bundled data into ``_internal`` for one-folder builds;
 # older releases placed it at the bundle root.  Both layouts are valid inputs.
@@ -65,7 +67,14 @@ def write_checksums(
     if not installer.is_file():
         raise ReleaseError(f"Installer not found: {installer}")
     target = dist_dir / CHECKSUMS_NAME
-    target.write_text(render_checksums(installer), encoding="utf-8", newline="\n")
+    contents = render_checksums(installer)
+    if installer_name == INSTALLER_NAME:
+        # Clients through 1.0.18 only recognize the original GitHub asset name.
+        legacy = dist_dir / "compat" / LEGACY_INSTALLER_NAME
+        legacy.parent.mkdir(exist_ok=True)
+        shutil.copyfile(installer, legacy)
+        contents += contents.replace(INSTALLER_NAME, LEGACY_INSTALLER_NAME)
+    target.write_text(contents, encoding="utf-8", newline="\n")
     return target
 
 
@@ -90,6 +99,12 @@ def verify_checksums(
     actual = sha256_file(installer)
     if actual.casefold() != expected.casefold():
         raise ReleaseError(f"SHA-256 mismatch for {installer_name}")
+    if installer_name == INSTALLER_NAME:
+        legacy = dist_dir / "compat" / LEGACY_INSTALLER_NAME
+        if not legacy.is_file() or sha256_file(legacy) != actual:
+            raise ReleaseError("Compatibility installer is missing or differs from FT8 AutoPilot")
+        if _checksum_for(checksums.read_text(encoding="utf-8"), LEGACY_INSTALLER_NAME) != actual:
+            raise ReleaseError("Invalid compatibility checksum")
     return actual
 
 
@@ -140,10 +155,12 @@ def check_artifact(dist_dir: Path, installer_name: str = INSTALLER_NAME) -> dict
         raise ReleaseError(f"Artifact has an invalid build time: {build_time!r}") from exc
 
     contents = checksums_path.read_text(encoding="utf-8")
-    expected_line = re.compile(rf"[0-9a-f]{{64}} \*{re.escape(installer_name)}")
-    if len(contents.splitlines()) != 1 or expected_line.fullmatch(contents.strip()) is None:
-        raise ReleaseError(f"{CHECKSUMS_NAME} must contain exactly one line for {installer_name}")
     digest = verify_checksums(dist_dir, installer_name)
+    names = [installer_name]
+    if installer_name == INSTALLER_NAME:
+        names.append(LEGACY_INSTALLER_NAME)
+    if contents.splitlines() != [f"{digest} *{name}" for name in names]:
+        raise ReleaseError(f"Unexpected entries in {CHECKSUMS_NAME}")
     return {"version": version, "git_commit": git_commit, "sha256": digest}
 
 
@@ -159,7 +176,7 @@ def check_version_sources(root: Path = ROOT) -> str:
     if 'version = {attr = "wsjtx_autopilot.__version__"}' not in pyproject:
         raise ReleaseError("pyproject.toml must derive its version from __init__.py")
 
-    iss = (root / "packaging" / "WSJTX-AutoPilot.iss").read_text(encoding="utf-8")
+    iss = (root / "packaging" / "FT8-AutoPilot.iss").read_text(encoding="utf-8")
     if "AppVersion={#AppVersion}" not in iss:
         raise ReleaseError("Inno Setup script must use the AppVersion define")
     if re.search(r"^AppVersion=\d", iss, re.MULTILINE):

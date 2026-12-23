@@ -440,7 +440,7 @@ ENGLISH = {
     "La version {} est disponible, mais son installateur vérifiable n'est pas encore joint à la release.": "Version {} is available, but its verifiable installer is not attached yet.",
     "La page GitHub va s'ouvrir pour consulter les notes et téléchargements.": "GitHub will open with the release notes and downloads.",
     "Installer la mise à jour ?": "Install the update?",
-    "Télécharger et vérifier WSJTX AutoPilot v{} ?": "Download and verify WSJTX AutoPilot v{}?",
+    "Télécharger et vérifier FT8 AutoPilot v{} ?": "Download and verify FT8 AutoPilot v{}?",
     "L'installateur ne sera lancé qu'après vérification SHA-256. AutoPilot restera ouvert pendant le téléchargement.": "The installer will run only after SHA-256 verification. AutoPilot stays open during the download.",
     "TÉLÉCHARGEMENT…": "DOWNLOADING…",
     "MISE À JOUR": "UPDATE",

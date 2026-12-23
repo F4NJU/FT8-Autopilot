@@ -1,3 +1,5 @@
-"""WSJTX AutoPilot dry-run companion."""
+"""FT8 AutoPilot, a Windows operating assistant for WSJT-X."""
 
-__version__ = "1.0.18"
+APP_NAME = "FT8 AutoPilot"
+APP_SLUG = "FT8-AutoPilot"
+__version__ = "1.0.19"

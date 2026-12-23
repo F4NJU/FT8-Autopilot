@@ -17,7 +17,7 @@ Push-Location $projectRoot
 try {
     # Always discard PyInstaller's analysis cache: it includes the embedded
     # build metadata, which must match the version being released.
-    py -m PyInstaller --clean -y packaging\wsjtx-autopilot.spec
+    py -m PyInstaller --clean -y packaging\ft8-autopilot.spec
     if ($LASTEXITCODE -ne 0) { throw "PyInstaller failed with exit code $LASTEXITCODE" }
 }
 finally {

@@ -3,6 +3,7 @@ import sys
 
 from PySide6.QtWidgets import QApplication
 
+from wsjtx_autopilot import APP_NAME
 from wsjtx_autopilot.config import AppPaths, SettingsStore
 from wsjtx_autopilot.logging_setup import configure_logging
 
@@ -12,8 +13,8 @@ from .settings_dialog import SettingsDialog
 
 def run_gui() -> int:
     application = QApplication.instance() or QApplication(sys.argv)
-    application.setApplicationName("WSJTX AutoPilot")
-    application.setOrganizationName("WSJTX AutoPilot")
+    application.setApplicationName(APP_NAME)
+    application.setOrganizationName(APP_NAME)
     if "--preview-ui" in sys.argv:
         window = MainWindow(preview=True)
         window.show()

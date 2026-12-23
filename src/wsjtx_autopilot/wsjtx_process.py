@@ -24,7 +24,7 @@ def application_directory() -> Path:
 
     if getattr(sys, "frozen", False):
         return Path(sys.executable).resolve().parent
-    override = os.environ.get("WSJTX_AUTOPILOT_APP_DIR", "").strip()
+    override = (os.environ.get("FT8_AUTOPILOT_APP_DIR") or os.environ.get("WSJTX_AUTOPILOT_APP_DIR", "")).strip()
     if override:
         return Path(override).expanduser()
     return Path(__file__).resolve().parents[2]

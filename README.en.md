@@ -22,7 +22,7 @@ In FT8, you can select a starting band from the main window. Stay on that band, 
 
 For your first QSO, use one band and leave DX hunting and automatic log uploads off.
 
-1. **Run** `WSJTX-AutoPilot-Setup.exe`, then open **WSJTX AutoPilot**. The installer includes WSJT-X AP1. On a fresh installation, AP1 starts minimized by default.
+1. **Install [FT8 AutoPilot for Windows](https://github.com/F4NJU/FT8-Autopilot/releases/latest)**, then open **FT8 AutoPilot** from the Start menu. Versions before v1.0.19 still use the old shortcut name. The installer includes WSJT-X AP1. On a fresh installation, AP1 starts minimized by default.
 2. **Bring up the WSJT-X AP1 window** and check your callsign, grid locator, radio and audio devices. Configure the three settings in the table below.
 3. **In AutoPilot**, open **Preferences → Station**. Enter your own callsign and the same UDP port you use in WSJT-X. Under **Bands**, select **Manual**, then click **Save**.
 4. **Stay in receive mode.** Wait for **AP1 available** in the top panel. Check the frequency and incoming decodes. Open **Preferences → Log and tools → Diagnostics → Test station**. This check does not transmit or start an antenna tuning cycle.
@@ -35,7 +35,7 @@ For your first QSO, use one band and leave DX hunting and automatic log uploads 
 | **Reporting** | Check **Accept UDP requests** |
 | **General** | Check **Double-click on call sets Tx enable** |
 
-To explore the interface without connecting the radio, run `WSJTX-AutoPilot.exe --preview-ui` or launch [Apercu-AutoPilot.cmd](Apercu-AutoPilot.cmd) from the source tree. The preview uses simulated data.
+To explore the interface without connecting the radio, run `FT8-AutoPilot.exe --preview-ui` (v1.0.19 and later) or launch [Apercu-AutoPilot.cmd](Apercu-AutoPilot.cmd) from the source tree. The preview uses simulated data.
 
 ## Full overview
 
@@ -154,11 +154,11 @@ Set the radio, CAT port and baud rate under **Preferences → Radio**. Audio con
 - **Update** downloads the installer with your approval and verifies its SHA-256 checksum before offering to install it.
 - To [report an issue](https://github.com/F4NJU/FT8-Autopilot/issues), include the version, band and steps to reproduce the problem. Use **Diagnostics → Export anonymous ZIP**. Keep your keys, backups and raw logs private.
 
-Logs are stored in `%LOCALAPPDATA%\FT8-AutoPilot\logs` and preferences in `%APPDATA%\WSJTX-AutoPilot\settings.json`.
+Logs are stored in `%LOCALAPPDATA%\FT8-AutoPilot\logs`. Fresh installations of v1.0.19 and later store preferences in `%APPDATA%\FT8-AutoPilot\settings.json`. Upgrades reuse your existing folders to preserve settings, language, keys, QSOs and pending uploads. You do not need to move any files.
 
 ### Development and licensing
 
-**WSJT-X AutoPilot AP1** is an unofficial fork of [WSJT-X Improved PLUS 3.2.0](https://sourceforge.net/projects/wsjt-x-improved/), distributed under GNU GPL v3. Thanks to Joe Taylor K1JT, Steve Franke K9AN, Bill Somerville G4WJS, Uwe Risse DG2YCB for Improved PLUS, and all contributors. F4NJU added UDP commands for replies, TX period, dial frequency and audio attenuation. These changes were recorded on September 3, 2026 and released in AP1 v1.0 on October 20, 2026.
+**WSJT-X AP1** is an unofficial fork of [WSJT-X Improved PLUS 3.2.0](https://sourceforge.net/projects/wsjt-x-improved/), distributed under GNU GPL v3. Thanks to Joe Taylor K1JT, Steve Franke K9AN, Bill Somerville G4WJS, Uwe Risse DG2YCB for Improved PLUS, and all contributors. F4NJU added UDP commands for replies, TX period, dial frequency and audio attenuation. These changes were recorded on September 3, 2026 and released in AP1 v1.0 on October 20, 2026.
 
 [Modified AP1 v1.0 source code (ZIP)](https://github.com/F4NJU/WSJTX-AutoPilot-AP1/releases/download/v1.0/WSJTX-AutoPilot-AP1-v1.0-source.zip) · [Building AP1](https://github.com/F4NJU/WSJTX-AutoPilot-AP1/blob/v1.0/BUILD_AP1.md) · [GNU GPL v3](https://www.gnu.org/licenses/gpl-3.0.html)
 

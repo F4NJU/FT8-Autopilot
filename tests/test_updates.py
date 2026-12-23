@@ -140,3 +140,11 @@ def test_check_returns_a_warning_when_github_is_unavailable(monkeypatch: pytest.
     assert not result.installable
     assert result.warning == "offline"
 
+
+def test_updater_prefers_ft8_and_accepts_legacy_only_releases():
+    legacy = "WSJTX-AutoPilot-Setup.exe"
+    assets = [{"name": name, "browser_download_url": f"https://example.invalid/{name}"}
+              for name in (legacy, CHECKSUMS_NAME, INSTALLER_NAME)]
+    for items, expected in [(assets, INSTALLER_NAME), (assets[::-1], INSTALLER_NAME), (assets[:2], legacy)]:
+        result = parse_latest_release({"tag_name": "v1.0.19", "assets": items}, "1.0.18")
+        assert result.installable and result.release.installer.name == expected

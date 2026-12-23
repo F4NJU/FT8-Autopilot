@@ -3,7 +3,7 @@ requires = ["setuptools>=69"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "wsjtx-autopilot"
+name = "ft8-autopilot"
 dynamic = ["version"]
 description = "Windows FT8/FT4 operating assistant for WSJT-X"
 readme = "README.md"
@@ -16,6 +16,9 @@ gui = ["PySide6>=6.7"]
 build = ["PyInstaller>=6.0"]
 
 [project.scripts]
+ft8-autopilot = "wsjtx_autopilot.main:main"
+ft8-autopilot-gui = "wsjtx_autopilot.gui.app:main"
+# Retain the original commands for existing scripts.
 wsjtx-autopilot = "wsjtx_autopilot.main:main"
 wsjtx-autopilot-gui = "wsjtx_autopilot.gui.app:main"
 

@@ -1,4 +1,4 @@
-WSJT-X AutoPilot AP1 v1.0 (260818-AP1)
+WSJT-X AP1 v1.0 (260818-AP1)
 Unofficial modification of WSJT-X Improved PLUS 3.2.0. No upstream endorsement.
 WSJT-X by Joe Taylor K1JT, Steve Franke K9AN, Bill Somerville G4WJS and contributors.
 WSJT-X Improved PLUS by Uwe Risse DG2YCB and contributors.

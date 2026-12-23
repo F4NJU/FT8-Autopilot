@@ -21,6 +21,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from wsjtx_autopilot import APP_NAME
 from wsjtx_autopilot.config import AppPaths, SettingsStore, UserSettings
 from wsjtx_autopilot.engine.adaptive import DEFAULT_BAND_PROFILES
 
@@ -114,7 +115,7 @@ class MainWindow(
         self._local_grid = ""
         self._session_qso_points: list[SessionQsoMapPoint] = []
         self._session_map_dialog: SessionQsoMapDialog | None = None
-        self.setWindowTitle("FT8 AutoPilot")
+        self.setWindowTitle(APP_NAME)
         self.resize(1120, 700)
         self.setMinimumSize(820, 540)
         self._build_ui()

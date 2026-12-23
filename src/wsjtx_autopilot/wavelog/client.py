@@ -73,7 +73,7 @@ class WavelogV2Client:
             headers={
                 "Authorization": f"Bearer {self._api_token}",
                 "Accept": "application/json",
-                "User-Agent": "WSJTX-AutoPilot/1.0",
+                "User-Agent": "FT8-AutoPilot/1.0",
             },
         )
         try:

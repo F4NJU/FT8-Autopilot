@@ -179,7 +179,7 @@ class PskReporterMqttPoller(QThread):
         try:
             raw = socket.create_connection((PSK_REPORTER_HOST, PSK_REPORTER_TLS_PORT), timeout=10)
             sock = ssl.create_default_context().wrap_socket(raw, server_hostname=PSK_REPORTER_HOST)
-            client_id = f"wsjtx-autopilot-{uuid4().hex[:12]}".encode()
+            client_id = f"ft8-autopilot-{uuid4().hex[:12]}".encode()
             _mqtt_send(sock, 0x10, _mqtt_utf8(b"MQTT") + b"\x04\x02\x00<" + _mqtt_utf8(client_id))
             packet_type, _payload = _mqtt_read(sock, timeout=5)
             if packet_type != 0x20 or len(_payload) != 2 or _payload[1] != 0:

@@ -28,13 +28,13 @@ répertoire complet du runtime et l'URL exacte de ses sources GPL :
 
 La construction échoue volontairement s'il manque le runtime complet ou l'URL
 des sources. Le dossier produit est le seul dossier distribuable :
-`dist\WSJTX-AutoPilot`. PyInstaller place les données internes sous
+`dist\FT8-AutoPilot`. PyInstaller place les données internes sous
 `_internal`, qui contient donc aussi `wsjtx-ap1\AP1-SOURCE.txt`, la licence
 AutoPilot et les notices AP1 livrées par le runtime.
 
 Pour produire l'installateur Windows unique, compiler ensuite
-`packaging\WSJTX-AutoPilot.iss` avec Inno Setup 6 en définissant
-`AppSourceDir` sur ce dossier `dist`. L'installateur est produit sous
-`dist\WSJTX-AutoPilot-Setup.exe` et ne supprime jamais les profils WSJT-X ou
+`packaging\FT8-AutoPilot.iss` avec Inno Setup 6 en définissant
+`AppSourceDir` sur le dossier `dist\FT8-AutoPilot`. L'installateur est produit sous
+`dist\FT8-AutoPilot-Setup.exe` et ne supprime jamais les profils WSJT-X ou
 AP1 stockés dans AppData.
 

@@ -22,7 +22,7 @@ En FT8, choisissez la bande de départ dès l’écran principal. Vous pouvez en
 
 Pour le premier QSO, utilisez une seule bande, avec la chasse et les envois automatiques désactivés.
 
-1. **Installez** `WSJTX-AutoPilot-Setup.exe`, puis ouvrez **WSJTX AutoPilot**. Le compagnon WSJT-X AP1 est inclus et démarre par défaut en mode réduit sur une installation neuve.
+1. **Installez [FT8 AutoPilot pour Windows](https://github.com/F4NJU/FT8-Autopilot/releases/latest)**, puis ouvrez **FT8 AutoPilot** depuis le menu Démarrer. Les versions antérieures à la v1.0.19 utilisent encore l’ancien nom du raccourci. Le compagnon WSJT-X AP1 est inclus et démarre par défaut en mode réduit sur une installation neuve.
 2. **Affichez la fenêtre de WSJT-X AP1** et vérifiez votre indicatif, votre locator, le poste et les périphériques audio. Réglez les trois options du tableau ci-dessous.
 3. **Dans AutoPilot**, ouvrez **Préférences → Station**. Saisissez votre propre indicatif et le même port UDP que dans WSJT-X. Dans **Bandes**, choisissez **Manuel**, puis cliquez sur **Enregistrer**.
 4. **Restez en réception.** Attendez que le bandeau indique **AP1 actif**. Vérifiez la fréquence et les décodages. Ouvrez **Préférences → Journal et outils → Diagnostic → Tester la station**. Ce contrôle ne lance ni émission ni accord.
@@ -35,7 +35,7 @@ Pour le premier QSO, utilisez une seule bande, avec la chasse et les envois auto
 | **Reporting** | Cocher **Accept UDP requests** |
 | **General** | Cocher **Double-click on call sets Tx enable** |
 
-Pour découvrir l’interface sans connecter le poste, lancez `WSJTX-AutoPilot.exe --preview-ui` ou [Apercu-AutoPilot.cmd](Apercu-AutoPilot.cmd) depuis les sources. La démonstration utilise des données simulées.
+Pour découvrir l’interface sans connecter le poste, lancez `FT8-AutoPilot.exe --preview-ui` (à partir de la v1.0.19) ou [Apercu-AutoPilot.cmd](Apercu-AutoPilot.cmd) depuis les sources. La démonstration utilise des données simulées.
 
 ## Présentation complète
 
@@ -154,11 +154,11 @@ Configurez le poste, le port CAT et le débit dans **Préférences → Radio**. 
 - **Mise à jour** télécharge l’installateur après votre accord et vérifie son SHA-256 avant de proposer l’installation.
 - Pour [signaler un problème](https://github.com/F4NJU/FT8-Autopilot/issues), précisez la version, la bande et les étapes pour reproduire le défaut. Utilisez **Diagnostic → Exporter le ZIP anonymisé**. Gardez vos clés, sauvegardes et journaux bruts privés.
 
-Les journaux se trouvent dans `%LOCALAPPDATA%\FT8-AutoPilot\logs` et les préférences dans `%APPDATA%\WSJTX-AutoPilot\settings.json`.
+Les journaux se trouvent dans `%LOCALAPPDATA%\FT8-AutoPilot\logs`. Sur une nouvelle installation à partir de la v1.0.19, les préférences se trouvent dans `%APPDATA%\FT8-AutoPilot\settings.json`. Une mise à jour réutilise les dossiers existants pour conserver les préférences, la langue, les clés, les QSO et les envois en attente. Aucun déplacement manuel n’est nécessaire.
 
 ### Développement et licence
 
-**WSJT-X AutoPilot AP1** est un fork non officiel de [WSJT-X Improved PLUS 3.2.0](https://sourceforge.net/projects/wsjt-x-improved/), distribué sous GNU GPL v3. Merci à Joe Taylor K1JT, Steve Franke K9AN, Bill Somerville G4WJS, à Uwe Risse DG2YCB pour Improved PLUS et à tous les contributeurs. F4NJU a ajouté des commandes UDP pour les réponses, la période TX, la fréquence et l’atténuation audio. Modifications enregistrées le 3 septembre 2026 et publiées dans AP1 v1.0 le 20 octobre 2026.
+**WSJT-X AP1** est un fork non officiel de [WSJT-X Improved PLUS 3.2.0](https://sourceforge.net/projects/wsjt-x-improved/), distribué sous GNU GPL v3. Merci à Joe Taylor K1JT, Steve Franke K9AN, Bill Somerville G4WJS, à Uwe Risse DG2YCB pour Improved PLUS et à tous les contributeurs. F4NJU a ajouté des commandes UDP pour les réponses, la période TX, la fréquence et l’atténuation audio. Modifications enregistrées le 3 septembre 2026 et publiées dans AP1 v1.0 le 20 octobre 2026.
 
 [Sources modifiées AP1 v1.0 (ZIP)](https://github.com/F4NJU/WSJTX-AutoPilot-AP1/releases/download/v1.0/WSJTX-AutoPilot-AP1-v1.0-source.zip) · [Compilation d’AP1](https://github.com/F4NJU/WSJTX-AutoPilot-AP1/blob/v1.0/BUILD_AP1.md) · [GNU GPL v3](https://www.gnu.org/licenses/gpl-3.0.html)
 

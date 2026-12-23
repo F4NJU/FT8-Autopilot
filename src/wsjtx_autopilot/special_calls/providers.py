@@ -177,7 +177,7 @@ class AfuToolsProvider:
                 "Authorization": f"Bearer {self.api_key}",
                 "Accept": "application/json",
                 "Accept-Encoding": "gzip",
-                "User-Agent": "WSJTX-AutoPilot/0.1",
+                "User-Agent": "FT8-AutoPilot/0.1",
             },
         )
         try:

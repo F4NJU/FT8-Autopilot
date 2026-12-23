@@ -9,6 +9,8 @@ from PySide6.QtCore import QUrl
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import QTextBrowser
 
+from wsjtx_autopilot import APP_NAME
+
 from .station_tools import ToolDialog
 
 REPOSITORY = "https://github.com/F4NJU/FT8-Autopilot"
@@ -55,13 +57,13 @@ class AboutDialog(ToolDialog):
         if licenses.is_dir():
             links.append(link(folder, "Licences locales"))
         parts = [
-            f"<h2>FT8 AutoPilot {escape(self.version)}</h2>",
+            f"<h2>{APP_NAME} {escape(self.version)}</h2>",
             "<p>F4NJU · " + t("Logiciel libre, sans garantie.") + "</p>",
             " · ".join(links),
         ]
         if source:
             parts.extend([
-                "<h3>WSJT-X AutoPilot AP1 v1.0 · GNU GPL v3</h3>",
+                "<h3>WSJT-X AP1 v1.0 · GNU GPL v3</h3>",
                 t("Fork non officiel de WSJT-X Improved PLUS 3.2.0."),
                 "<p>Joe Taylor K1JT, Steve Franke K9AN, Bill Somerville G4WJS, Uwe Risse DG2YCB " + t("et les contributeurs.") + "</p>",
                 t("Commandes UDP ajoutées par F4NJU pour les réponses, la période TX, la fréquence et l’atténuation. Modifications du 3 septembre 2026."),

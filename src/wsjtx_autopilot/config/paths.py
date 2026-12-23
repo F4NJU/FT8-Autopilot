@@ -4,6 +4,15 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
+from wsjtx_autopilot import APP_SLUG
+
+
+def _profile_directory(root: Path) -> Path:
+    # Existing profiles keep their absolute paths, including queues and encrypted preferences.
+    # A previous installation already used FT8-AutoPilot for logs alone.
+    previous = root / "WSJTX-AutoPilot"
+    return previous if previous.is_dir() else root / APP_SLUG
+
 
 @dataclass(frozen=True, slots=True)
 class AppPaths:
@@ -22,15 +31,15 @@ class AppPaths:
         home = Path(env.get("USERPROFILE") or Path.home())
         roaming_root = Path(env.get("APPDATA") or home / "AppData" / "Roaming")
         local_root = Path(env.get("LOCALAPPDATA") or home / "AppData" / "Local")
-        config_dir = roaming_root / "WSJTX-AutoPilot"
-        data_dir = local_root / "WSJTX-AutoPilot"
+        config_dir = _profile_directory(roaming_root)
+        data_dir = _profile_directory(local_root)
         standard_adif = local_root / "WSJT-X" / "wsjtx_log.adi"
         explicit_variant = local_root / "Local" / "WSJT-X" / "wsjtx_log.adi"
         return cls(
             config_dir=config_dir,
             data_dir=data_dir,
             database_path=data_dir / "autopilot.sqlite3",
-            log_dir=local_root / "FT8-AutoPilot" / "logs",
+            log_dir=local_root / APP_SLUG / "logs",
             settings_path=config_dir / "settings.json",
             default_adif_path=standard_adif,
             adif_candidates=(standard_adif, explicit_variant),

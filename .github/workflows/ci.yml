@@ -74,7 +74,7 @@ jobs:
           Set-Content (Join-Path $notices 'AUTHORS') 'CI stub'
           $env:WSJTX_AP1_SOURCE_URL = ((Get-Content docs/AP1-SOURCE.txt | Where-Object { $_ -like 'Corresponding source: *' }) -replace '^Corresponding source: ', '')
           $env:FT8_REQUIRE_AP1_BUNDLE = '1'
-          python -m PyInstaller --clean -y packaging/wsjtx-autopilot.spec
+          python -m PyInstaller --clean -y packaging/ft8-autopilot.spec
           if ($LASTEXITCODE -ne 0) { throw "PyInstaller failed with exit code $LASTEXITCODE" }
 
       # The runner has neither the AP1 runtime nor Inno Setup: the copied EXE
@@ -83,7 +83,7 @@ jobs:
       - name: Generate and verify release checksums
         shell: pwsh
         run: |
-          Copy-Item dist/WSJTX-AutoPilot/WSJTX-AutoPilot.exe dist/WSJTX-AutoPilot-Setup.exe
+          Copy-Item dist/FT8-AutoPilot/FT8-AutoPilot.exe dist/FT8-AutoPilot-Setup.exe
           python tools/release.py checksums
           if ($LASTEXITCODE -ne 0) { throw 'Checksum generation failed' }
           python tools/release.py verify
@@ -106,6 +106,7 @@ jobs:
         with:
           name: release-checksum-plumbing
           path: |
-            dist/WSJTX-AutoPilot-Setup.exe
+            dist/FT8-AutoPilot-Setup.exe
+            dist/compat/WSJTX-AutoPilot-Setup.exe
             dist/SHA256SUMS.txt
           if-no-files-found: error
