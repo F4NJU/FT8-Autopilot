@@ -150,6 +150,29 @@ class DxPanel(QTabWidget):
         self.feedback.setWordWrap(True)
         layout.addWidget(self.feedback)
         self.addTab(page, "QSL en attente")
+        dashboard = QWidget()
+        column = QVBoxLayout(dashboard)
+        header = QHBoxLayout()
+        self.dx_total = QLabel()
+        self.dx_total.setWordWrap(True)
+        self.dx_refresh = QPushButton("Actualiser Wavelog")
+        self.dx_refresh.clicked.connect(self.refresh.emit)
+        header.addWidget(self.dx_total, 1)
+        header.addWidget(self.dx_refresh)
+        column.addLayout(header)
+        self.dx_table = QTableWidget(0, 5)
+        self.dx_table.setObjectName("huntTable")
+        self.dx_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.dx_table.verticalHeader().hide()
+        self.dx_table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
+        self.dx_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.dx_table.itemSelectionChanged.connect(self._show_pending_entities)
+        column.addWidget(self.dx_table, 1)
+        self.dx_detail = QLabel()
+        self.dx_detail.setWordWrap(True)
+        self.dx_detail.setTextFormat(Qt.TextFormat.PlainText)
+        column.addWidget(self.dx_detail)
+        self.addTab(dashboard, "DXCC")
         self.currentChanged.connect(self.tab_changed)
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.render)
@@ -160,10 +183,52 @@ class DxPanel(QTabWidget):
         self.selection()
 
     def tab_changed(self, index):
-        if index == 2 and self.state == "idle" and not self.preview:
+        if index in (2, 3) and self.state == "idle" and not self.preview:
             self.refresh.emit()
 
+    def _render_progress(self):
+        t = self.lang
+        self.dx_table.setHorizontalHeaderLabels([t(k) for k in (
+            "Bande", "Contactés", "Confirmés", "En attente", "Taux QSL")])
+        counts = self.log.progress() if self.log else {}
+        bands = sorted((b for b in counts if b != "*"), key=lambda b: -float(b.rstrip("mc")) *
+                       (0.01 if b.endswith("cm") else 0.001 if b.endswith("mm") else 1))
+        if counts:
+            bands.insert(0, "*")
+        selected = self.dx_table.currentRow()
+        with QSignalBlocker(self.dx_table):
+            self.dx_table.setRowCount(len(bands))
+            for row, band in enumerate(bands):
+                worked, confirmed = counts[band]
+                for col, value in enumerate((t("Toutes bandes") if band == "*" else band,
+                                             worked, confirmed, worked-confirmed, f"{100 * confirmed / worked:.0f} %")):
+                    item = QTableWidgetItem(str(value))
+                    item.setData(Qt.ItemDataRole.UserRole, band)
+                    item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
+                    self.dx_table.setItem(row, col, item)
+            if bands:
+                self.dx_table.selectRow(max(0, min(selected, len(bands) - 1)))
+        self._show_pending_entities()
+
+    def _show_pending_entities(self):
+        item = self.dx_table.item(self.dx_table.currentRow(), 0)
+        if not item or not self.log:
+            self.dx_detail.clear()
+            return
+        band = item.data(Qt.ItemDataRole.UserRole)
+        worked, confirmed = set(), set()
+        for country, b, ok in self.log.entities:
+            if band in ("*", b):
+                worked.add(country)
+                if ok:
+                    confirmed.add(country)
+        pending = sorted(worked - confirmed)
+        self.dx_detail.setToolTip(", ".join(pending))
+        names = ", ".join(pending[:5]) + ("…" if len(pending) > 5 else "")
+        self.dx_detail.setText(self.lang("Entités à confirmer · {}", names or "—"))
+
     def translate(self):
+        self._render_progress()
         selected = self.order.currentData()
         self.order.clear()
         for order in permutations(("personal", "dxcc", "special")):
@@ -227,6 +292,10 @@ class DxPanel(QTabWidget):
         else:
             self.summary.setText(message)
         self.sync.setEnabled(not self.preview and self.state != "loading")
+        self.dx_refresh.setEnabled(self.sync.isEnabled())
+        self.dx_total.setText(tr("Profil {} · Entités DXCC par bande · {} QSO non classés",
+                                 self.log.profile, self.log.unclassified)
+                              if self.log and self.state == "ready" else message)
         if not self.feedback.property("editError"):
             self.feedback.setText(message)
 
@@ -236,6 +305,7 @@ class DxPanel(QTabWidget):
             self.search.setFocus()
         self.log, self.notes = log, notes
         self.state = "ready" if log else "idle"
+        self._render_progress()
         self.feedback.setProperty("editError", False)
         with QSignalBlocker(self.table):
             self.table.setRowCount(0)

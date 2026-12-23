@@ -16,13 +16,15 @@ FT8 AutoPilot choisit à qui répondre parmi les stations décodées par WSJT-X 
 
 En FT8, choisissez la bande de départ dès l’écran principal. Vous pouvez ensuite rester sur cette bande, laisser AutoPilot changer de bande selon l’activité ou rechercher des stations précises. Les carnets en ligne et les services DX sont facultatifs.
 
+**En développement pour la v1.0.20.** L’assistant de station, la reconnexion automatique et le bilan DXCC par bande sont disponibles dans les sources. Le téléchargement ci-dessus pointe vers la dernière version publiée.
+
 > **AutoPilot démarre désarmé.** Une fois armé, il peut enchaîner plusieurs émissions. Vous restez responsable des émissions et du respect de la réglementation. Un spot Internet seul ne déclenche jamais d’appel.
 
 ## Guide rapide
 
 Pour le premier QSO, utilisez une seule bande, avec la chasse et les envois automatiques désactivés.
 
-1. **Installez [FT8 AutoPilot pour Windows](https://github.com/F4NJU/FT8-Autopilot/releases/latest)**, puis ouvrez **FT8 AutoPilot** depuis le menu Démarrer. Les versions antérieures à la v1.0.19 utilisent encore l’ancien nom du raccourci. Le compagnon WSJT-X AP1 est inclus et démarre par défaut en mode réduit sur une installation neuve.
+1. **Installez [FT8 AutoPilot pour Windows](https://github.com/F4NJU/FT8-Autopilot/releases/latest)**, puis ouvrez **FT8 AutoPilot** depuis le menu Démarrer. Les versions antérieures à la v1.0.19 utilisent encore l’ancien nom du raccourci. Le compagnon WSJT-X AP1 est inclus et démarre par défaut en mode réduit sur une installation neuve. En v1.0.20, vérifiez l’indicatif proposé et le port UDP dans l’**Assistant de station** avant de démarrer.
 2. **Affichez la fenêtre de WSJT-X AP1** et vérifiez votre indicatif, votre locator, le poste et les périphériques audio. Réglez les trois options du tableau ci-dessous.
 3. **Dans AutoPilot**, ouvrez **Préférences → Station**. Saisissez votre propre indicatif et le même port UDP que dans WSJT-X. Dans **Bandes**, choisissez **Manuel**, puis cliquez sur **Enregistrer**.
 4. **Restez en réception.** Attendez que le bandeau indique **AP1 actif**. Vérifiez la fréquence et les décodages. Ouvrez **Préférences → Journal et outils → Diagnostic → Tester la station**. Ce contrôle ne lance ni émission ni accord.
@@ -49,6 +51,7 @@ Pour découvrir l’interface sans connecter le poste, lancez `FT8-AutoPilot.exe
 | **Rotation** | Essaie l’autre cycle TX si vous l’autorisez, puis cherche de l’activité sur les bandes choisies ou suit un ordre programmé. |
 | **Radio** | Selon le poste et les mesures fournies par Hamlib, surveille la puissance, régule le niveau audio et protège la station en cas de ROS élevé. |
 | **Carnets et QSL** | Transmet les nouveaux QSO aux destinations activées, compare le journal local à Wavelog et regroupe les confirmations en attente. |
+| **DXCC** | Affiche les entités contactées et confirmées par bande et toutes bandes confondues pour le profil Wavelog choisi. |
 | **Bilan** | Compare les QSO, les indicatifs distincts et la réussite des réponses par bande, mode et heure UTC. |
 
 AutoPilot peut **répondre à un CQ**. L’émission autonome de CQ reste à venir. Le logiciel ne commute pas les antennes et ne modifie pas le gain USB MOD du poste.
@@ -66,6 +69,8 @@ Le bandeau indique la fréquence, la bande, le mode, l’heure UTC et l’état 
 Dans **Préférences**, utilisez **Ctrl+F** pour trouver un réglage, par exemple `SWR`, `Wavelog` ou `rotation`. Le bouton de langue se trouve dans la barre de titre.
 
 ### Station et AP1
+
+**Préférences → Station → Assistant de station** rouvre l’assistant du premier démarrage. Il lit les profils locaux WSJT-X et AP1, affiche le poste configuré et les ports COM visibles, puis propose un indicatif et un port UDP local. Vérifiez le nom du profil. L’assistant n’ouvre aucun port série et ne modifie pas WSJT-X. Enregistrez les préférences pour appliquer les changements.
 
 Au premier lancement intégré, AutoPilot copie les réglages WSJT-X existants dans un profil AP1 séparé si celui-ci n’existe pas encore. Le profil d’origine reste intact. AutoPilot ne ferme que l’instance qu’il a lancée.
 
@@ -94,9 +99,13 @@ Dans **Préférences → Bandes**, cochez les bandes utilisables avec votre ante
 | **Rotation programmée** | AutoPilot suit la liste dans l’ordre et à l’intervalle indiqués. |
 | **Activité et rotation** | La recherche adaptative reste active. L’intervalle programmé remplace la durée maximale sur une bande. |
 
+En mode selon l’activité, si l’apprentissage est activé, le classement tient compte du temps d’écoute, y compris des minutes silencieuses. Les sept derniers jours pèsent davantage et les ouvertures très brèves ont moins d’influence. Survolez la prochaine bande pour voir la durée d’écoute et le nombre moyen de stations décodées par minute à cette heure UTC. L’ordre programmé et les exclusions pour ROS restent respectés.
+
 Si vous demandez un QSY au départ, le délai de rotation commence lorsque WSJT-X confirme la fréquence, même si la bande choisie est hors liste. Dans ce cas, la rotation programmée rejoint ensuite la première bande disponible de la liste. Avec **Actuelle**, le délai repart à l’armement. Un changement manuel le relance aussi. Un QSO en cours, un TX activé ou la stabilisation du poste retardent la bascule. Si la fréquence demandée n’est pas confirmée, AutoPilot se désarme. Les bandes exclues pour ROS restent écartées pendant la session.
 
 ### Chasse DX et QSL
+
+**Chasse DX → DXCC → Actualiser Wavelog** lit le profil choisi. Chaque entité compte une fois par bande et une fois au total. Une confirmation vaut pour la bande du QSO correspondant. Sélectionnez une ligne pour voir les entités à confirmer. L’identification repose sur le fichier CTY local ou les préfixes. Les QSO non classés sont comptés à part. Cette vue n’envoie rien.
 
 1. Dans **Chasse DX → Priorités**, saisissez par exemple `3Y0K, TM*, EA8, Japan` pour suivre un indicatif, un préfixe, une entité DXCC et un pays. La liste peut rester vide.
 2. Choisissez l’ordre de priorité. Par défaut, la **liste personnelle** passe avant les **DXCC manquants**, puis les **indicatifs spéciaux**. Parmi les DXCC, une entité jamais contactée passe avant une entité travaillée mais non confirmée.
@@ -138,6 +147,8 @@ Configurez le poste, le port CAT et le débit dans **Préférences → Radio**. 
 
 ### Dépannage
 
+Si l’armement échoue, suivez le message sur le mode, le PTT, le ROS, la liaison CAT, la fréquence ou le profil TX. Après une veille ou une perte de session UDP, attendez de nouveaux messages Heartbeat et Status de la même instance WSJT-X. AutoPilot réessaie d’ouvrir un port UDP indisponible et contrôle la liaison CAT activée en réception. Vérifiez la fréquence puis réarmez manuellement. Si le numéro COM a changé, corrigez-le dans **Radio**.
+
 | Symptôme | Premier contrôle |
 | --- | --- |
 | **AP1 non détecté** ou aucun décodage | Vérifiez l’instance WSJT-X, l’adresse et le port UDP du [guide rapide](#guide-rapide). |
@@ -157,6 +168,8 @@ Configurez le poste, le port CAT et le débit dans **Préférences → Radio**. 
 Les journaux se trouvent dans `%LOCALAPPDATA%\FT8-AutoPilot\logs`. Sur une nouvelle installation à partir de la v1.0.19, les préférences se trouvent dans `%APPDATA%\FT8-AutoPilot\settings.json`. Une mise à jour réutilise les dossiers existants pour conserver les préférences, la langue, les clés, les QSO et les envois en attente. Aucun déplacement manuel n’est nécessaire.
 
 ### Développement et licence
+
+[Fiche des essais en station](docs/TESTS_STATION.md) · [Inventaire des binaires AP1, notices et archives sources correspondantes](docs/AP1-INVENTORY.json)
 
 **WSJT-X AP1** est un fork non officiel de [WSJT-X Improved PLUS 3.2.0](https://sourceforge.net/projects/wsjt-x-improved/), distribué sous GNU GPL v3. Merci à Joe Taylor K1JT, Steve Franke K9AN, Bill Somerville G4WJS, à Uwe Risse DG2YCB pour Improved PLUS et à tous les contributeurs. F4NJU a ajouté des commandes UDP pour les réponses, la période TX, la fréquence et l’atténuation audio. Modifications enregistrées le 3 septembre 2026 et publiées dans AP1 v1.0 le 20 octobre 2026.
 

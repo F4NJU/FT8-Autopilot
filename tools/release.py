@@ -108,6 +108,27 @@ def verify_checksums(
     return actual
 
 
+def check_ap1_inventory(runtime: Path, licenses: Path, inventory: Path) -> None:
+    """Reject an unreviewed library, missing notice or changed AP1 executable."""
+    reference = ROOT / "docs" / "AP1-INVENTORY.json"
+    if not inventory.is_file() or inventory.read_bytes() != reference.read_bytes():
+        raise ReleaseError("Missing or altered AP1-INVENTORY.json")
+    groups = json.loads(reference.read_text(encoding="utf-8"))
+    reviewed = {}
+    for entry in groups.values():
+        for name in entry["notices"]:
+            notice = licenses / name
+            original = ROOT / "docs" / "licenses" / name
+            if not notice.is_file() or not notice.stat().st_size or notice.read_bytes() != original.read_bytes():
+                raise ReleaseError(f"Missing or changed AP1 notice: {name}")
+        reviewed.update(entry["files"])
+    found = {p.relative_to(runtime).as_posix(): sha256_file(p)
+             for p in runtime.rglob("*") if p.is_file() and p.suffix.lower() in {".dll", ".exe"}}
+    if found != reviewed:
+        changed = sorted(k for k in reviewed.keys() | found.keys() if reviewed.get(k) != found.get(k))
+        raise ReleaseError("Review AP1 binary inventory: " + ", ".join(changed[:5]))
+
+
 def check_artifact(dist_dir: Path, installer_name: str = INSTALLER_NAME) -> dict[str, str]:
     """Validate that a built bundle carries the source version and a real checksum."""
 
@@ -133,6 +154,7 @@ def check_artifact(dist_dir: Path, installer_name: str = INSTALLER_NAME) -> dict
             notice = internal / item
             if not notice.is_file() or not notice.stat().st_size:
                 raise ReleaseError(f"Missing distribution notice: {item}")
+        check_ap1_inventory(internal / "wsjtx-ap1", internal / "licenses", internal / "licenses/AP1-INVENTORY.json")
 
     try:
         info = json.loads(build_info_path.read_text(encoding="utf-8"))

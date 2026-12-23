@@ -1,0 +1,24 @@
+# Essais en station · FT8 AutoPilot
+
+Les essais automatisés utilisent un poste simulé. Pour l’essai sur l’air, restez devant le poste, vérifiez l’antenne et la puissance, et gardez la commande de désarmement accessible. Arrêtez à la première anomalie. Ne débranchez rien en émission et ne provoquez pas de ROS élevé.
+
+## En réception
+
+- [ ] **Assistant.** Ouvrir Préférences → Station → Assistant de station. Comparer indicatif, port UDP et poste avec le profil WSJT-X utilisé. Fermer sans enregistrer et vérifier que les réglages sont inchangés.
+- [ ] **Reconnexion.** En réception et désarmé, fermer puis rouvrir WSJT-X. Après expiration de l’ancienne session, vérifier que les données reviennent et qu’AutoPilot reste désarmé. Refaire le contrôle après veille de Windows, puis après reconnexion USB en réception. Vérifier le port COM si Windows le renumérote.
+- [ ] **Accordeur interne.** Sur le FTX-1 Optima, vérifier le choix Interne dans les préférences et la cohérence du diagnostic avec le poste. Si les indications divergent, noter l’heure UTC et exporter le diagnostic. Ce contrôle ne teste pas l’accord en émission.
+- [ ] **DXCC.** Comparer deux bandes du même profil Wavelog avec un indicatif confirmé sur une seule bande. Le total toutes bandes doit compter l’entité une fois. Vérifier les QSO non classés.
+
+## Pendant une session surveillée
+
+- [ ] **Départ et rotation.** En mode FT8 et en réception, partir d’une fréquence hors FT8, choisir une bande adaptée à l’antenne puis armer. Vérifier la fréquence demandée sur le poste et dans WSJT-X. Le délai démarre sur la bande confirmée. Attendre la bascule suivante sans accord automatique ni interruption de QSO.
+- [ ] **ALC.** Utiliser deux bandes dont les profils TX diffèrent. Comparer l’atténuation AP1 au profil de destination avant le premier appel. En cas de doute, désarmer immédiatement. Vérifier le retour en réception et l’absence de saturation.
+- [ ] **Chasse DX.** Choisir une cible signalée sur une bande autorisée. Vérifier que le QSO en cours se termine et que seul un décodage local autorise l’appel. Sans décodage exploitable, attendre une minute, puis vérifier la reprise de la rotation et les cinq minutes sans nouvelle bascule pour ce même indicatif.
+- [ ] **Carnet.** Pour un vrai QSO, vérifier l’indicatif, l’heure UTC, le mode et la bande dans WSJT-X et dans le profil Wavelog voulu. Lancer deux comparaisons en lecture seule. Le QSO enregistré ne doit plus être proposé. Éviter deux logiciels d’envoi vers le même carnet.
+- [ ] **Protection ROS.** Seulement si un incident réel se présente, relever l’état PTT, le retour RX, le comportement de l’accordeur et l’exclusion éventuelle de la bande. Ne pas réarmer avant contrôle de l’installation.
+
+## Déjà vérifié hors émission
+
+Migration Inno Setup 1.0.18 vers 1.0.19 dans un dossier isolé avec raccourcis et données factices. Départs FT8 simulés sur onze bandes par CAT ou UDP, restauration du profil de destination, expiration des confirmations, perte USB, reprise UDP, temporisations DX et protection ROS simulées. Les contrôles de lecture Wavelog ne valident pas un envoi réel.
+
+Pour signaler une anomalie, noter la version, l’heure UTC, la bande, le mode, les états RX/TX et le résultat attendu. Relire le diagnostic avant de le partager.

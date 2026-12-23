@@ -73,8 +73,14 @@ class AdaptiveMixin:
             }
         )
         destination, rotation = self.rotation_status(observed_at)
+        sample = None
+        if (destination and self.config.learn_band_activity and self.config.automatic_band_hopping_enabled
+                and not self.config.forced_band_hopping_enabled):
+            history = getattr(self, "station_history", None)
+            sample = getattr(history, "observations", {}).get(destination[0])
         snapshot = {
             "rotation": rotation,
+            "listening_sample": sample,
             "ap1_available": self.ap1_controls_available,
             "state": self.adaptive_state.name,
             "current_tx_first": self.current_tx_first,

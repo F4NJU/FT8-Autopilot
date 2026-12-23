@@ -172,3 +172,22 @@ def test_installer_brand_and_upgrade_identity():
     assert f"OutputBaseFilename={Path(INSTALLER_NAME).stem}" in script
     assert "FT8-AutoPilot.exe" in script
     assert release_tools.INSTALLER_NAME == INSTALLER_NAME == "FT8-AutoPilot-Setup.exe"
+
+
+def test_inventory_rejects_unknown_ap1_binary_and_missing_notice(tmp_path):
+    import shutil
+
+    runtime = tmp_path / "engine"
+    runtime.mkdir()
+    folder = tmp_path / "licenses"
+    shutil.copytree(REPO_ROOT / "docs/licenses", folder)
+    inventory = REPO_ROOT / "docs/AP1-INVENTORY.json"
+    entries = json.loads(inventory.read_text(encoding="utf-8"))
+    assert sum(len(row["files"]) for row in entries.values()) == 88
+    assert sum("pkgbuild_sha256" in row for row in entries.values()) == 30
+    (runtime / "added.dll").write_bytes(b"unexpected")
+    with pytest.raises(release_tools.ReleaseError, match="added.dll"):
+        release_tools.check_ap1_inventory(runtime, folder, inventory)
+    (folder / "Boost.txt").write_bytes(b"")
+    with pytest.raises(release_tools.ReleaseError, match="Boost.txt"):
+        release_tools.check_ap1_inventory(runtime, folder, inventory)

@@ -364,3 +364,44 @@ def test_restore_dialog_only_requests_selected_confirmed_band(app, monkeypatch):
     assert dialog.restore.isEnabled() and "refused" in dialog.status.text()
     dialog.close()
     parent.close()
+
+
+def test_first_station_without_profile_never_suggests_default_call(tmp_path, monkeypatch, app):
+    from wsjtx_autopilot.gui.first_run import SetupDialog, detect_station
+    from wsjtx_autopilot.gui.settings_dialog import SettingsDialog
+
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    monkeypatch.setattr("wsjtx_autopilot.gui.first_run.list_ports.comports", lambda: [])
+    parent = SettingsDialog(UserSettings())
+    dialog = SetupDialog(parent, UserSettings(), first=True)
+    assert not dialog.call.text()
+    dialog.accept()
+    assert not dialog.result() and dialog.warning.text()
+    parent.language.choose("en")
+    assert dialog.details[1].text().startswith("Profile") and "callsign" in dialog.warning.text()
+    dialog.reject()
+    for name in ("WSJT-X", "WSJT-X - AP1"):
+        (tmp_path / name).mkdir()
+        (tmp_path / name / (name + ".ini")).write_text("[Configuration]\nUDPServerPort=99999\n")
+    filepath = tmp_path / "WSJT-X/WSJT-X.ini"
+    filepath.write_text("[Configuration]\nMyCall=G4ABC\nRig=Example\nCATSerialPort=COM4\nUDPServerPort=2242\n"
+                        "UDPServer=127.0.0.1\nAcceptUDPRequests=true\n")
+    info = detect_station()
+    assert (info.name, info.serial, info.rig, info.port, info.accepts) == ("WSJT-X", "COM4", "Example", 2242, True)
+    dialog = SetupDialog(parent, UserSettings(), first=True)
+    assert dialog.call.text() == "G4ABC" and dialog.port.value() == 2242
+    dialog.accept()
+    assert dialog.result()
+    filepath.write_text("[Configuration]\nMyCall=G4ABC\nUDPServer=192.0.2.1\nUDPServerPort=99999\n")
+    assert not detect_station().local and detect_station().port == 2237
+    parent.close()
+
+
+def test_learning_rewards_yield_and_recent_listening(history):
+    for band, freq, duration in (("40m", "7.075", 24), ("15m", "21.075", 3)):
+        history.logged(contact(freq=freq).packet)
+        for minute in range(duration):
+            history.heard(band, "FT8", "DL1ABC", NOW - timedelta(days=1) + timedelta(minutes=minute))
+    history.flush()
+    assert history.choose(BANDS, "20m", NOW, "FT8", {}) == "15m"
+    assert history.observations["15m"] == (3, 1.0)

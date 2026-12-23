@@ -135,10 +135,22 @@ def _secret(value, placeholder):
 
 
 class SettingsTabsMixin:
+    def _setup_station(self):
+        from .first_run import SetupDialog
+
+        dialog = SetupDialog(self, self.settings())
+        if dialog.exec():
+            self.callsign.setText(dialog.call.text().strip().upper())
+            self.udp_port.setValue(dialog.port.value())
+            self.manage_wsjtx.setChecked(dialog.launch.isChecked())
+
     def _station_tab(self) -> SettingsPage:
         s = self._settings
         page = SettingsPage("Station", "Station et WSJT-X")
         form = page.group("Ma station", "callsign indicatif UDP adresse réseau IP")
+        self.setup_button = QPushButton("Assistant de station")
+        self.setup_button.clicked.connect(self._setup_station)
+        form.addRow(self.setup_button)
         self.callsign = QLineEdit(s.local_callsign)
         self.bind_address = QLineEdit(s.bind_address)
         self.udp_port = _number(s.udp_port, 0 if s.udp_port == 0 else 1, 65535)

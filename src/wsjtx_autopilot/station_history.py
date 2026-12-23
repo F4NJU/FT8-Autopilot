@@ -60,6 +60,7 @@ class StationHistory:
         self.flush_at = None
         self.cache_key = None
         self.weights = {}
+        self.observations = {}
         self.visited = set()
         self.last_band = None
 
@@ -155,7 +156,17 @@ class StationHistory:
         where = " WHERE station=? AND utc>=? AND utc<=? AND substr(utc,12,2)=? AND mode=? GROUP BY band"
         contacts = dict(self.db.execute(
             "SELECT band,sum(CASE WHEN utc>=? THEN 1.0 ELSE 0.35 END) FROM contacts" + where, (recent, *params)))
-        heard = dict(self.db.execute("SELECT band,avg(heard) FROM reception" + where, params))
+        # Compare activity per listening minute, including silent minutes.
+        # Weighted sums avoid giving an isolated burst the weight of an entire hour.
+        samples = self.db.execute(
+            "SELECT band,sum(CASE WHEN utc>=? THEN 1.0 ELSE 0.35 END),"
+            "sum(heard * CASE WHEN utc>=? THEN 1.0 ELSE 0.35 END),count(*),sum(heard) FROM reception" + where,
+            (recent, recent, *params))
+        minutes, heard, self.observations = {}, {}, {}
+        for band, duration, stations, count, total in samples:
+            minutes[band] = duration
+            heard[band] = stations / (duration + 3)
+            self.observations[band] = (count, round(total / count, 1))
         replies = self.db.execute(
             "SELECT band,sum(CASE WHEN utc>=? THEN 1.0 ELSE 0.35 END),"
             "sum(success * CASE WHEN utc>=? THEN 1.0 ELSE 0.35 END) FROM replies" + where,
@@ -163,7 +174,8 @@ class StationHistory:
         # Shrink small samples towards a neutral 1 in 4. A single win cannot dominate.
         rates = {b: (wins - 0.25 * tries) / (tries + 4) for b, tries, wins in replies}
         self.weights = {
-            b: min(contacts.get(b, 0), 8) * 0.5 + min(heard.get(b, 0), 20) / 5 + 16 * rates.get(b, 0)
+            b: (min(4, 8 * contacts.get(b, 0) / (16 + minutes.get(b, 0)))
+                + min(heard.get(b, 0), 20) / 5 + 16 * rates.get(b, 0))
             for b in contacts.keys() | heard.keys() | rates.keys()
         }
         self.cache_key = key

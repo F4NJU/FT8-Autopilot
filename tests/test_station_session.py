@@ -128,3 +128,94 @@ def test_outage_requests_halt_before_forgetting_last_tx_endpoint(station):
     assert not backend._runtime.control.armed and not backend._connected
     poll(50)
     assert len(link.sent) == 1
+
+
+def test_resume_flushes_queued_packets_and_requires_fresh_pair(station, monkeypatch):
+    backend, link, poll = station
+    notices = []
+    backend.link_notice.connect(notices.append)
+    monkeypatch.setattr(link, "reopen", lambda: setattr(link, "packet", None), raising=False)
+    poll(0, HEART)
+    poll(1, STATUS)
+    backend.arm()
+    assert backend._runtime.control.armed
+    backend._runtime._swr_excluded_bands.add("40m")
+    poll(15, STATUS)
+    assert link.packet is None and not backend._connected
+    assert not backend._runtime.control.armed and backend._recovering
+    poll(16, STATUS, 2210)
+    assert backend._recovering
+    poll(17, HEART, 2210)
+    assert not backend._recovering and not backend._runtime.control.armed
+    assert backend._runtime._swr_excluded_bands == {"40m"}
+    assert "reconnecté" in notices[-1]
+
+
+def test_udp_rebind_after_failure_retries_without_commands(station, monkeypatch):
+    backend, link, poll = station
+    poll(0, HEART)
+    poll(1, STATUS)
+    backend.arm()
+    link.sent.clear()
+    original = link.receive
+    attempts = []
+
+    def fail():
+        raise OSError("socket")
+
+    def retry():
+        attempts.append(link.seconds)
+        if len(attempts) == 1:
+            fail()
+        link.receive = original
+
+    monkeypatch.setattr(link, "receive", fail)
+    monkeypatch.setattr(link, "reopen", retry, raising=False)
+    poll(2)
+    assert not backend._runtime.control.armed
+    poll(4)
+    poll(7)
+    assert attempts == [2, 7] and not link.sent
+    poll(8, HEART)
+    poll(9, STATUS)
+    assert not backend._recovering and not backend._runtime.control.armed
+
+
+def test_usb_recovery_requires_manual_rearm(station):
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+
+    backend, link, poll = station
+    poll(0, HEART)
+    poll(1, STATUS)
+    backend.arm()
+    link.sent.clear()
+    runtime = backend._runtime
+    runtime.config = replace(runtime.config, ftx1_cat2_enabled=True)
+    cat = Mock()
+    cat.read_frequency.side_effect = [None, 14074000]
+    runtime.ftx1_band_drive = SimpleNamespace(cat=cat)
+    now = datetime.now(timezone.utc)
+    backend._probe_radio(now)
+    assert backend._cat_down and not runtime.control.armed
+    cat.close.assert_called_once()
+    backend._probe_radio(now + timedelta(seconds=6))
+    assert cat.read_frequency.call_count == 1
+    backend._probe_radio(now + timedelta(seconds=11))
+    assert not backend._cat_down and not runtime.control.armed and not link.sent
+    cat.set_frequency.assert_not_called()
+
+
+def test_refusal_explains_band_or_mode(station):
+    backend, link, poll = station
+    poll(0, HEART)
+    poll(1, replace(STATUS, mode="FT4"))
+    runtime = backend._runtime
+    link.sent.clear()
+    assert not runtime.arm_control("20m") and "mode FT8" in runtime.arm_failure
+    assert not link.sent
+    poll(2, STATUS)
+    link.sent.clear()
+    runtime._swr_excluded_bands.add("20m")
+    assert not runtime.arm_control("20m") and "ROS" in runtime.arm_failure
+    assert not link.sent

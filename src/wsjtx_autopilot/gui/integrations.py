@@ -36,7 +36,7 @@ class IntegrationPanelMixin:
         self._reconcile_reply_pollers(self._settings)
 
     def _refresh_dx_if_used(self):
-        if self.dx_panel.running or self.dx_panel.currentIndex() == 2 or self.dx_panel.log is not None:
+        if self.dx_panel.running or self.dx_panel.currentIndex() in (2, 3) or self.dx_panel.log is not None:
             self._refresh_dx()
 
     def _refresh_dx(self):
@@ -61,7 +61,7 @@ class IntegrationPanelMixin:
             return
         s = self._settings
         if any(getattr(poller.settings, k) != getattr(s, k) for k in (
-                "local_callsign", "wavelog_api_url", "wavelog_api_token", "autolog_wave_profile")):
+                "local_callsign", "wavelog_api_url", "wavelog_api_token", "autolog_wave_profile", "cty_dat_path")):
             self._refresh_dx_if_used()
             return
         log = poller.result

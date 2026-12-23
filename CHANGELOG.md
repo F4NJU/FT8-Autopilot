@@ -2,6 +2,14 @@
 
 ## À paraître
 
+- L’**Assistant de station** détecte les profils WSJT-X et AP1, le poste configuré et les ports visibles. Il propose l’indicatif et le port UDP au premier démarrage et reste accessible dans les préférences.
+- Les refus d’armement et les confirmations de fréquence ou de profil TX manquantes indiquent le contrôle à effectuer.
+- Après une veille ou une perte de liaison, AutoPilot réessaie la connexion UDP ou CAT. Il attend des données fraîches après une coupure WSJT-X et reste désarmé. Les exclusions pour ROS sont conservées.
+- La rotation selon l’activité tient compte du temps d’écoute et de la récence des décodages. Une infobulle indique la durée observée et le nombre moyen de stations par minute.
+- **Chasse DX → DXCC** affiche les entités contactées, confirmées et en attente par bande et au total. Les confirmations sont associées au QSO concerné.
+- L’[inventaire AP1](docs/AP1-INVENTORY.json) relie les binaires aux notices et sources. La vérification de l’installateur refuse les bibliothèques modifiées ou non référencées. Le test de migration Windows utilise des profils et des raccourcis isolés.
+- Les [essais en station](docs/TESTS_STATION.md) restent à réaliser sur le poste, notamment le départ FT8, les profils ALC, l’accordeur interne, la chasse DX, la reconnexion et l’envoi aux carnets.
+
 - **FT8 AutoPilot** devient le nom unique dans l’interface, l’installateur Windows, les raccourcis, les mises à jour et les guides. Les nouvelles installations utilisent `FT8-AutoPilot.exe` et `FT8-AutoPilot-Setup.exe`.
 - Les mises à jour conservent les dossiers existants. Une copie identique de l’installateur reste disponible sous l’ancien nom pour les clients jusqu’à la v1.0.18.
 - Le [guide français](README.md) et sa [traduction anglaise complète](README.en.md) disposent chacun d’un bouton de langue en haut de page.

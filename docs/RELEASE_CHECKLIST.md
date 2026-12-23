@@ -18,6 +18,10 @@ explicite.
 - [ ] Ouvrir **ⓘ** en français et en anglais dans le logiciel installé. Contrôler les sources AutoPilot et AP1, les licences locales et les auteurs.
 - [ ] Dans la description GitHub, reprendre les crédits et liens directs de la section « Moteur radio » de THIRD_PARTY.md et ajouter le lien vers le tag AutoPilot. Garder WIP dans le titre.
 
+- [ ] Vérifier [l’inventaire d’AP1](AP1-INVENTORY.json) lors de tout changement de DLL ou d’exécutable. Comparer les empreintes des DLL aux manifestes de paquets et celles des recettes aux archives sources. Vérifier la réédition des liens Hamlib et les conditions des binaires OpenSSL issus de `contrib/tls`.
+- [ ] Reprendre la [fiche des essais en station](TESTS_STATION.md) en séparant les tests simulés et les essais réels.
+- [ ] Pour reproduire la migration 1.0.18 vers 1.0.19 sous Windows, utiliser `python tools/test_windows_upgrade.py --iscc CHEMIN_ISCC --previous DOSSIER_1.0.18 --current DOSSIER_1.0.19` avec les répertoires décompressés contenant les exécutables. Le script utilise les deux scripts Inno épinglés dans Git, une identité unique, des profils factices et des raccourcis de test, sans lancer la station.
+
 ## 1. État du dépôt
 
 - [ ] La branche `main` est à jour et la CI est verte.

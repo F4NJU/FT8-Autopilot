@@ -35,6 +35,7 @@ class BackendWorker(QObject):
     started = Signal()
     stopped = Signal()
     error = Signal(str)
+    link_notice = Signal(str)
     connection_changed = Signal(bool)
     armed_changed = Signal(bool)
     swr_safety_triggered = Signal(str)
@@ -79,6 +80,7 @@ class BackendWorker(QObject):
         self._special_calls: set[str] = set()
         self._dxcc_resolver = None
         self._wsjtx_process = WsjtxProcessManager()
+        self._init_links()
 
     @Slot()
     def check_restore_ready(self):
@@ -152,8 +154,13 @@ class BackendWorker(QObject):
         if self._runtime is None or self._listener is None:
             self.error.emit("Backend is not running")
             return
+        if self._retry_udp_at:
+            self.error.emit("Port UDP indisponible. Nouvelle tentative automatique, AutoPilot reste désarmé.")
+            return
         if self._settings.launch_wsjtx_with_autopilot and not self._connected:
             self.error.emit("WSJT-X est en cours de démarrage : attends sa connexion avant d’armer AutoPilot")
+            return
+        if not self._check_link():
             return
         control = self._runtime.control
         if not isinstance(control, WsjtxUdpControl):
@@ -171,8 +178,8 @@ class BackendWorker(QObject):
         except Exception as exc:
             self._handle_runtime_exception(exc)
             return
-        if start_band and not armed:
-            self.error.emit("Départ refusé. Vérifiez le mode FT8, la réception, la liaison et les protections du poste.")
+        if not armed:
+            self.error.emit(self._runtime.arm_failure or "Station occupée. Attends la fin du QSO ou du changement de bande.")
         if armed:
             self._last_swr_safety_notice = ""
         self._last_reported_armed = armed
@@ -190,6 +197,8 @@ class BackendWorker(QObject):
     def reset_swr_safety(self) -> None:
         if self._runtime is None:
             self.error.emit("Backend is not running")
+            return
+        if not self._check_link():
             return
         armed = self._runtime.reset_swr_safety_and_rearm()
         if armed:
@@ -394,27 +403,143 @@ class BackendWorker(QObject):
         self._last_reported_hunt_active = False
         self.hunt_changed.emit(False, "")
 
+    def _init_links(self):
+        self._last_poll_at = None
+        self._retry_udp_at = None
+        self._next_probe = None
+        self._cat_down = False
+        self._recovering = False
+        self._fresh = {}
+
+    def _check_link(self):
+        if (self._connected and not self._recovering and self._runtime.config.ftx1_cat2_enabled
+                and not self._runtime.status.transmitting and not self._runtime.status.tx_enabled):
+            self._next_probe = None
+            try:
+                self._probe_radio(datetime.now(timezone.utc))
+            except Exception as exc:
+                self._handle_runtime_exception(exc)
+                return False
+        if self._cat_down:
+            self.error.emit("Poste inaccessible. Vérifie le câble USB, le port CAT et le débit.")
+        elif self._recovering:
+            self.error.emit("En attente des messages Heartbeat et Status de WSJT-X. Vérifie la liaison UDP.")
+        elif not self._connected and self._settings.udp_port:
+            self.error.emit("WSJT-X déconnecté. Vérifie son adresse et son port UDP avant de réarmer.")
+        elif (self._settings.udp_port and self._last_packet_at is not None
+              and (not self._runtime.status.instance_id or not self._runtime.status.dial_frequency)):
+            self.error.emit("Fréquence inconnue. Vérifie la liaison CAT et attends la fréquence dans WSJT-X.")
+        elif self._runtime.status.transmitting or self._runtime.status.tx_enabled:
+            self.error.emit("Émission active ou activée. Coupe Enable Tx dans WSJT-X et attends la réception.")
+        else:
+            return True
+        return False
+
+    def _recover_udp(self, now):
+        self._set_connected(False)
+        self._recovering = True
+        self._fresh.clear()
+        try:
+            self._listener.reopen()
+        except OSError:
+            if self._retry_udp_at is None:
+                self.link_notice.emit("Port UDP indisponible. Nouvelle tentative automatique, AutoPilot reste désarmé.")
+            self._retry_udp_at = now + timedelta(seconds=5)
+        else:
+            self._retry_udp_at = None
+
+    def _observe_link(self, received, now):
+        if not self._recovering:
+            return
+        packet = received.packet
+        if not isinstance(packet, (HeartbeatPacket, StatusPacket)):
+            return
+        key = (packet.header.instance_id, received.endpoint)
+        self._fresh[type(packet)] = (key, now)
+        if all(kind in self._fresh and self._fresh[kind][0] == key
+               and (now - self._fresh[kind][1]).total_seconds() <= CONNECTION_TIMEOUT_SECONDS
+               for kind in (HeartbeatPacket, StatusPacket)):
+            self._recovering = False
+            self._fresh.clear()
+            self.link_notice.emit("WSJT-X reconnecté. Vérifie la station puis réarme manuellement.")
+
+    def _probe_radio(self, now):
+        runtime = self._runtime
+        cat = getattr(runtime.ftx1_band_drive, "cat", None)
+        if cat is None or not runtime.config.ftx1_cat2_enabled:
+            return
+        busy = (runtime.status.transmitting or runtime.status.tx_enabled or runtime._swr_recovery
+                or runtime._pending_atu100_tune or runtime._pending_watchdog_halt)
+        if busy:
+            if self._cat_down or getattr(cat, "is_ready", True):
+                return
+            ready = False
+        else:
+            if self._next_probe and now < self._next_probe:
+                return
+            self._next_probe = now + timedelta(seconds=5)
+            try:
+                ready = (cat.read_frequency() or 0) > 0 if hasattr(cat, "read_frequency") else cat.probe_link()
+            except OSError:
+                ready = False
+        if ready:
+            if self._cat_down:
+                self._cat_down = False
+                self.link_notice.emit("Liaison CAT rétablie. Vérifie la fréquence puis réarme manuellement.")
+            return
+        if not self._cat_down:
+            runtime.invalidate_tx_audio_attenuation_state("CAT disconnected")
+            self.link_notice.emit("Poste inaccessible. Vérifie le câble USB, le port CAT et le débit.")
+        self._cat_down = True
+        if runtime.control.armed:
+            if busy:
+                runtime.fail_safe_disarm("cat_offline", "BackendWorker._probe_radio")
+            else:
+                self.disarm("cat_offline")
+        if not busy:
+            cat.close()
+            self._next_probe = now + timedelta(seconds=10)
+
     @Slot()
     def _poll(self) -> None:
         if self._listener is None or self._runtime is None:
             return
         now = datetime.now(timezone.utc)
         try:
+            previous, self._last_poll_at = self._last_poll_at, now
+            if (previous and hasattr(self._listener, "reopen")
+                    and not 0 <= (now - previous).total_seconds() <= 10):
+                self._next_probe = None
+                self._recover_udp(now)
+                return
+            if self._retry_udp_at:
+                if now >= self._retry_udp_at:
+                    self._recover_udp(now)
+                return
             # Expire the old session before running timers or handling the first
             # datagram after a long pause (including a Windows sleep/resume).
             if self._last_packet_at is not None and (now - self._last_packet_at).total_seconds() > CONNECTION_TIMEOUT_SECONDS:
                 self._set_connected(False)
-            received = self._listener.receive()
+            try:
+                received = self._listener.receive()
+            except OSError:
+                self._recover_udp(now)
+                return
             control = self._runtime.control
             if (received is not None and isinstance(control, WsjtxUdpControl)
                     and not control.accepts_endpoint(received.packet.header.instance_id, received.endpoint)):
                 received = None
+            if (self._connected and not self._recovering
+                    and not (received and isinstance(received.packet, StatusPacket)
+                             and (received.packet.transmitting or received.packet.tx_enabled))):
+                self._probe_radio(now)
             if received is None:
                 self._runtime.handle(None, now)
             else:
                 self._last_packet_at = now
                 self._set_connected(True)
                 self._runtime.handle(received.packet, now, received.endpoint)
+                self._observe_link(received, now)
         except Exception as exc:
             self._handle_runtime_exception(exc)
             return
@@ -501,6 +626,8 @@ class BackendWorker(QObject):
         control = self._runtime.control
         backend_armed = isinstance(control, WsjtxUdpControl) and control.armed
         periodic_state = received is not None and isinstance(received.packet, (StatusPacket, HeartbeatPacket))
+        if self._last_reported_armed and not backend_armed and self._runtime.arm_failure:
+            self.error.emit(self._runtime.arm_failure)
         if periodic_state or backend_armed != self._last_reported_armed:
             self._last_reported_armed = backend_armed
             if periodic_state:
@@ -592,7 +719,14 @@ class BackendWorker(QObject):
             )
 
         engine = DecisionEngine(config, worked_lookup, self._scorer, self._on_engine_event, cq_eligibility)
-        self._listener = UdpListener(config.bind_address, config.udp_port, timeout=0)
+        self._init_links()
+        self._listener = UdpListener(config.bind_address, config.udp_port, timeout=0, deferred=True)
+        try:
+            self._listener.reopen()
+        except OSError:
+            self._recovering = True
+            self._retry_udp_at = datetime.now(timezone.utc) + timedelta(seconds=5)
+            self.link_notice.emit("Port UDP indisponible. Nouvelle tentative automatique, AutoPilot reste désarmé.")
         wsjtx_launch = self._wsjtx_process.reconcile(
             self._settings.launch_wsjtx_with_autopilot,
             self._settings.wsjtx_executable_path,
@@ -680,7 +814,10 @@ class BackendWorker(QObject):
         self.engine_event.emit(event)
 
     def _set_connected(self, connected: bool) -> None:
-        if not connected and self._connected and self._runtime is not None:
+        if not connected and self._runtime is not None and (self._connected or self._runtime.control.armed):
+            self._recovering = True
+            self._fresh.clear()
+            self.link_notice.emit("WSJT-X déconnecté. Vérifie son adresse et son port UDP avant de réarmer.")
             runtime = self._runtime
             tx_risk = runtime.status.tx_enabled or runtime.status.transmitting or runtime._pending_atu100_tune is not None
             if getattr(runtime.control, "armed", False) and tx_risk:

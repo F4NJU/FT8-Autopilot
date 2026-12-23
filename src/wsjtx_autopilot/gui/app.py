@@ -27,6 +27,11 @@ def run_gui() -> int:
     paths = AppPaths.from_environment().ensure_directories()
     settings_store = SettingsStore(paths.settings_path)
     settings = settings_store.load()
+    if not settings_store.path.exists():
+        from .first_run import first_setup
+
+        if not first_setup(settings_store, settings):
+            return 0
     level = logging.DEBUG if settings.logging_level == "debug" else logging.INFO
     configure_logging(paths, level)
     window = MainWindow(settings_store)

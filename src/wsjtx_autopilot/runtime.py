@@ -189,6 +189,7 @@ class AutopilotRuntime(
         self._tx_audio_attenuation_deadline: datetime | None = None
         self._attenuation_query_instance_id = ""
         self._last_attenuation_query_at: datetime | None = None
+        self.arm_failure = ""
         self._hamlib_next_meter_at: datetime | None = None
         self._hamlib_tx_started_at: datetime | None = None
         self._hamlib_tx_active = False
@@ -406,6 +407,7 @@ class AutopilotRuntime(
     def arm_control(self, start_band: str = "") -> bool:
         """Arm the live UDP control adapter on an explicit GUI request."""
         LOGGER.info("[RUNTIME] ARM request received")
+        self.arm_failure = ""
         if not isinstance(self.control, WsjtxUdpControl):
             LOGGER.error("[RUNTIME] ARM request rejected: control is not WsjtxUdpControl")
             return False
@@ -428,6 +430,7 @@ class AutopilotRuntime(
                     swr_unavailable_reason = "numeric SWR measurement unavailable"
                     swr_unavailable_event = "Hamlib ne fournit pas de mesure SWR numérique"
             if swr_unavailable_reason is not None:
+                self.arm_failure = "Mesure du ROS indisponible. Vérifie le modèle Hamlib et la lecture du ROS." if radio_ready else "Poste inaccessible. Vérifie le câble USB, le port CAT et le débit."
                 self.antenna_safety_level = "fault"
                 self.last_qso_notice = (
                     f"SWR SAFETY UNAVAILABLE - {swr_unavailable_reason} - AutoPilot disarmed"
@@ -447,6 +450,7 @@ class AutopilotRuntime(
                 )
         if self.ptt_unconfirmed:
             if self._read_stop_ptt() is not False:
+                self.arm_failure = "Retour en réception non confirmé. Vérifie le PTT et la liaison CAT."
                 self._disarm_control("ptt_not_confirmed", "arm_control")
                 return False
             self.ptt_unconfirmed = False
@@ -475,6 +479,8 @@ class AutopilotRuntime(
             self._cancel_pending_start()
         was_armed = self.control.armed
         armed = self.control.arm()
+        if not armed:
+            self.arm_failure = "Arrêt de sécurité actif. Vérifie la cause avant de retirer le fichier DISARM_AUTOPILOT."
         if armed:
             if not was_armed:
                 self.profile_arm_error = False

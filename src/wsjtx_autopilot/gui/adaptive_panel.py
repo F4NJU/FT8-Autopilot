@@ -63,7 +63,10 @@ class AdaptivePanelMixin:
         if rotation := snapshot.get("rotation"):
             message = t(*rotation)
             frequency = snapshot.get("next_frequency_hz")
-            self.next_band_status.setToolTip(f"{frequency / 1e6:.6f} MHz" if frequency else message)
+            tip = f"{frequency / 1e6:.6f} MHz" if frequency else message
+            if sample := snapshot.get("listening_sample"):
+                tip += "\n" + t("Même heure UTC sur 30 jours · {} min · {} stations/min", *sample)
+            self.next_band_status.setToolTip(tip)
             if frequency and snapshot.get("next_band") == current_band:
                 self.next_band_status.setText(f"→ {frequency / 1e6:.3f} MHz")
             if isinstance(opportunities, dict):

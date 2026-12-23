@@ -12,7 +12,7 @@ Le moteur s’exécute dans un processus distinct et communique avec AutoPilot p
 
 ## Bibliothèques principales du paquet Windows
 
-Les versions ci-dessous décrivent les fichiers examinés pour AutoPilot 1.0.17 et AP1 v1.0. Elles peuvent différer selon la compilation. Les liens amont permettent de retrouver les projets et leurs conditions.
+Les versions ci-dessous décrivent les fichiers examinés pour FT8 AutoPilot 1.0.20 et AP1 v1.0. Elles peuvent différer selon la compilation. Les liens amont permettent de retrouver les projets et leurs conditions.
 
 | Composant | Distribution et sources |
 | --- | --- |
@@ -30,4 +30,10 @@ Les versions modifiées des bibliothèques sous LGPL peuvent être utilisées co
 
 ## Vérification de distribution
 
-Cette liste couvre les principaux composants identifiés. Pour chaque construction, conserver les sources exactes, correctifs, scripts et informations de réédition des liens nécessaires, y compris pour les dépendances statiques. Les pages amont seules ne garantissent pas la correspondance avec les paquets binaires MSYS2. L’origine exacte de ces paquets et les dépendances transitives restent à vérifier avant redistribution.
+L’[inventaire AP1](https://github.com/F4NJU/FT8-Autopilot/blob/main/docs/AP1-INVENTORY.json) donne les empreintes SHA-256 des 31 exécutables et 57 DLL, les notices associées et les liens vers les paquets et sources. Il est également fourni dans `_internal/licenses`. Le contrôle `check-artifact` compare le paquet construit à cet inventaire et refuse un binaire supplémentaire, absent ou modifié ou une notice référencée manquante ou modifiée.
+
+- **53 DLL MSYS2** correspondent par SHA-256 aux manifestes `.MTREE` de 30 paquets MINGW64. Pour les 30 paquets, la recette `PKGBUILD` de l’archive source a la même empreinte que celle indiquée dans `.BUILDINFO`. Chaque entrée donne le lien de téléchargement de l’archive source avec ses correctifs.
+- **4 DLL OpenSSL 1.1.1w** correspondent octet pour octet au répertoire `contrib/tls` du ZIP AP1. La notice issue de ce répertoire figure dans `AP1-OpenSSL.txt`. Ces quatre fichiers y sont déjà compilés. Les options de compilation d’origine ne sont pas établies.
+- **Hamlib 4.7.2** est lié statiquement selon le [guide de compilation AP1](https://github.com/F4NJU/WSJTX-AutoPilot-AP1/blob/v1.0/BUILD_AP1.md). Utiliser le tag 4.7.2 et les options de ce guide pour reconstruire le moteur. La réédition des liens avec une bibliothèque modifiée reste à vérifier.
+
+Conserver les archives de sources et correctifs correspondants lors de chaque distribution. L’inventaire vérifie la provenance des fichiers livrés. Il ne valide ni une reconstruction complète ni la compatibilité juridique de toutes les licences.

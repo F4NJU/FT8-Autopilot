@@ -82,6 +82,11 @@ class FTX1CatController:
         self.close()
         return False
 
+    def probe_link(self) -> bool:
+        if not self.is_ready:
+            return self.identify()
+        return "ID0840;" in (self._query("ID;") or "")
+
     def set_usb_mod_gain(self, gain: int) -> bool:
         LOGGER.error("[FTX1] USB MOD GAIN write blocked by policy requested=%d", gain)
         return False

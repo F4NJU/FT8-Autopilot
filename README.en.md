@@ -16,13 +16,15 @@ FT8 AutoPilot selects stations to reply to from the messages WSJT-X decodes and 
 
 In FT8, you can select a starting band from the main window. Stay on that band, let AutoPilot switch bands based on activity, or hunt for specific stations. Online logbooks and DX services are optional.
 
+**In development for v1.0.20.** Station setup, automatic reconnection and DXCC progress by band are available in the source tree. The download above points to the latest published release.
+
 > **AutoPilot starts disarmed.** Once armed, it can initiate multiple transmissions in succession. You remain responsible for your transmissions and for complying with local regulations. An online spot alone never triggers a call.
 
 ## Quick start
 
 For your first QSO, use one band and leave DX hunting and automatic log uploads off.
 
-1. **Install [FT8 AutoPilot for Windows](https://github.com/F4NJU/FT8-Autopilot/releases/latest)**, then open **FT8 AutoPilot** from the Start menu. Versions before v1.0.19 still use the old shortcut name. The installer includes WSJT-X AP1. On a fresh installation, AP1 starts minimized by default.
+1. **Install [FT8 AutoPilot for Windows](https://github.com/F4NJU/FT8-Autopilot/releases/latest)**, then open **FT8 AutoPilot** from the Start menu. Versions before v1.0.19 still use the old shortcut name. The installer includes WSJT-X AP1. On a fresh installation, AP1 starts minimized by default. In v1.0.20, check the suggested callsign and UDP port in **Station setup** before starting.
 2. **Bring up the WSJT-X AP1 window** and check your callsign, grid locator, radio and audio devices. Configure the three settings in the table below.
 3. **In AutoPilot**, open **Preferences → Station**. Enter your own callsign and the same UDP port you use in WSJT-X. Under **Bands**, select **Manual**, then click **Save**.
 4. **Stay in receive mode.** Wait for **AP1 available** in the top panel. Check the frequency and incoming decodes. Open **Preferences → Log and tools → Diagnostics → Test station**. This check does not transmit or start an antenna tuning cycle.
@@ -49,6 +51,7 @@ To explore the interface without connecting the radio, run `FT8-AutoPilot.exe --
 | **Band rotation** | Tries the other TX period if allowed, then looks for activity on your selected bands or follows a schedule. |
 | **Radio** | Monitors power, adjusts the audio level and protects against high SWR, depending on the radio and the readings Hamlib provides. |
 | **Logbooks and QSLs** | Sends new QSOs to enabled destinations, compares the local log with Wavelog and groups pending confirmations by callsign. |
+| **DXCC** | Shows worked and confirmed entities by band and across all bands for the selected Wavelog profile. |
 | **Report** | Compares QSO counts, unique callsigns and reply success rates by band, mode and UTC hour. |
 
 AutoPilot can **reply to a CQ**. Calling CQ automatically is planned for a future release. AutoPilot does not switch antennas or change the radio’s USB MOD gain.
@@ -66,6 +69,8 @@ The top panel shows the frequency, band, mode, UTC time and RX/TX state. The ban
 In **Preferences**, press **Ctrl+F** to find a setting such as `SWR`, `Wavelog` or `rotation`. Use the language button in the title bar to switch languages.
 
 ### Station and AP1
+
+**Preferences → Station → Station setup** reopens the first-run assistant. It reads local WSJT-X and AP1 profiles, shows the configured radio and available COM ports, and suggests a callsign and a local UDP port. Check the profile name. The assistant does not open a serial port or change WSJT-X. Save your preferences to apply the changes.
 
 The first time AutoPilot starts the bundled engine, it copies your existing WSJT-X settings into a separate AP1 profile if that profile does not already exist. Your original profile stays intact. AutoPilot closes only the instance it started.
 
@@ -94,9 +99,13 @@ In **Preferences → Bands**, select the bands your antenna supports for adaptiv
 | **Scheduled rotation** | AutoPilot follows the list in the order and at the interval you set. |
 | **Activity and rotation** | Adaptive scanning stays active. The scheduled interval replaces the maximum time on a band. |
 
+With learning enabled in activity-based mode, listening time matters. Silent minutes count, the last seven days carry more weight and brief openings have less influence. Hover over the next band to see the sample duration and stations decoded per minute at this UTC hour. Scheduled order and SWR exclusions still apply.
+
 If you request a frequency change on arming, the rotation timer starts when WSJT-X confirms the frequency. If the starting band is outside the list, scheduled rotation then moves to the first available band on the list. With **Current**, the timer starts on arming. A manual band change also restarts it. An ongoing QSO, enabled TX or a radio that is still settling delays the switch. If the requested frequency is not confirmed, AutoPilot disarms. Bands excluded for high SWR stay out of rotation for the session.
 
 ### DX Hunt and QSLs
+
+**DX Hunt → DXCC → Refresh Wavelog** reads the selected profile. Each entity counts once per band and once overall. A confirmation applies to the band of the matching QSO. Select a row to see which entities still need confirmation. Identification uses the local CTY file or prefix rules. Unclassified QSOs are counted separately. This view does not send anything.
 
 1. Under **DX Hunt → Priorities**, enter targets such as `3Y0K, TM*, EA8, Japan` to track a callsign, a prefix, a DXCC entity and a country. You can leave the list empty.
 2. Set the priority order. By default, **Watchlist** comes first, followed by **Missing DXCCs** and **Special callsigns**. Among DXCC entities, those you have never worked take priority over those you have worked but have yet to confirm.
@@ -138,6 +147,8 @@ Set the radio, CAT port and baud rate under **Preferences → Radio**. Audio con
 
 ### Troubleshooting
 
+If arming fails, follow the message about the mode, PTT, SWR, CAT, dial or TX profile. After sleep or a lost UDP session, wait for fresh Heartbeat and Status messages from the same WSJT-X instance. AutoPilot retries an unavailable UDP port and checks an enabled CAT link in receive mode. Check the dial and rearm manually. If the COM number changed, update it under **Radio**.
+
 | Symptom | What to check first |
 | --- | --- |
 | **AP1 not detected** or no decodes | Check the WSJT-X instance, address and UDP port in the [quick start](#quick-start). |
@@ -157,6 +168,8 @@ Set the radio, CAT port and baud rate under **Preferences → Radio**. Audio con
 Logs are stored in `%LOCALAPPDATA%\FT8-AutoPilot\logs`. Fresh installations of v1.0.19 and later store preferences in `%APPDATA%\FT8-AutoPilot\settings.json`. Upgrades reuse your existing folders to preserve settings, language, keys, QSOs and pending uploads. You do not need to move any files.
 
 ### Development and licensing
+
+[Station test checklist in French](docs/TESTS_STATION.md) · [AP1 binary inventory, notices and matching source archives](docs/AP1-INVENTORY.json)
 
 **WSJT-X AP1** is an unofficial fork of [WSJT-X Improved PLUS 3.2.0](https://sourceforge.net/projects/wsjt-x-improved/), distributed under GNU GPL v3. Thanks to Joe Taylor K1JT, Steve Franke K9AN, Bill Somerville G4WJS, Uwe Risse DG2YCB for Improved PLUS, and all contributors. F4NJU added UDP commands for replies, TX period, dial frequency and audio attenuation. These changes were recorded on September 3, 2026 and released in AP1 v1.0 on October 20, 2026.
 

@@ -18,12 +18,24 @@ LOGGER = logging.getLogger(__name__)
 class BandTransitionMixin:
     def _start_on_ft8_band(self, band: str) -> bool:
         frequency = self._band_frequency(band, "FT8")
-        if (not frequency or self.status.mode != "FT8" or not self.status.dial_frequency
-                or band in self._swr_excluded_bands or not self._forced_band_hop_safe()):
+        if not frequency:
+            self.arm_failure = "Bande de départ inconnue. Choisis une bande FT8 disponible."
+        elif self.status.mode != "FT8":
+            self.arm_failure = "Sélectionne le mode FT8 dans WSJT-X avant de choisir la bande de départ."
+        elif not self.status.dial_frequency:
+            self.arm_failure = "Fréquence inconnue. Vérifie la liaison CAT et attends la fréquence dans WSJT-X."
+        elif band in self._swr_excluded_bands:
+            self.arm_failure = "Bande exclue pour ROS élevé. Vérifie l’antenne ou choisis une autre bande."
+        elif self.status.transmitting or self.status.tx_enabled:
+            self.arm_failure = "Émission active ou activée. Coupe Enable Tx dans WSJT-X et attends la réception."
+        elif not self._forced_band_hop_safe():
+            self.arm_failure = "Station occupée. Attends la fin du QSO ou du changement de bande."
+        if self.arm_failure:
             LOGGER.warning("[ARM] Initial FT8 band refused: %s", band)
             return False
         cat = getattr(self.ftx1_band_drive, "cat", None)
         if callable(getattr(cat, "read_ptt", None)) and self._read_stop_ptt() is not False:
+            self.arm_failure = "Retour en réception non confirmé. Vérifie le PTT et la liaison CAT."
             LOGGER.warning("[ARM] Initial FT8 band refused: RX not confirmed")
             return False
         if self.status.dial_frequency == frequency:
@@ -33,6 +45,7 @@ class BandTransitionMixin:
                 return True
         now = self._last_runtime_at or datetime.now(timezone.utc)
         if not self._request_band_change(band, frequency, now, "arm"):
+            self.arm_failure = "Fréquence non confirmée. Compare le cadran du poste et WSJT-X avant de réarmer."
             return False
         # The operator can disarm immediately, but no Reply may leave before both acknowledgements.
         self.control.profile_pending = True
@@ -76,6 +89,14 @@ class BandTransitionMixin:
 
     def _reject_arm_profile(self, reason: str) -> bool:
         LOGGER.error("[DRIVE] ARM cancelled: %s", reason)
+        self.arm_failure = {
+            "excluded band": "Bande exclue pour ROS élevé. Vérifie l’antenne ou choisis une autre bande.",
+            "AP1 unavailable": "AP1 indisponible. Ouvre WSJT-X AP1 et vérifie les requêtes UDP.",
+            "AP1 lost": "AP1 indisponible. Ouvre WSJT-X AP1 et vérifie les requêtes UDP.",
+            "profile unavailable or out of range": "Profil TX invalide. Vérifie les valeurs enregistrées pour cette bande.",
+            "confirmation timeout": "Profil TX non confirmé. Vérifie l’atténuation dans AP1 avant de réarmer.",
+            "station changed before confirmation": "Fréquence non confirmée. Compare le cadran du poste et WSJT-X avant de réarmer.",
+        }.get(reason, "Station occupée. Attends la fin du QSO ou du changement de bande.")
         self.profile_arm_error = True
         self._pending_ftx1_profile_apply = None
         self.invalidate_tx_audio_attenuation_state(reason)
@@ -94,6 +115,7 @@ class BandTransitionMixin:
         if now >= pending.deadline:
             if waiting_for_dial:
                 self._cancel_pending_start()
+                self.arm_failure = "Fréquence non confirmée. Compare le cadran du poste et WSJT-X avant de réarmer."
                 self._stop_unconfirmed_rotation("WSJT-X", pending.frequency_hz)
             else:
                 self._reject_arm_profile("confirmation timeout")
@@ -112,6 +134,7 @@ class BandTransitionMixin:
             elif not isinstance(packet, HeartbeatPacket) or "AP1" in packet.revision.upper():
                 return True
             self._cancel_pending_start()
+            self.arm_failure = "Fréquence non confirmée. Compare le cadran du poste et WSJT-X avant de réarmer."
             self._stop_unconfirmed_rotation("WSJT-X", pending.frequency_hz)
         elif isinstance(packet, StatusPacket) and (
             packet.dial_frequency != pending.frequency_hz or packet.transmitting or packet.tx_enabled

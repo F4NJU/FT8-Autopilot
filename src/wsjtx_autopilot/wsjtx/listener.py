@@ -22,11 +22,26 @@ class UdpListener:
         port: int,
         timeout: float = 0.2,
         record: Callable[[bytes], None] | None = None,
+        *,
+        deferred: bool = False,
     ) -> None:
-        self._socket = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        self._socket.settimeout(timeout)
-        self._socket.bind((bind_address, port))
+        self._bind = (bind_address, port)
+        self._timeout = timeout
         self._record = record
+        if not deferred:
+            self.reopen()
+
+    def reopen(self):
+        """Keep the transport object shared with the controller, discard queued data."""
+        self.close()
+        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        try:
+            sock.settimeout(self._timeout)
+            sock.bind(self._bind)
+        except OSError:
+            sock.close()
+            raise
+        self._socket = sock
 
     def packets(self) -> Iterator[ReceivedPacket | None]:
         """Yield packets, or None on idle ticks so the engine can run timers."""
@@ -53,7 +68,8 @@ class UdpListener:
         return self._socket.sendto(data, endpoint)
 
     def close(self) -> None:
-        self._socket.close()
+        if hasattr(self, "_socket"):
+            self._socket.close()
 
     def __enter__(self) -> "UdpListener":
         return self

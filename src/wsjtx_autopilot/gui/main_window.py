@@ -176,6 +176,7 @@ class MainWindow(
         self._worker.wavelog_lotw_changed.connect(self._show_wavelog_lotw_state)
         self._worker.diagnostics_changed.connect(self._show_session_diagnostics)
         self._worker.error.connect(self._show_error)
+        self._worker.link_notice.connect(self._link_notice)
         # ``closeEvent`` waits for the worker thread.  A normal queued
         # connection would schedule QThread.quit on the GUI event loop, which
         # is precisely the loop that is waiting.  Run this thread-safe slot in
@@ -676,7 +677,7 @@ class MainWindow(
         self._store.save(settings)
         self._settings = settings
         self._populate_start_bands()
-        if changed & {"wavelog_api_url", "wavelog_api_token", "autolog_wave_profile", "local_callsign"}:
+        if changed & {"wavelog_api_url", "wavelog_api_token", "autolog_wave_profile", "local_callsign", "cty_dat_path"}:
             self.dx_panel.set_log(None)
             self.dx_log_received.emit(None)
             self._refresh_dx_if_used()
@@ -772,8 +773,11 @@ class MainWindow(
         self.apply_settings_requested.emit(self._settings)
         self.statusBar().showMessage(self.language("{} ajouté à la liste noire · Redémarrage désarmé", station), 5000)
 
+    def _link_notice(self, message: str) -> None:
+        self.statusBar().showMessage(self.language.message(message), 12000)
+
     def _show_error(self, message: str) -> None:
-        self.statusBar().showMessage(message)
+        self.statusBar().showMessage(self.language.message(message))
         Prompt.critical(self, "Erreur du moteur AutoPilot", message)
 
     def closeEvent(self, event: QCloseEvent) -> None:

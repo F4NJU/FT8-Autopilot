@@ -307,3 +307,29 @@ def test_cty_exact_and_longest_prefix_win_in_large_band_batches(tmp_path):
     resolver = CtyDatResolver(path)
     assert resolver.resolve("EA8ABC").primary_prefix == resolver.resolve("EA1TEST").primary_prefix == "EA8"
     assert resolver.resolve("EB1TEST").primary_prefix == "EA"
+
+
+def test_band_counts_share_entities_but_never_confirm_another_band(tmp_path):
+    class Bands(FakeLog):
+        def _get_json(self, endpoint, query):
+            page = super()._get_json(endpoint, query)
+            if endpoint == "qso":
+                row = page["data"][0]
+                row["band"] = ("20M", "40m", "20m", "20m", "20m", "")[row["id"]]
+            return page
+
+    log = read_dx_log(UserSettings(local_callsign="F4NJU"), client=Bands())
+    assert log.progress() == {"*": (3, 2), "20m": (3, 2), "40m": (1, 0)}
+    assert log.unclassified == 1
+    app = QApplication.instance() or QApplication([])
+    window = MainWindow(preview=True)
+    panel = window.dx_panel
+    panel.set_log(log, Notes(tmp_path / "dx.db", "test", 20, "F4NJU"))
+    panel.setCurrentIndex(3)
+    panel.dx_table.selectRow(1)
+    app.processEvents()
+    assert "Germany" in panel.dx_detail.text()
+    window.language.choose("en")
+    assert panel.dx_table.horizontalHeaderItem(2).text() == "Confirmed"
+    assert "Germany" in panel.dx_detail.text()
+    window.close()

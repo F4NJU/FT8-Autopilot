@@ -79,6 +79,7 @@ DATA_FILES = [
     (str(BUILD_INFO_PATH), "."),
     (str(PROJECT_ROOT / "LICENSE"), "licenses"),
     (str(PROJECT_ROOT / "docs" / "THIRD_PARTY.md"), "licenses"),
+    (str(PROJECT_ROOT / "docs" / "AP1-INVENTORY.json"), "licenses"),
     (str(PROJECT_ROOT / "docs" / "licenses" / "*.txt"), "licenses"),
     (
         str(PROJECT_ROOT / "src" / "wsjtx_autopilot" / "gui" / "assets" / "naturalearth-110m-countries.geojson"),
