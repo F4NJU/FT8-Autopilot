@@ -4,6 +4,12 @@ Cette procédure prépare les fichiers d'une release sans la publier. Aucune
 release GitHub n'est créée tant que l'opérateur n'a pas donné une validation
 explicite.
 
+## Documentation à chaque modification
+
+- À chaque modification, relire les quatre parties du [README](../README.md), mettre à jour les passages concernés et publier le README complet sur GitHub avec les changements. Conserver la présentation rapide, le guide rapide, la présentation complète et le guide complet.
+- Tenir [CHANGELOG.md](../CHANGELOG.md) à jour au fil des modifications. Regrouper les changements en attente sous « À paraître », puis les dater et les rattacher à la version publiée.
+- À chaque release demandée, publier le changelog de la version directement dans la description GitHub, avec les essais restant à faire et les crédits AP1. Utiliser le titre « FT8 AutoPilot vX.Y.Z — WIP », le tag « vX.Y.Z » et une release normale pour le client de mise à jour.
+
 ## Sources et licences à chaque publication
 
 - [ ] Vérifier la révision réelle du moteur et le SHA-256 de ses sources dans [AP1-SOURCE.txt](AP1-SOURCE.txt). Télécharger le ZIP sans être connecté et contrôler les fichiers modifiés et le guide de compilation.
@@ -74,8 +80,9 @@ une ligne, au format `<sha256> *WSJTX-AutoPilot-Setup.exe`.
 
 ## 5. Publication
 
-La publication GitHub demandée séparément doit joindre uniquement les deux
-fichiers ci-dessus et des notes reprenant les changements réellement validés.
+- [ ] Comparer les changements au tag précédent et relire le changelog. Préciser ce qui a été testé en simulation et ce qui reste à vérifier sur le poste.
+- [ ] Vérifier que le tag pointe sur le commit intégré dans l’installateur. Publier les deux fichiers ci-dessus avec le changelog de cette version dans la description, les liens vers le guide, les sources et les crédits AP1.
+- [ ] Vérifier sur GitHub le titre, le tag, la description et les deux pièces jointes. Depuis la version précédente, contrôler la détection et le téléchargement avec vérification SHA-256, sans lancer l’installation.
 
 ## 6. Essais en station avant diffusion
 

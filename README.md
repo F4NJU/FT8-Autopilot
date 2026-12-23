@@ -2,7 +2,7 @@
 
 **Windows · FT8 et FT4 · WSJT-X AP1 intégré · Français / English · WIP**
 
-[**Télécharger l’installateur Windows**](https://github.com/F4NJU/FT8-Autopilot/releases/latest/download/WSJTX-AutoPilot-Setup.exe) · [Dernière release et somme SHA-256](https://github.com/F4NJU/FT8-Autopilot/releases/latest)
+[**Télécharger l’installateur Windows**](https://github.com/F4NJU/FT8-Autopilot/releases/latest/download/WSJTX-AutoPilot-Setup.exe) · [Dernière release et somme SHA-256](https://github.com/F4NJU/FT8-Autopilot/releases/latest) · [Changelog](CHANGELOG.md)
 
 Le moteur intégré est un fork non officiel de WSJT-X Improved PLUS. [Télécharger les sources modifiées AP1 v1.0](https://github.com/F4NJU/WSJTX-AutoPilot-AP1/releases/download/v1.0/WSJTX-AutoPilot-AP1-v1.0-source.zip) · [Crédits et licences](docs/THIRD_PARTY.md)
 
@@ -12,7 +12,7 @@ Le moteur intégré est un fork non officiel de WSJT-X Improved PLUS. [Télécha
 
 FT8 AutoPilot choisit à qui répondre parmi les stations décodées par WSJT-X et suit chaque QSO jusqu’au message final. Vous définissez les priorités, les bandes autorisées et le moment où les réponses automatiques peuvent commencer.
 
-Vous pouvez rester sur une fréquence, laisser AutoPilot changer de bande selon l’activité ou rechercher des stations précises en FT8. Les carnets en ligne et les services DX sont facultatifs.
+En FT8, choisissez la bande de départ dès l’écran principal. Vous pouvez ensuite rester sur cette bande, laisser AutoPilot changer de bande selon l’activité ou rechercher des stations précises. Les carnets en ligne et les services DX sont facultatifs.
 
 > **AutoPilot démarre désarmé.** Une fois armé, il peut enchaîner plusieurs émissions. Vous restez responsable des émissions et du respect de la réglementation. Un spot Internet seul ne déclenche jamais d’appel.
 
@@ -24,7 +24,8 @@ Pour le premier QSO, utilisez une seule bande, avec la chasse et les envois auto
 2. **Affichez la fenêtre de WSJT-X AP1** et vérifiez votre indicatif, votre locator, le poste et les périphériques audio. Réglez les trois options du tableau ci-dessous.
 3. **Dans AutoPilot**, ouvrez **Préférences → Station**. Saisissez votre propre indicatif et le même port UDP que dans WSJT-X. Dans **Bandes**, choisissez **Manuel**, puis cliquez sur **Enregistrer**.
 4. **Restez en réception.** Attendez que le bandeau indique **AP1 actif**. Vérifiez la fréquence et les décodages. Ouvrez **Préférences → Journal et outils → Diagnostic → Tester la station**. Ce contrôle ne lance ni émission ni accord.
-5. **Pour commencer**, vérifiez l’antenne, la puissance et le niveau audio TX. Cliquez sur **Armer** et confirmez. Surveillez le premier échange. Cliquez sur **Désarmer** pour reprendre la main.
+5. **Choisissez le départ** au-dessus d’**Armer**. Laissez **Actuelle** si le poste est déjà sur la bonne fréquence ou si vous utilisez le FT4. En mode FT8, vous pouvez sélectionner une bande pour y passer à l’armement.
+6. **Pour commencer**, vérifiez l’antenne, la puissance et le niveau audio TX. Cliquez sur **Armer**, vérifiez la fréquence proposée en cas de changement, puis confirmez. Surveillez le premier échange. Cliquez sur **Désarmer** pour reprendre la main.
 
 | Dans WSJT-X AP1 | Réglage |
 | --- | --- |
@@ -42,6 +43,7 @@ Pour découvrir l’interface sans connecter le poste, lancez `WSJTX-AutoPilot.e
 | --- | --- |
 | **Réponses** | Applique les filtres aux CQ et aux appels directs, puis suit le QSO. WSJT-X conserve la gestion de la fréquence audio TX. |
 | **Chasse DX** | Donne la priorité aux cibles FT8 décodées localement. Un signalement PSK Reporter peut orienter l’écoute vers une autre bande après le QSO. |
+| **Départ FT8** | Prépare un changement de fréquence à l’armement. Le choix reste indépendant des bandes de rotation. |
 | **Rotation** | Essaie l’autre cycle TX si vous l’autorisez, puis cherche de l’activité sur les bandes choisies ou suit un ordre programmé. |
 | **Radio** | Selon le poste et les mesures fournies par Hamlib, surveille la puissance, régule le niveau audio et protège la station en cas de ROS élevé. |
 | **Carnets et QSL** | Transmet les nouveaux QSO aux destinations activées, compare le journal local à Wavelog et regroupe les confirmations en attente. |
@@ -51,7 +53,7 @@ AutoPilot peut **répondre à un CQ**. L’émission autonome de CQ reste à ven
 
 ### Lire la console
 
-Le bandeau indique la fréquence, la bande, le mode, l’heure UTC et l’état RX/TX. Le graphique **DF** place les décodages des 30 dernières secondes selon leur fréquence audio. La hauteur des barres indique le rapport signal/bruit.
+Le bandeau indique la fréquence, la bande, le mode, l’heure UTC et l’état RX/TX. La bande affichée près du mode est celle signalée par WSJT-X. **Départ** indique le choix pour le prochain armement. Le bouton **ⓘ** ouvre les crédits, les licences et les liens vers les sources. Le graphique **DF** place les décodages des 30 dernières secondes selon leur fréquence audio. La hauteur des barres indique le rapport signal/bruit.
 
 **Décisions** affiche les trois derniers événements. Juste à côté, **Bilan** présente les résultats de la session, du jour UTC ou des 7, 30 ou 90 derniers jours. Les QSO importés depuis le journal ADIF comptent dans le bilan. Seules les réponses envoyées par AutoPilot servent au calcul du taux de réussite.
 
@@ -77,7 +79,7 @@ Dans **Préférences → Réponses**, réglez le seuil de réception, la liste n
 
 ### Rotation des bandes
 
-À partir de la v1.0.18, dans la console, **Départ** permet de choisir une bande avant d’armer. **Actuelle** conserve la fréquence affichée. Pour partir d’une fréquence hors FT8, laissez WSJT-X en mode FT8 et en réception, choisissez par exemple **20m**, puis confirmez **Armer**. AutoPilot demande 14,074 MHz (ou la fréquence configurée), attend la confirmation de WSJT-X et, si nécessaire, celle du profil TX. Sans confirmation, il se désarme.
+Dans la console, choisissez **Départ** pendant qu’AutoPilot est désarmé. **Actuelle** conserve la fréquence affichée. Sélectionner une bande ne change rien au poste avant la confirmation de l’armement. Pour partir d’une fréquence hors FT8, laissez WSJT-X en mode FT8 et en réception, choisissez par exemple **20m**, puis confirmez **Armer**. AutoPilot demande 14,074 MHz (ou la fréquence configurée), attend la confirmation de WSJT-X et, si nécessaire, celle du profil TX. Sans confirmation, il se désarme.
 
 Ce choix reste affiché pour le prochain armement de la session. Il ne modifie ni la liste des bandes ni le mode de rotation. Une bande exclue pour ROS reste bloquée. Aucun accord automatique n’est lancé au départ.
 
@@ -90,7 +92,7 @@ Dans **Préférences → Bandes**, cochez les bandes utilisables avec votre ante
 | **Rotation programmée** | AutoPilot suit la liste dans l’ordre et à l’intervalle indiqués. |
 | **Activité et rotation** | La recherche adaptative reste active. L’intervalle programmé remplace la durée maximale sur une bande. |
 
-Le délai repart à l’armement et après un changement manuel. Un QSO en cours, un TX activé ou la stabilisation du poste retardent la bascule. Si la fréquence demandée n’est pas confirmée, AutoPilot se désarme. Les bandes exclues pour ROS restent écartées pendant la session.
+Si vous demandez un QSY au départ, le délai de rotation commence lorsque WSJT-X confirme la fréquence, même si la bande choisie est hors liste. Dans ce cas, la rotation programmée rejoint ensuite la première bande disponible de la liste. Avec **Actuelle**, le délai repart à l’armement. Un changement manuel le relance aussi. Un QSO en cours, un TX activé ou la stabilisation du poste retardent la bascule. Si la fréquence demandée n’est pas confirmée, AutoPilot se désarme. Les bandes exclues pour ROS restent écartées pendant la session.
 
 ### Chasse DX et QSL
 
@@ -138,6 +140,7 @@ Configurez le poste, le port CAT et le débit dans **Préférences → Radio**. 
 | --- | --- |
 | **AP1 non détecté** ou aucun décodage | Vérifiez l’instance WSJT-X, l’adresse et le port UDP du [guide rapide](#guide-rapide). |
 | Stations visibles, aucune réponse | Contrôlez les deux cases WSJT-X, l’armement, les filtres et les dernières **Décisions**. |
+| Départ refusé ou fréquence non confirmée | Vérifiez le mode FT8, la réception, **Enable Tx** désactivé, la liaison CAT ou AP1 et les exclusions pour ROS. Comparez la fréquence affichée sur le poste à celle de WSJT-X avant de réarmer. |
 | Bande inchangée | Lisez le motif d’attente sur la console. Vérifiez les bandes autorisées, les profils ALC et les exclusions SWR. |
 | Désarmement inattendu | Consultez **Tester la station → Dernier TX**. Après plus de 45 secondes de silence UDP, AutoPilot se désarme. Attendez le retour de la liaison avant de réarmer manuellement. |
 | QSL ou DXCC indisponibles | Vérifiez le profil et les droits du jeton, puis cliquez sur **Actualiser Wavelog**. |
@@ -145,6 +148,7 @@ Configurez le poste, le port CAT et le débit dans **Préférences → Radio**. 
 ### Sauvegarde, mises à jour et assistance
 
 - **Sauvegarde** dans **Journal et outils** crée un fichier privé `.ft8backup` pour le même compte Windows sur le même PC. Il contient les réglages, les profils ALC, la langue et les clés. Les journaux de QSO, les notes QSL et le profil WSJT-X restent séparés. Pour restaurer, désarmez AutoPilot et coupez **Enable Tx**.
+- Le [changelog](CHANGELOG.md) regroupe les changements par version. La [dernière release](https://github.com/F4NJU/FT8-Autopilot/releases/latest) donne le détail des nouveautés et des essais restant à faire.
 - **Mise à jour** télécharge l’installateur après votre accord et vérifie son SHA-256 avant de proposer l’installation.
 - Pour [signaler un problème](https://github.com/F4NJU/FT8-Autopilot/issues), précisez la version, la bande et les étapes pour reproduire le défaut. Utilisez **Diagnostic → Exporter le ZIP anonymisé**. Gardez vos clés, sauvegardes et journaux bruts privés.
 
@@ -156,7 +160,7 @@ Les journaux se trouvent dans `%LOCALAPPDATA%\FT8-AutoPilot\logs` et les préfé
 
 [Sources modifiées AP1 v1.0 (ZIP)](https://github.com/F4NJU/WSJTX-AutoPilot-AP1/releases/download/v1.0/WSJTX-AutoPilot-AP1-v1.0-source.zip) · [Compilation d’AP1](https://github.com/F4NJU/WSJTX-AutoPilot-AP1/blob/v1.0/BUILD_AP1.md) · [GNU GPL v3](https://www.gnu.org/licenses/gpl-3.0.html)
 
-FT8 AutoPilot est distribué sous GPL-3.0-or-later, sans garantie. À partir de la v1.0.18, le bouton **ⓘ** donne accès aux sources et aux licences depuis l’application.
+FT8 AutoPilot est distribué sous GPL-3.0-or-later, sans garantie. Les licences installées sont accessibles depuis **ⓘ → Licences locales**.
 
 Avec Python 3.12 ou plus récent, depuis la racine du dépôt sous Windows, installez les dépendances et lancez les tests.
 

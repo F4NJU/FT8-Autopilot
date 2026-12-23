@@ -1,0 +1,22 @@
+# Changelog de FT8 AutoPilot
+
+## [v1.0.18](https://github.com/F4NJU/FT8-Autopilot/releases/tag/v1.0.18) — 23 décembre 2026
+
+### Bande de départ FT8
+
+- Un sélecteur **Départ** apparaît au-dessus d’**Armer**. Laissez **Actuelle** pour conserver la fréquence du poste ou choisissez une bande, même hors de la liste de rotation. La sélection seule ne commande pas le poste.
+- En mode FT8 et en réception, confirmez l’armement pour lancer le QSY. Si vous choisissez **20m** depuis 14,250 MHz, AutoPilot demande 14,074 MHz par défaut. La fenêtre de confirmation affiche la fréquence prévue.
+- AutoPilot attend la confirmation de WSJT-X et, si nécessaire, celle du profil TX de destination avant le premier appel. Il se désarme si la confirmation manque.
+- Le délai de rotation commence sur la bande confirmée. Votre mode de fonctionnement, la liste de rotation et les exclusions pour ROS sont conservés. Le QSY de départ ne lance aucun accord automatique.
+
+### Interface et documentation
+
+- Le bouton **ⓘ** ouvre **À propos** en français ou en anglais, avec les sources d’AutoPilot et du moteur AP1, les crédits et les licences installées.
+- Le README propose une présentation et un guide rapides, suivis de la présentation complète et du guide détaillé.
+- L’installateur inclut les notices du moteur et les textes des principales licences tierces. La préparation de la release vérifie la correspondance de l’exécutable AP1 avec la référence documentée.
+
+### Vérifications
+
+720 tests automatisés réussis et 264 départs simulés via Hamlib et UDP. Le QSY de départ reste à valider sur un FTX-1 réel. Pour ce premier essai, inhibez matériellement l’émission et vérifiez la fréquence, le profil TX et le délai avant la première rotation.
+
+[Comparer avec la v1.0.17](https://github.com/F4NJU/FT8-Autopilot/compare/v1.0.17...v1.0.18)
