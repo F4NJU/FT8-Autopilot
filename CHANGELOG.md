@@ -1,5 +1,15 @@
 # Changelog de FT8 AutoPilot
 
+## À paraître
+
+### Régulation ALC et puissance
+
+- Avec une ALC normale, le niveau audio reste stable de 85 à 103 % de la consigne, soit 42,5 à 51,5 W pour 50 W demandés.
+- Trois émissions faibles consécutives et comparables sont nécessaires avant une hausse. Près de la cible, le pas ordinaire passe à 0,1 dB.
+- La console distingue pic isolé, pics intermittents et saturation prolongée. Une saturation prolongée fait baisser l’audio dès le retour en réception, même si la puissance est basse.
+- Le profil de bande conserve le niveau validé. La régulation évite de revenir au réglage qui a provoqué une surcharge pendant la session.
+- À vérifier sur le poste lors d’une session surveillée, notamment la stabilité autour de 43 W pour 50 W demandés et le rappel du profil au retour sur la bande.
+
 ## [v1.0.20](https://github.com/F4NJU/FT8-Autopilot/releases/tag/v1.0.20) — 23 décembre 2026
 
 ### Station, armement et suivi DXCC

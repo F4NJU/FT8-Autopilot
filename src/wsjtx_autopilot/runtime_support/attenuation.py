@@ -43,6 +43,8 @@ class AttenuationMixin:
         previous = self.current_tx_audio_attenuation
         requested = self.pending_tx_audio_attenuation
         LOGGER.info("[WSJTX] AP1 attenuation state packet received value=%d", attenuation)
+        if previous != attenuation:
+            self._alc_low_run = (None, 0)
         self.current_tx_audio_attenuation = attenuation
         self.tx_audio_attenuation_last_update = now
         LOGGER.info("[WSJTX] current_tx_audio_attenuation=%d", self.current_tx_audio_attenuation)
@@ -55,7 +57,9 @@ class AttenuationMixin:
                     and self.config.ftx1_alc_control_enabled and not self.status.transmitting
                     and not self._band_transition_pending() and self.status.dial_frequency
                     and BandResolver().resolve(self.status.dial_frequency) == band):
-                self.ftx1_band_drive.update_profile_attenuation(band, attenuation)
+                stored = self.ftx1_band_drive.profiles.get(band)
+                if stored is None or attenuation >= stored.tx_audio_attenuation:
+                    self.ftx1_band_drive.update_profile_attenuation(band, attenuation)
         elif previous is not None and previous != attenuation:
             LOGGER.info("[WSJTX] Manual TX attenuation change %d -> %d", previous, attenuation)
         else:
@@ -90,6 +94,7 @@ class AttenuationMixin:
     def invalidate_tx_audio_attenuation_state(self, reason: str) -> None:
         if self.current_tx_audio_attenuation is not None:
             LOGGER.info("[WSJTX] current_tx_audio_attenuation invalidated: %s", reason)
+        self._alc_low_run = (None, 0)
         self.current_tx_audio_attenuation = None
         self.tx_audio_attenuation_last_update = None
         self.pending_tx_audio_attenuation = None

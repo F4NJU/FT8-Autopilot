@@ -5,8 +5,17 @@ from dataclasses import dataclass
 from math import isfinite
 from statistics import median
 
-POWER_LOW = 0.88
+POWER_LOW = 0.85
 POWER_HIGH = 1.03
+
+
+def sustained_high_alc(samples, ceiling):
+    # With just two readings one isolated peak can skew the median.
+    return sum(value > ceiling for value in samples) * 2 > len(samples)
+
+
+def sustained_saturation(samples):
+    return len(samples) >= 3 and median(samples) >= 0.90
 
 
 def valid_pairs(readings):
@@ -28,6 +37,11 @@ def diagnose_tx(dial, readings, ptt, requested, ceiling):
     watts = [p for p, _ in readings if p is not None and isfinite(p) and p >= 0]
     levels = [a for _, a in readings if a is not None and isfinite(a) and a >= 0]
     positive = [p for p in watts if p >= 1]
+    valid = valid_pairs(readings)
+    usable = len(valid) >= max(2, len(readings) // 2 + 1)
+    if usable:
+        # Show the same samples as the regulator, excluding the PTT release edge.
+        positive, levels = zip(*valid)
     measured = median(positive or watts) if watts else None
     target = requested if requested is not None and isfinite(requested) and requested > 0 else None
     active = True in ptt
@@ -47,14 +61,21 @@ def diagnose_tx(dial, readings, ptt, requested, ceiling):
         return TxDiagnosis("PTT inactif malgré la puissance mesurée · {}", details, True, True)
     if not watts:
         return TxDiagnosis("Puissance illisible · {}", details, True)
-    if len(valid_pairs(readings)) < max(2, len(readings) // 2 + 1):
+    if not usable:
         return TxDiagnosis("Mesures de puissance ou d’ALC insuffisantes · {}", details, True)
-    if max(levels) > ceiling:
-        return TxDiagnosis("Pic d’ALC élevé · {}", details, True)
+    if sustained_high_alc(levels, ceiling):
+        if sustained_saturation(levels):
+            return TxDiagnosis("Saturation ALC prolongée · {}", details, True)
+        return TxDiagnosis("ALC trop élevée sur la durée · {}", details, True)
+    if target and measured / target > POWER_HIGH:
+        return TxDiagnosis("Puissance au-dessus de la consigne · {}", details, True)
+    peaks = sum(level > ceiling for level in levels)
+    if peaks == 1:
+        return TxDiagnosis("Pic d’ALC isolé · {}", details, False)
+    if peaks:
+        return TxDiagnosis("Pics d’ALC intermittents · {}", details, True)
     if not target:
         return TxDiagnosis("Consigne de puissance inconnue · {}", details, True)
     if measured / target < POWER_LOW:
         return TxDiagnosis("Puissance sous la consigne · {}", details, True)
-    if measured / target > POWER_HIGH:
-        return TxDiagnosis("Puissance au-dessus de la consigne · {}", details, True)
     return TxDiagnosis("Puissance dans la cible · {}", details, False)

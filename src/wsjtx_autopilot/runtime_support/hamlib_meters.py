@@ -7,7 +7,15 @@ import math
 import statistics
 from datetime import datetime, timedelta
 
-from wsjtx_autopilot.tx_diagnostics import POWER_HIGH, POWER_LOW, diagnose_tx, valid_pairs
+from wsjtx_autopilot.tx_diagnostics import (
+    POWER_HIGH,
+    POWER_LOW,
+    TxDiagnosis,
+    diagnose_tx,
+    sustained_high_alc,
+    sustained_saturation,
+    valid_pairs,
+)
 from wsjtx_autopilot.worked.bands import BandResolver
 
 LOGGER = logging.getLogger(__name__)
@@ -105,6 +113,8 @@ class HamlibMetersMixin:
                 self._tx_ptt.append(None)
 
     def _finish_hamlib_alc_period(self) -> None:
+        previous_key, previous_count = self._alc_low_run
+        self._alc_low_run = (None, 0)
         readings, self._hamlib_drive_samples = self._hamlib_drive_samples, []
         self.last_tx_zero_watts = False
         self.last_tx_diagnosis = None
@@ -153,48 +163,76 @@ class HamlibMetersMixin:
         if requested_power is not None and (not math.isfinite(requested_power) or requested_power <= 0):
             return
         power_ratio = measured_power / requested_power if requested_power is not None else None
-        if measured > max(0.32, self.config.ftx1_alc_maximum):
-            # A median near full scale, not a single spike, indicates sustained saturation.
-            saturated = len(valid) >= 3 and measured >= 0.90
-            reduction = max(step, min(12, 4 * step)) if saturated else step
+        ceiling = max(0.32, self.config.ftx1_alc_maximum)
+        # One AP1 slider unit is 0.1 dB. Reserve coarse moves for large errors.
+        near = power_ratio is not None and 0.75 <= power_ratio <= 1.10
+        adjustment = 1 if near else step
+        context = (band, self.status.mode, requested_power)
+        if sustained_high_alc(samples, ceiling):
+            saturated = sustained_saturation(samples)
+            reduction = adjustment if measured < 0.5 else step
+            if saturated:
+                reduction = max(step, min(12, 4 * step))
             requested = min(450, current + reduction)
             direction = "reduce drive (ALC saturation)" if saturated else "reduce drive (ALC ceiling)"
         elif power_ratio is not None and power_ratio > POWER_HIGH:
-            requested = min(450, current + step)
+            requested = min(450, current + adjustment)
             direction = "reduce drive (PO above requested power)"
-        elif power_ratio is not None and power_ratio < POWER_LOW and measured <= self.config.ftx1_alc_maximum:
-            requested = max(0, current - step)
-            direction = "increase drive (PO below requested power)"
-        elif power_ratio is not None:
+        elif power_ratio is not None and power_ratio >= POWER_LOW:
             LOGGER.info(
                 "[HAMLIB] drive in target requested=%.1fW PO=%.1fW ratio=%.1f%% ALC=%.3f attenuation=%d",
-                requested_power,
-                measured_power,
-                power_ratio * 100.0,
-                measured,
-                current,
+                requested_power, measured_power, power_ratio * 100.0, measured, current,
             )
-            if (len(valid) >= 3 and not self.last_tx_diagnosis.warning
-                    and measured <= self.config.ftx1_alc_maximum
-                    and all(POWER_LOW <= power / requested_power <= POWER_HIGH for power in power_samples)):
+            # Save a proven level, not a trial increase. A single marginal wattmeter
+            # sample should not discard a clean period with a majority in range.
+            in_range = sum(POWER_LOW <= power / requested_power <= POWER_HIGH for power in power_samples)
+            if (len(valid) >= 3 and in_range * 2 > len(valid) and max(samples) <= ceiling
+                    and measured <= self.config.ftx1_alc_maximum and not self.last_tx_diagnosis.warning
+                    and not drive.anomalous(band, current)):
                 drive.update_profile_attenuation(band, current, validated=True)
-                if self._blocked_alc_band == band and not drive.anomalous(band, current):
+                if self._blocked_alc_band == band:
                     self._blocked_alc_band = None
+                if current < self._alc_floor.get(context, -1):
+                    self._alc_floor.pop(context, None)
             return
-        elif measured < self.config.ftx1_alc_minimum:
-            requested = max(0, current - step)
-            direction = "increase drive (ALC fallback)"
         else:
-            LOGGER.info("[HAMLIB] ALC in target window median=%.3f attenuation=%d", measured, current)
-            return
-        # Always allow attenuation to increase to protect against overdrive.
-        if requested < current and drive.unsafe_increase(band, current, requested):
-            self._blocked_alc_band = band
-            LOGGER.warning("[HAMLIB] Drive increase blocked by validated %s profile", band)
-            return
-        if requested < current and max(samples) > max(0.32, self.config.ftx1_alc_maximum):
-            LOGGER.warning("[HAMLIB] Drive increase blocked by ALC peak %.3f", max(samples))
-            return
+            if measured > self.config.ftx1_alc_maximum or max(samples) > ceiling:
+                LOGGER.info("[HAMLIB] Holding drive: ALC peak %.3f", max(samples))
+                return
+            if power_ratio is None and measured >= self.config.ftx1_alc_minimum:
+                return
+            # Do not let a low sample at a different dial, power or attenuation
+            # contribute to this run. Every earlier return has already reset it.
+            key = (self._tx_dial, self.status.mode, requested_power, current)
+            requested = max(0, current - adjustment)
+            if requested >= current:
+                return
+            if drive.unsafe_increase(band, current, requested):
+                self._blocked_alc_band = band
+                LOGGER.warning("[HAMLIB] Drive increase blocked by validated %s profile", band)
+                return
+            floor = self._alc_floor.get(context, 0)
+            if requested < floor:
+                requested = floor
+                if requested >= current:
+                    self.last_tx_diagnosis = TxDiagnosis(
+                        "Niveau maintenu · surcharge au cran supérieur · {}", self.last_tx_diagnosis.details, False,
+                    )
+                    return
+            count = previous_count + 1 if previous_key == key else 1
+            if count < 3:
+                self._alc_low_run = (key, count)
+                LOGGER.info("[HAMLIB] Holding drive: low TX %d/3 on %s ATT=%d", count, band, current)
+                if power_ratio is not None:
+                    self.last_tx_diagnosis = TxDiagnosis(
+                        "Puissance basse · observation 1/3 · {}" if count == 1 else "Puissance basse · observation 2/3 · {}",
+                        self.last_tx_diagnosis.details, False,
+                    )
+                return
+            direction = "increase drive (ALC fallback)" if power_ratio is None else "increase drive (PO below requested power)"
+        if requested > current:
+            # Do not walk straight back to a known overloaded setting on this band.
+            self._alc_floor[context] = max(current + 1, self._alc_floor.get(context, 0))
         if requested == current:
             LOGGER.warning("[HAMLIB] ALC correction reached attenuation limit value=%d", current)
             return
@@ -210,5 +248,6 @@ class HamlibMetersMixin:
             requested,
             direction,
         )
+        # Persist protective cuts on ACK. A gain increase must first prove itself on air.
         if self.set_tx_audio_attenuation_confirmed(requested):
-            self._pending_alc_profile_band = band
+            self._pending_alc_profile_band = band if requested > current else None

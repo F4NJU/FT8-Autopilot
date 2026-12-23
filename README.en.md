@@ -18,6 +18,8 @@ In FT8, you can select a starting band from the main window. Stay on that band, 
 
 **New in [v1.0.20](https://github.com/F4NJU/FT8-Autopilot/releases/tag/v1.0.20)** · Station setup, automatic reconnection and DXCC progress by band. After a disconnect, check the station before rearming manually.
 
+**In development · v1.0.21** · ALC control keeps a stable audio level per band and distinguishes a brief peak from sustained saturation.
+
 > **AutoPilot starts disarmed.** Once armed, it can initiate multiple transmissions in succession. You remain responsible for your transmissions and for complying with local regulations. An online spot alone never triggers a call.
 
 ## Quick start
@@ -29,7 +31,7 @@ For your first QSO, use one band and leave DX hunting and automatic log uploads 
 3. **In AutoPilot**, open **Preferences → Station**. Enter your own callsign and the same UDP port you use in WSJT-X. Under **Bands**, select **Manual**, then click **Save**.
 4. **Stay in receive mode.** Wait for **AP1 available** in the top panel. Check the frequency and incoming decodes. Open **Preferences → Log and tools → Diagnostics → Test station**. This check does not transmit or start an antenna tuning cycle.
 5. **Choose a starting band** using **Start** above **Arm**. Leave it on **Current** if the radio is already on the right frequency or you are using FT4. In FT8, you can select a band to switch to when you arm AutoPilot.
-6. **Before you start**, check the antenna, power and TX audio level. Click **Arm**, check the proposed frequency if switching bands, then confirm. Watch the first exchange. Click **Disarm** to take back control.
+6. **Before you start**, check the antenna, power and TX audio level. Click **Arm**, check the proposed frequency if switching bands, then confirm. Watch the first exchange. With ALC control enabled, wait for the return to receive mode before checking the correction. Click **Disarm** to take back control.
 
 | WSJT-X AP1 tab | Setting |
 | --- | --- |
@@ -49,7 +51,7 @@ To explore the interface without connecting the radio, run `FT8-AutoPilot.exe --
 | **DX Hunt** | Gives priority to FT8 targets decoded locally. A PSK Reporter spot can direct the radio to another band once the current QSO ends. |
 | **FT8 starting band** | Sets up a frequency change for the next time you arm AutoPilot. You can choose a band independently of the rotation list. |
 | **Band rotation** | Tries the other TX period if allowed, then looks for activity on your selected bands or follows a schedule. |
-| **Radio** | Monitors power, adjusts the audio level and protects against high SWR, depending on the radio and the readings Hamlib provides. |
+| **Radio** | Monitors power, adjusts the audio level and protects against high SWR, depending on the radio and the readings Hamlib provides. In v1.0.21, the profile stores a stable level for each band. |
 | **Logbooks and QSLs** | Sends new QSOs to enabled destinations, compares the local log with Wavelog and groups pending confirmations by callsign. |
 | **DXCC** | Shows worked and confirmed entities by band and across all bands for the selected Wavelog profile. |
 | **Report** | Compares QSO counts, unique callsigns and reply success rates by band, mode and UTC hour. |
@@ -143,6 +145,9 @@ Set the radio, CAT port and baud rate under **Preferences → Radio**. Audio con
 
 - **ALC profiles.** Check the attenuation for each band under **Radio details → ALC profiles**. If profile restoration is enabled and a profile exists, AP1 must confirm the level within two seconds of arming. Otherwise, AutoPilot disarms. When radio power management is enabled, DX Hunt skips bands without a profile.
 - **Power.** ALC control adjusts the audio level when the radio returns to receive mode. If Hamlib reports 0 W throughout a transmission sequence (at least three readings), an armed AutoPilot with ALC control enabled requests a TX halt and disarms. Check the power on the radio before arming again. A 0 W reading alone does not rule out an actual transmission.
+- **Power range in v1.0.21.** With normal ALC, the audio level stays put between 85% and 103% of the requested power, or 42.5 to 51.5 W for a 50 W setting. AutoPilot uses the median of valid readings for each transmission.
+- **Audio adjustments.** Raising the audio level requires three consecutive low transmissions at the same frequency, mode, power setting and attenuation. Near the target (75–110%), ordinary corrections use 0.1 dB steps. A higher audio level is saved only after a stable transmission confirms it.
+- **ALC peaks.** A single peak is reported for information. Intermittent peaks trigger a warning. Both prevent a gain increase. Sustained high ALC takes priority over power and reduces drive at the first return to receive mode. Sustained saturation causes a larger cut. AutoPilot avoids retrying an overloaded setting on the same band, mode and power setting during the session.
 - **High SWR.** When protection is enabled, AutoPilot requests a TX halt. On the FTX-1, select the tuner installed at your station, for example **Internal (Optima)**. Once the radio is back in receive mode, the recovery process may start a controlled tuning cycle. If SWR stays too high, AutoPilot excludes the band. A normal band change does not start a Hamlib tuning cycle.
 
 ### Troubleshooting

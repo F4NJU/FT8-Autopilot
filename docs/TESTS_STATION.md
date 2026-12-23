@@ -13,11 +13,15 @@ Les essais automatisés utilisent un poste simulé. Pour l’essai sur l’air, 
 
 - [ ] **Départ et rotation.** En mode FT8 et en réception, partir d’une fréquence hors FT8, choisir une bande adaptée à l’antenne puis armer. Vérifier la fréquence demandée sur le poste et dans WSJT-X. Le délai démarre sur la bande confirmée. Attendre la bascule suivante sans accord automatique ni interruption de QSO.
 - [ ] **ALC.** Utiliser deux bandes dont les profils TX diffèrent. Comparer l’atténuation AP1 au profil de destination avant le premier appel. En cas de doute, désarmer immédiatement. Vérifier le retour en réception et l’absence de saturation.
+- [ ] **Stabilité de la puissance.** Sur 40 m, si la consigne habituelle est de 50 W, vérifier qu’entre 42,5 et 51,5 W avec une ALC normale, l’atténuation reste fixe. Relever puissance, ALC et atténuation sur plusieurs émissions. En cas de puissance naturellement plus basse, vérifier les indications 1/3 puis 2/3 avant toute hausse et le pas de 0,1 dB près de la cible.
+- [ ] **Diagnostic ALC.** Si un pic isolé se présente, vérifier qu’il n’entraîne aucune hausse. Ne pas provoquer de saturation. Si elle survient, interrompre les essais et contrôler dans le journal la correction au retour en réception. Au prochain retour sur la bande, contrôler le rappel du dernier niveau validé ou de la réduction de protection.
 - [ ] **Chasse DX.** Choisir une cible signalée sur une bande autorisée. Vérifier que le QSO en cours se termine et que seul un décodage local autorise l’appel. Sans décodage exploitable, attendre une minute, puis vérifier la reprise de la rotation et les cinq minutes sans nouvelle bascule pour ce même indicatif.
 - [ ] **Carnet.** Pour un vrai QSO, vérifier l’indicatif, l’heure UTC, le mode et la bande dans WSJT-X et dans le profil Wavelog voulu. Lancer deux comparaisons en lecture seule. Le QSO enregistré ne doit plus être proposé. Éviter deux logiciels d’envoi vers le même carnet.
 - [ ] **Protection ROS.** Seulement si un incident réel se présente, relever l’état PTT, le retour RX, le comportement de l’accordeur et l’exclusion éventuelle de la bande. Ne pas réarmer avant contrôle de l’installation.
 
 ## Déjà vérifié hors émission
+
+Rejeu hors ligne de six émissions sur 40 m, soit 138 relevés. Avec une consigne de 50 W, le relevé à 42,8 W est resté stable à 4,2 dB sur vingt répétitions. La saturation prolongée à 47,8 W a déclenché une réduction audio dès le retour en réception simulé. La réponse réelle du poste reste à vérifier.
 
 Migration Inno Setup 1.0.18 vers 1.0.19 dans un dossier isolé avec raccourcis et données factices. Départs FT8 simulés sur onze bandes par CAT ou UDP, restauration du profil de destination, expiration des confirmations, perte USB, reprise UDP, temporisations DX et protection ROS simulées. Les contrôles de lecture Wavelog ne valident pas un envoi réel.
 

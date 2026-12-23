@@ -194,6 +194,8 @@ class AutopilotRuntime(
         self._hamlib_tx_started_at: datetime | None = None
         self._hamlib_tx_active = False
         self._blocked_alc_band: str | None = None
+        self._alc_low_run = (None, 0)
+        self._alc_floor: dict[tuple[str, str, float | None], int] = {}
         self._tx_initial_att: int | None = None
         self.ptt_unconfirmed = False
         self._tx_ptt: list[bool | None] = []
@@ -476,6 +478,7 @@ class AutopilotRuntime(
             self._forced_band_hop_pending_band = None
             self.adaptive_state = AdaptiveState.NORMAL
         if not self.control.armed:
+            self._alc_low_run = (None, 0)
             self._cancel_pending_start()
         was_armed = self.control.armed
         armed = self.control.arm()
@@ -598,6 +601,7 @@ class AutopilotRuntime(
         self._last_runtime_at = now
         self.control.poll()
         if not getattr(self.control, "armed", False):
+            self._alc_low_run = (None, 0)
             self._clear_rotation_clock()
         elif self._rotation_restart:
             # Base both timers on the first fresh worker tick after arming.
@@ -654,6 +658,11 @@ class AutopilotRuntime(
         elif isinstance(packet, TuneStatePacket):
             self._observe_atu100_tune_state(packet, now)
         elif isinstance(packet, StatusPacket):
+            if (self.status.dial_frequency, self.status.mode, self.status.instance_id) != (
+                    packet.dial_frequency, packet.mode, packet.header.instance_id):
+                self._alc_low_run = (None, 0)
+                if self._hamlib_tx_active:
+                    self._tx_dial = None
             was_transmitting = self.status.transmitting
             period = _tr_period_seconds(packet.tr_period)
             self.status = WsjtxStatus(

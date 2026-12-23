@@ -390,18 +390,22 @@ def test_hamlib_alc_regulation_increases_and_decreases_drive_after_tx() -> None:
             ftx1_band_drive=controller,
         )
         runtime.current_tx_audio_attenuation = 100
-        runtime.handle(heartbeat(), NOW, ENDPOINT)
-        runtime.handle(status(14_074_000, transmitting=True), NOW, ENDPOINT)
-        runtime.handle(None, NOW + timedelta(seconds=2), ENDPOINT)
-        runtime.handle(None, NOW + timedelta(seconds=2.3), ENDPOINT)
-        transport.sent.clear()
+        periods = 3 if expected < 100 else 1
+        for period in range(periods):
+            start = NOW + timedelta(seconds=30 * period)
+            runtime.handle(heartbeat(), start, ENDPOINT)
+            runtime.handle(status(14_074_000, transmitting=True), start, ENDPOINT)
+            runtime.handle(None, start + timedelta(seconds=2), ENDPOINT)
+            runtime.handle(None, start + timedelta(seconds=2.3), ENDPOINT)
+            runtime.handle(status(14_074_000, transmitting=False), start + timedelta(seconds=3), ENDPOINT)
+            if period + 1 < periods:
+                assert runtime.pending_tx_audio_attenuation is None
 
-        runtime.handle(status(14_074_000, transmitting=False), NOW + timedelta(seconds=3), ENDPOINT)
-
-        attenuation_packets = [data for data, _ in transport.sent if parse_datagram(data).header.packet_type == 21]
-        assert int.from_bytes(attenuation_packets[-1][-2:], "big") == expected
-        runtime.handle(TxAudioAttenuationStatePacket(PacketHeader(3, 1, "WSJT-X"), expected), NOW + timedelta(seconds=3.1), ENDPOINT)
-        assert controller.profiles["20m"].tx_audio_attenuation == expected
+        packets = [data for data, _ in transport.sent if parse_datagram(data).header.packet_type == 21]
+        assert [int.from_bytes(data[-2:], "big") for data in packets] == [expected]
+        runtime.handle(TxAudioAttenuationStatePacket(PacketHeader(3, 1, "WSJT-X"), expected), start + timedelta(seconds=3.1), ENDPOINT)
+        assert runtime.current_tx_audio_attenuation == expected
+        assert controller.profiles["20m"].tx_audio_attenuation == max(100, expected)
 
 
 def _drive_station(*, armed=True, enabled=True):
@@ -484,7 +488,10 @@ def test_passive_monitor_never_halts_or_learns(armed, enabled):
 
 def test_isolated_zero_at_ptt_release_allows_normal_correction():
     runtime, cat, _ = _drive_station()
-    _drive_period(runtime, cat, [(20, 0.1)] * 3 + [(0, 0)])
+    for i in range(3):
+        _drive_period(runtime, cat, [(20, 0.1)] * 3 + [(0, 0)], start=NOW + timedelta(seconds=i * 30))
+        if i < 2:
+            assert runtime.pending_tx_audio_attenuation is None
     assert runtime.control.armed and runtime.pending_tx_audio_attenuation == 39
     assert runtime.last_tx_measurement[-1] == 20
     assert not runtime.last_tx_zero_watts
@@ -500,11 +507,12 @@ def test_rx_dial_change_discards_previous_band_samples():
 
 def test_disarm_before_attenuation_ack_preserves_profile():
     runtime, cat, _ = _drive_station()
-    _drive_period(runtime, cat, [(20, 0.1)] * 3)
-    assert runtime.pending_tx_audio_attenuation == 39
+    _drive_period(runtime, cat, [(20, 0.6)] * 3)
+    assert runtime.pending_tx_audio_attenuation == 45
+    assert runtime._pending_alc_profile_band == "40m"
     runtime.control.disarm("operator")
-    runtime.handle(TxAudioAttenuationStatePacket(PacketHeader(3, 1, "WSJT-X"), 39), NOW + timedelta(seconds=4), ENDPOINT)
-    assert runtime.current_tx_audio_attenuation == 39
+    runtime.handle(TxAudioAttenuationStatePacket(PacketHeader(3, 1, "WSJT-X"), 45), NOW + timedelta(seconds=4), ENDPOINT)
+    assert runtime.current_tx_audio_attenuation == 45
     assert runtime._pending_alc_profile_band is None
     assert runtime.ftx1_band_drive.profiles["40m"].tx_audio_attenuation == 42
 
@@ -1702,11 +1710,11 @@ def test_validated_level_survives_correction_restart_and_individual_restore(tmp_
     drive._changed = lambda profiles: store.save(UserSettings(ftx1_band_profiles=profiles))
     _drive_period(runtime, cat, [(47, 0.25)] * 10)
     assert drive.profiles["40m"].validated_attenuation == 42
-    _drive_period(runtime, cat, [(22, 0.18)] * 10, start=NOW + timedelta(seconds=30))
-    assert runtime.pending_tx_audio_attenuation == 39
-    runtime.handle(TxAudioAttenuationStatePacket(PacketHeader(3, 1, "WSJT-X"), 39), NOW + timedelta(seconds=38), ENDPOINT)
+    _drive_period(runtime, cat, [(22, 0.55)] * 10, start=NOW + timedelta(seconds=30))
+    assert runtime.pending_tx_audio_attenuation == 45
+    runtime.handle(TxAudioAttenuationStatePacket(PacketHeader(3, 1, "WSJT-X"), 45), NOW + timedelta(seconds=38), ENDPOINT)
     data = store.load().ftx1_band_profiles
-    assert data["40m"] == {"tx_audio_attenuation": 39, "validated_attenuation": 42}
+    assert data["40m"] == {"tx_audio_attenuation": 45, "validated_attenuation": 42}
     runtime.ftx1_band_drive = FTX1BandDriveController(cat, data)
     transport.sent.clear()
     assert not runtime.restore_ftx1_profile("40m", 42)
@@ -1719,7 +1727,7 @@ def test_validated_level_survives_correction_restart_and_individual_restore(tmp_
     assert runtime.restore_ftx1_profile("40m", 42)
     assert runtime.ftx1_band_drive.profiles["40m"].tx_audio_attenuation == 42
     assert runtime.ftx1_band_drive.profiles["20m"].tx_audio_attenuation == 87
-    assert not transport.sent and runtime.current_tx_audio_attenuation == 39
+    assert not transport.sent and runtime.current_tx_audio_attenuation == 45
 
 
 def test_legacy_or_corrupt_reference_cannot_be_restored():
@@ -1847,7 +1855,7 @@ def test_profile_arm_is_cancelled_and_late_ack_does_not_rearm(event):
 
 @pytest.mark.parametrize("values,expected", [
     ([1.0, 1.0, 1.0], 24), ([0.9, 0.9, 0.9], 24), ([1.0, 0.23, 0.23], None),
-    ([0.35, 0.35, 0.35], 15), ([1.0, 1.0], 15),
+    ([0.35, 0.35, 0.35], 13), ([1.0, 1.0], 15),
 ])
 def test_saturation_accelerates_reduction_only_for_sustained_high_alc(values, expected):
     app, cat, _ = _drive_station()
@@ -1931,3 +1939,154 @@ def test_initial_qsy_checks_hardware_even_if_wsjtx_already_shows_target(ptt):
         assert app.control.profile_pending and app.pending_tx_audio_attenuation == 57
     else:
         assert not app.control.armed
+
+
+@pytest.mark.parametrize("watts,expected", [
+    (42.5, None), (42.8, None), (43, None), (51.5, None), (51.51, 43), (56, 45),
+])
+def test_power_window_and_fine_reductions(watts, expected):
+    runtime, cat, _ = _drive_station()
+    cat.read_ptt = lambda: True
+    _drive_period(runtime, cat, [(watts, 0.266)] * 8)
+    assert runtime.pending_tx_audio_attenuation == expected
+    assert runtime.last_tx_diagnosis.warning == (expected is not None)
+    if expected is None:
+        assert runtime.ftx1_band_drive.profiles["40m"].validated_attenuation == 42
+
+
+def test_three_low_periods_and_validate_trial_before_saving_per_band():
+    app, cat, transport = _drive_station()
+    cat.read_ptt = lambda: True
+    drive = app.ftx1_band_drive
+    drive.update_profile_attenuation("20m", 59, validated=True)
+    drive.update_profile_attenuation("40m", 42, validated=True)
+    for i in range(3):
+        _drive_period(app, cat, [(42.24, 0.266)] * 22, start=NOW + timedelta(seconds=i * 30))
+        if i < 2:
+            assert f"{i + 1}/3" in app.last_tx_diagnosis.message
+            assert not app.last_tx_diagnosis.warning
+            assert app.pending_tx_audio_attenuation is None
+    assert app.pending_tx_audio_attenuation == 41
+    assert sum(parse_datagram(data).header.packet_type == 21 for data, _ in transport.sent) == 1
+    app._observe_tx_audio_attenuation(41, NOW + timedelta(seconds=74))
+    assert drive.profiles["40m"].tx_audio_attenuation == drive.profiles["40m"].validated_attenuation == 42
+    _drive_period(app, cat, [(42.8, 0.266)] * 16 + [(42.24, 0.266)] * 6 + [(0, 0)], start=NOW + timedelta(seconds=90))
+    assert app.pending_tx_audio_attenuation is None
+    assert drive.profiles["40m"].tx_audio_attenuation == drive.profiles["40m"].validated_attenuation == 41
+    assert drive.profiles["20m"].validated_attenuation == 59
+    assert not cat.gains and not cat.tune_started
+
+
+@pytest.mark.parametrize("interruption", ["ok", "spike", "missing", "power", "band", "manual", "disarm", "swr"])
+def test_only_consecutive_comparable_periods_allow_more_drive(interruption):
+    app, cat, _ = _drive_station()
+    cat.read_ptt = lambda: True
+    low = [(41, 0.25)] * 8
+    for i in range(2):
+        _drive_period(app, cat, low, start=NOW + timedelta(seconds=30 * i))
+    t = NOW + timedelta(seconds=60)
+    if interruption == "ok":
+        _drive_period(app, cat, [(45, 0.25)] * 8, start=t)
+    elif interruption == "spike":
+        _drive_period(app, cat, low + [(41, 0.6)], start=t)
+    elif interruption == "missing":
+        _drive_period(app, cat, [(None, 0.25)] * 5, start=t)
+    elif interruption == "power":
+        cat.rf_power_fraction = 0.55
+    elif interruption == "band":
+        app.handle(status(14_074_000), t, ENDPOINT)
+        app.handle(status(7_074_000), t + timedelta(seconds=4), ENDPOINT)
+    elif interruption == "manual":
+        app._observe_tx_audio_attenuation(46, t)
+        app._observe_tx_audio_attenuation(42, t + timedelta(seconds=1))
+    elif interruption == "disarm":
+        app.control.disarm("operator")
+        assert app.arm_control()
+    else:
+        values = iter([1.2, 4.0, 1.2])
+        cat.read_swr = lambda: next(values)
+        _drive_period(app, cat, low[:3], start=t)
+        cat.read_swr = lambda: 1.2
+    _drive_period(app, cat, low, start=NOW + timedelta(seconds=90))
+    assert app.pending_tx_audio_attenuation is None
+    assert "1/3" in app.last_tx_diagnosis.message
+
+
+@pytest.mark.parametrize("levels,caption,warning,expected", [
+    ([0.266, 1.0], "isolé", False, None),
+    ([0.266] * 21 + [0.344], "isolé", False, None),
+    ([0.266] * 17 + [0.531] * 6, "intermittents", True, None),
+    ([0.34] * 14 + [0.266] * 8, "sur la durée", True, 43),
+    ([1.0] * 22, "Saturation", True, 54),
+])
+def test_alc_alerts_distinguish_peaks_from_saturation(levels, caption, warning, expected):
+    from wsjtx_autopilot.gui.language import Language
+
+    app, cat, _ = _drive_station()
+    cat.read_ptt = lambda: True
+    _drive_period(app, cat, [(45.6, alc) for alc in levels])
+    tx = app.last_tx_diagnosis
+    assert caption in tx.message and tx.warning is warning
+    assert app.pending_tx_audio_attenuation == expected
+    assert app.ftx1_band_drive.profiles["40m"].validated_attenuation is None
+    lang = Language()
+    lang.choose("en")
+    assert lang(tx.message) != tx.message
+
+
+def test_neighbouring_unsafe_level_is_not_retried_after_three_low_transmissions():
+    app, cat, _ = _drive_station()
+    cat.read_ptt = lambda: True
+    app.current_tx_audio_attenuation = 39
+    _drive_period(app, cat, [(45, 0.37)] * 12)
+    assert app.pending_tx_audio_attenuation == 40
+    app._observe_tx_audio_attenuation(40, NOW + timedelta(seconds=9))
+    for i in range(1, 8):
+        _drive_period(app, cat, [(41, 0.266)] * 12, start=NOW + timedelta(seconds=i * 30))
+        assert app.pending_tx_audio_attenuation is None
+        assert "Niveau maintenu" in app.last_tx_diagnosis.message
+    # A different power setting has a different operating point.
+    cat.rf_power_fraction = 0.52
+    for i in range(8, 11):
+        _drive_period(app, cat, [(41, 0.266)] * 12, start=NOW + timedelta(seconds=i * 30))
+    assert app.pending_tx_audio_attenuation == 39
+
+
+def test_missing_setpoint_also_requires_three_low_alc_periods():
+    app, cat, _ = _drive_station()
+    cat.read_ptt = lambda: True
+    cat.read_requested_power_watts = lambda *_: None
+    for i in range(3):
+        _drive_period(app, cat, [(18, 0.1)] * 8, start=NOW + timedelta(seconds=30 * i))
+        assert app.pending_tx_audio_attenuation == (39 if i == 2 else None)
+        assert "inconnue" in app.last_tx_diagnosis.message
+    assert app.ftx1_band_drive.profiles["40m"].validated_attenuation is None
+
+
+def test_saturation_cancels_the_low_streak_and_never_waits_for_a_third_period():
+    app, cat, _ = _drive_station()
+    cat.read_ptt = lambda: True
+    _drive_period(app, cat, [(40, 0.26)] * 8)
+    _drive_period(app, cat, [(40, 0.26)] * 8, start=NOW + timedelta(seconds=30))
+    _drive_period(app, cat, [(40, 1.0)] * 8, start=NOW + timedelta(seconds=60))
+    assert app.pending_tx_audio_attenuation == 54
+    assert app.last_tx_diagnosis.warning
+    assert app._alc_low_run == (None, 0)
+
+
+def test_closed_loop_from_overdrive_to_stable_power():
+    # Simulated RF readings by attenuation, not a calibration of a specific rig.
+    app, cat, transport = _drive_station()
+    cat.read_ptt = lambda: True
+    app.current_tx_audio_attenuation = 36
+    for i in range(33):
+        att = app.current_tx_audio_attenuation
+        power, alc = (47.84, 1) if att == 36 else (42.8 - 0.45 * (att-42), 0.266)
+        start = NOW + timedelta(seconds=i * 30)
+        _drive_period(app, cat, [(power, alc)] * 22, start=start)
+        if app.pending_tx_audio_attenuation is not None:
+            app._observe_tx_audio_attenuation(app.pending_tx_audio_attenuation, start + timedelta(seconds=14))
+    steps = [int.from_bytes(data[-2:], "big") for data, _ in transport.sent if parse_datagram(data).header.packet_type == 21]
+    assert steps == [48, 47, 46, 45, 44, 43, 42]
+    assert app.ftx1_band_drive.profiles["40m"].validated_attenuation == 42
+    assert app.control.armed and not cat.tune_started and not cat.gains
