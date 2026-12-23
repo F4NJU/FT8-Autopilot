@@ -169,6 +169,8 @@ Les journaux se trouvent dans `%LOCALAPPDATA%\FT8-AutoPilot\logs`. Sur une nouve
 
 ### Développement et licence
 
+La CI GitHub contrôle le SHA-256 de l’archive portable AP1 publiée avant de l’extraire. Elle vérifie ensuite les exécutables, les DLL et les notices du paquet à partir de l’inventaire. L’installateur Windows est construit séparément.
+
 [Fiche des essais en station](docs/TESTS_STATION.md) · [Inventaire des binaires AP1, notices et archives sources correspondantes](docs/AP1-INVENTORY.json)
 
 **WSJT-X AP1** est un fork non officiel de [WSJT-X Improved PLUS 3.2.0](https://sourceforge.net/projects/wsjt-x-improved/), distribué sous GNU GPL v3. Merci à Joe Taylor K1JT, Steve Franke K9AN, Bill Somerville G4WJS, à Uwe Risse DG2YCB pour Improved PLUS et à tous les contributeurs. F4NJU a ajouté des commandes UDP pour les réponses, la période TX, la fréquence et l’atténuation audio. Modifications enregistrées le 3 septembre 2026 et publiées dans AP1 v1.0 le 20 octobre 2026.

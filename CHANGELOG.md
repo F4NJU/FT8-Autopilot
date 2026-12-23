@@ -7,6 +7,7 @@
 - Après une veille ou une perte de liaison, AutoPilot réessaie la connexion UDP ou CAT. Il attend des données fraîches après une coupure WSJT-X et reste désarmé. Les exclusions pour ROS sont conservées.
 - La rotation selon l’activité tient compte du temps d’écoute et de la récence des décodages. Une infobulle indique la durée observée et le nombre moyen de stations par minute.
 - **Chasse DX → DXCC** affiche les entités contactées, confirmées et en attente par bande et au total. Les confirmations sont associées au QSO concerné.
+- La CI Windows utilise l’archive AP1 publiée et vérifie son SHA-256 avant extraction.
 - L’[inventaire AP1](docs/AP1-INVENTORY.json) relie les binaires aux notices et sources. La vérification de l’installateur refuse les bibliothèques modifiées ou non référencées. Le test de migration Windows utilise des profils et des raccourcis isolés.
 - Les [essais en station](docs/TESTS_STATION.md) restent à réaliser sur le poste, notamment le départ FT8, les profils ALC, l’accordeur interne, la chasse DX, la reconnexion et l’envoi aux carnets.
 

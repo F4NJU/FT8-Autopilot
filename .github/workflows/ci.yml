@@ -61,23 +61,25 @@ jobs:
         shell: pwsh
         run: python tools/release.py check
 
-      - name: Build PyInstaller artifact with a stub AP1 runtime
+      - name: Build with the verified AP1 portable release
         shell: pwsh
         run: |
-          $stub = Join-Path $env:RUNNER_TEMP 'ap1-stub'
-          New-Item -ItemType Directory -Force (Join-Path $stub 'bin') | Out-Null
-          Set-Content -Path (Join-Path $stub 'bin\wsjtx.exe') -Value 'CI stub'
-          $env:WSJTX_AP1_RUNTIME_DIR = $stub
-          $notices = Join-Path $stub 'share\doc\wsjtx'
-          New-Item -ItemType Directory -Force $notices | Out-Null
-          Copy-Item LICENSE (Join-Path $notices 'COPYING')
-          Set-Content (Join-Path $notices 'AUTHORS') 'CI stub'
+          $archive = Join-Path $env:RUNNER_TEMP 'ap1.zip'
+          $url = 'https://github.com/F4NJU/WSJTX-AutoPilot-AP1/releases/download/v1.0/WSJTX-AutoPilot-AP1-v1.0-Portable-Windows-x64.zip'
+          curl.exe --fail --location --retry 3 --max-time 180 --output $archive $url
+          if ($LASTEXITCODE -ne 0) { throw 'AP1 download failed' }
+          if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash -ne '9305fcb7e43c9bd585eda48adf1bb385679208ee004ceb7bd01b6d626f829a01') {
+            throw 'Unexpected AP1 portable archive checksum'
+          }
+          $stage = Join-Path $env:RUNNER_TEMP 'ap1-stage'
+          Expand-Archive -LiteralPath $archive -DestinationPath $stage
+          $env:WSJTX_AP1_RUNTIME_DIR = Join-Path $stage 'WSJTX-AutoPilot-AP1-v1.0'
           $env:WSJTX_AP1_SOURCE_URL = ((Get-Content docs/AP1-SOURCE.txt | Where-Object { $_ -like 'Corresponding source: *' }) -replace '^Corresponding source: ', '')
           $env:FT8_REQUIRE_AP1_BUNDLE = '1'
           python -m PyInstaller --clean -y packaging/ft8-autopilot.spec
           if ($LASTEXITCODE -ne 0) { throw "PyInstaller failed with exit code $LASTEXITCODE" }
 
-      # The runner has neither the AP1 runtime nor Inno Setup: the copied EXE
+      # This job does not run Inno Setup. The copied EXE
       # is a stand-in used only to exercise checksum generation and the exact
       # parser used by the updater. It is NOT a published installer.
       - name: Generate and verify release checksums

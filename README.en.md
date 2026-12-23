@@ -169,6 +169,8 @@ Logs are stored in `%LOCALAPPDATA%\FT8-AutoPilot\logs`. Fresh installations of v
 
 ### Development and licensing
 
+GitHub CI checks the SHA-256 of the published AP1 portable archive before extraction. It then verifies the bundled executables, DLLs and notices against the inventory. The Windows installer is built separately.
+
 [Station test checklist in French](docs/TESTS_STATION.md) · [AP1 binary inventory, notices and matching source archives](docs/AP1-INVENTORY.json)
 
 **WSJT-X AP1** is an unofficial fork of [WSJT-X Improved PLUS 3.2.0](https://sourceforge.net/projects/wsjt-x-improved/), distributed under GNU GPL v3. Thanks to Joe Taylor K1JT, Steve Franke K9AN, Bill Somerville G4WJS, Uwe Risse DG2YCB for Improved PLUS, and all contributors. F4NJU added UDP commands for replies, TX period, dial frequency and audio attenuation. These changes were recorded on September 3, 2026 and released in AP1 v1.0 on October 20, 2026.
