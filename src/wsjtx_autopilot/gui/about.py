@@ -6,6 +6,7 @@ from html import escape
 from pathlib import Path
 
 from PySide6.QtCore import QUrl
+from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import QTextBrowser
 
 from .station_tools import ToolDialog
@@ -20,7 +21,9 @@ class AboutDialog(ToolDialog):
         self.ref = commit if re.fullmatch("[a-f0-9]{7,40}", commit) else "main"
         self.version = parent._current_version
         self.browser = QTextBrowser()
-        self.browser.setOpenExternalLinks(True)
+        # QTextBrowser otherwise tries to render the local license directory as a document.
+        self.browser.setOpenLinks(False)
+        self.browser.anchorClicked.connect(QDesktopServices.openUrl)
         self.browser.setStyleSheet("QTextBrowser { background: #141c28; color: #e7edf5; border: 0; padding: 8px; }")
         self.body.addWidget(self.browser)
         self.footer()

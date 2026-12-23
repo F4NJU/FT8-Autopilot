@@ -1309,6 +1309,11 @@ def test_start_band_is_explicit_and_never_tunes_on_selection(monkeypatch):
 
 
 def test_initial_band_reaches_worker_and_about_switches_language(monkeypatch):
+    from PySide6.QtCore import QUrl
+    from PySide6.QtGui import QDesktopServices
+
+    opened = []
+    monkeypatch.setattr(QDesktopServices, "openUrl", opened.append)
     application = QApplication.instance() or QApplication([])
     window = MainWindow(preview=True)
     backend = BackendWorker(UserSettings())
@@ -1325,6 +1330,10 @@ def test_initial_band_reaches_worker_and_about_switches_language(monkeypatch):
         application.processEvents()
         dialog = window._about_dialog
         assert "Fork non officiel" in dialog.browser.toPlainText()
+        assert not dialog.browser.openLinks()
+        folder = QUrl.fromLocalFile("C:/Program Files/AutoPilot/_internal/licenses")
+        dialog.browser.anchorClicked.emit(folder)
+        assert opened == [folder]
         window.language.choose("en")
         assert "Unofficial fork" in dialog.browser.toPlainText()
         assert "WSJTX-AutoPilot-AP1-v1.0-source.zip" in dialog.browser.toHtml()
