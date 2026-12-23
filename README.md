@@ -16,7 +16,7 @@ FT8 AutoPilot choisit à qui répondre parmi les stations décodées par WSJT-X 
 
 En FT8, choisissez la bande de départ dès l’écran principal. Vous pouvez ensuite rester sur cette bande, laisser AutoPilot changer de bande selon l’activité ou rechercher des stations précises. Les carnets en ligne et les services DX sont facultatifs.
 
-**En développement pour la v1.0.20.** L’assistant de station, la reconnexion automatique et le bilan DXCC par bande sont disponibles dans les sources. Le téléchargement ci-dessus pointe vers la dernière version publiée.
+**Nouveautés de la [v1.0.20](https://github.com/F4NJU/FT8-Autopilot/releases/tag/v1.0.20)** · Assistant de station, reconnexion automatique et bilan DXCC par bande. Après une coupure, vérifiez la station avant de réarmer manuellement.
 
 > **AutoPilot démarre désarmé.** Une fois armé, il peut enchaîner plusieurs émissions. Vous restez responsable des émissions et du respect de la réglementation. Un spot Internet seul ne déclenche jamais d’appel.
 

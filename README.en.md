@@ -16,7 +16,7 @@ FT8 AutoPilot selects stations to reply to from the messages WSJT-X decodes and 
 
 In FT8, you can select a starting band from the main window. Stay on that band, let AutoPilot switch bands based on activity, or hunt for specific stations. Online logbooks and DX services are optional.
 
-**In development for v1.0.20.** Station setup, automatic reconnection and DXCC progress by band are available in the source tree. The download above points to the latest published release.
+**New in [v1.0.20](https://github.com/F4NJU/FT8-Autopilot/releases/tag/v1.0.20)** · Station setup, automatic reconnection and DXCC progress by band. After a disconnect, check the station before rearming manually.
 
 > **AutoPilot starts disarmed.** Once armed, it can initiate multiple transmissions in succession. You remain responsible for your transmissions and for complying with local regulations. An online spot alone never triggers a call.
 
