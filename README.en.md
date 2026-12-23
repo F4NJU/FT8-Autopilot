@@ -4,7 +4,7 @@
 
 **Windows · FT8 and FT4 · WSJT-X AP1 included · Français / English · WIP**
 
-[**Download the Windows installer**](https://github.com/F4NJU/FT8-Autopilot/releases/latest/download/WSJTX-AutoPilot-Setup.exe) · [Latest release and SHA-256 checksum](https://github.com/F4NJU/FT8-Autopilot/releases/latest) · [Changelog](CHANGELOG.md)
+[**Download the Windows installer**](https://github.com/F4NJU/FT8-Autopilot/releases/latest/download/FT8-AutoPilot-Setup.exe) · [Latest release and SHA-256 checksum](https://github.com/F4NJU/FT8-Autopilot/releases/latest) · [Changelog](CHANGELOG.md)
 
 The bundled engine is an unofficial fork of WSJT-X Improved PLUS. [Download the modified AP1 v1.0 source code](https://github.com/F4NJU/WSJTX-AutoPilot-AP1/releases/download/v1.0/WSJTX-AutoPilot-AP1-v1.0-source.zip) · [Credits and licenses](docs/THIRD_PARTY.md)
 
