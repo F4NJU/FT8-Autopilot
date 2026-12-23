@@ -137,7 +137,9 @@ class CtyDatResolver:
     def __init__(self, path: Path) -> None:
         self.path = path
         self._exact: dict[str, StationMetadata] = {}
-        self._prefixes: list[tuple[str, StationMetadata]] = []
+        # MQTT batches and Wavelog imports can contain thousands of calls.
+        self._prefixes: dict[str, StationMetadata] = {}
+        self._longest_prefix = 0
         if path.is_file():
             self._load(path)
 
@@ -146,8 +148,9 @@ class CtyDatResolver:
             exact = self._exact.get(normalized)
             if exact is not None:
                 return exact
-            for prefix, metadata in self._prefixes:
-                if normalized.startswith(prefix):
+            for size in range(min(self._longest_prefix, len(normalized)), 0, -1):
+                metadata = self._prefixes.get(normalized[:size])
+                if metadata is not None:
                     return metadata
         return StationMetadata()
 
@@ -188,8 +191,8 @@ class CtyDatResolver:
             if exact:
                 self._exact[value] = metadata
             else:
-                self._prefixes.append((value, metadata))
-        self._prefixes.sort(key=lambda item: len(item[0]), reverse=True)
+                self._prefixes.setdefault(value, metadata)
+                self._longest_prefix = max(self._longest_prefix, len(value))
 
 
 def _lookup_forms(callsign: str) -> tuple[str, ...]:

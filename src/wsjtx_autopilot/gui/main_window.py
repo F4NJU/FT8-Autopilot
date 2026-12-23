@@ -32,6 +32,7 @@ from wsjtx_autopilot.updates import UpdateRelease, feedback_issue_url, version_k
 from .activity_panel import ActivityPanelMixin
 from .adaptive_panel import AdaptivePanelMixin
 from .drive_profiles import ProfilesDialog
+from .dx import DxPanel
 from .hunt import HuntPanel, PskReporterMqttPoller, SpaceWeatherPoller, SpecialCallPoller, WavelogLotwPoller
 from .instruments import DecodeScale, UtcClock, symbol
 from .integrations import IntegrationPanelMixin
@@ -65,6 +66,8 @@ class MainWindow(
     ignore_requested = Signal(str)
     reset_adaptive_requested = Signal()
     reset_swr_safety_requested = Signal()
+    dx_mode_requested = Signal(str, str, str)
+    dx_log_received = Signal(object)
     hunt_requested = Signal(object, str)
     hunt_stop_requested = Signal()
     special_calls_updated_requested = Signal(object)
@@ -90,6 +93,10 @@ class MainWindow(
         self._ap1_available = False
         self._antenna_reset_available = False
         self._candidate_rows: dict[str, int] = {}
+        self._dx_poller = None
+        self._dx_retry = QTimer(self)
+        self._dx_retry.setSingleShot(True)
+        self._dx_retry.timeout.connect(self._start_pskreporter_mqtt)
         self._special_call_poller: SpecialCallPoller | None = None
         self._wavelog_lotw_poller: WavelogLotwPoller | None = None
         self._space_weather_poller: SpaceWeatherPoller | None = None
@@ -130,6 +137,9 @@ class MainWindow(
         self.ignore_requested.connect(self._worker.ignore_station)
         self.reset_adaptive_requested.connect(self._worker.reset_adaptive_strategy)
         self.reset_swr_safety_requested.connect(self._worker.reset_swr_safety)
+        self.dx_mode_requested.connect(self._worker.dx_mode)
+        self.dx_log_received.connect(self._worker.dx_log)
+        self._worker.dx_changed.connect(self.dx_panel.set_notice)
         self.hunt_requested.connect(self._worker.start_hunt)
         self.hunt_stop_requested.connect(self._worker.stop_hunt)
         self.special_calls_updated_requested.connect(self._worker.update_special_calls)
@@ -171,6 +181,7 @@ class MainWindow(
         self._restart_special_refresh_timer()
         self._wavelog_refresh_timer = QTimer(self)
         self._wavelog_refresh_timer.timeout.connect(self._refresh_wavelog_lotw)
+        self._wavelog_refresh_timer.timeout.connect(self._refresh_dx_if_used)
         self._restart_wavelog_refresh_timer()
         self._space_weather_refresh_timer = QTimer(self)
         self._space_weather_refresh_timer.setInterval(15 * 60_000)
@@ -408,7 +419,10 @@ class MainWindow(
         self._toggle_diagnostics(False)
         reply_layout.addWidget(diagnostics_panel)
         self.hunt_panel = HuntPanel(language=self.language)
+        self.dx_panel = DxPanel(self._settings, self.language, self.hunt_panel, self._preview)
         if not self._preview:
+            self.dx_panel.mode_requested.connect(self._change_dx)
+            self.dx_panel.refresh.connect(self._refresh_dx)
             self.hunt_panel.refresh_requested.connect(self._refresh_special_calls)
             self.hunt_panel.target_requested.connect(self._start_target_hunt)
             self.hunt_panel.hunt_all_requested.connect(self._start_all_hunt)
@@ -421,7 +435,7 @@ class MainWindow(
         cq_layout.addWidget(cq_message, 1)
         self.operation_tabs = QTabWidget()
         self.operation_tabs.addTab(reply_page, symbol("reply"), "Réponses")
-        self.operation_tabs.addTab(self.hunt_panel, symbol("hunt"), "Chasse DX")
+        self.operation_tabs.addTab(self.dx_panel, symbol("hunt"), "Chasse DX")
         self.operation_tabs.addTab(cq_page, symbol("station"), "CQ")
         self.operation_tabs.setCornerWidget(reply_options, Qt.Corner.TopRightCorner)
         self.operation_tabs.currentChanged.connect(lambda index: reply_options.setVisible(index == 0))
@@ -457,6 +471,7 @@ class MainWindow(
         self._update_reply_mode_summary()
         self._translate_activity()
         self.hunt_panel.translate_activity()
+        self.dx_panel.translate()
         if self._last_qso:
             self._display_contact(*self._last_qso)
         if self._available_update and self.update_button.property("available") and self.update_button.isEnabled():
@@ -597,6 +612,12 @@ class MainWindow(
                 report.close()
         self._store.save(settings)
         self._settings = settings
+        if changed & {"wavelog_api_url", "wavelog_api_token", "autolog_wave_profile", "local_callsign"}:
+            self.dx_panel.set_log(None)
+            self.dx_log_received.emit(None)
+            self._refresh_dx_if_used()
+        if restoring:
+            self.dx_panel.load(settings)
         if restoring and (profiles := self.findChild(ProfilesDialog)):
             profiles.close()
         if changed & (LOG_FIELDS | {"local_callsign", "wavelog_api_url", "wavelog_api_token", "udp_port", "wsjtx_log_path"}):
@@ -631,10 +652,17 @@ class MainWindow(
                 self._refresh_wavelog_lotw()
             self.statusBar().showMessage("Filtres de réponse mis à jour.", 5000)
         else:
+            self.dx_panel.set_mode("stop")
+            self._update_reply_mode_summary()
+            if self._pskreporter_mqtt:
+                self._pskreporter_mqtt.dx_enabled = False
+            self._dx_retry.stop()
             self.hunt_panel.set_hunting(False)
             self.hunt_stop_requested.emit()
             set_file_log_level(settings.logging_level)
             self.apply_settings_requested.emit(settings)
+            if self.dx_panel.state == "ready":
+                self.dx_log_received.emit(self.dx_panel.log)
             self._restart_special_refresh_timer()
             self._restart_wavelog_refresh_timer()
             self._refresh_special_calls()
@@ -644,13 +672,13 @@ class MainWindow(
 
     def _reconcile_reply_pollers(self, previous: UserSettings) -> None:
         settings = self._settings
-        needs_mqtt = settings.pskreporter_mqtt_enabled or settings.wavelog_unconfirmed_dxcc_only
+        needs_mqtt = self.dx_panel.running or settings.pskreporter_mqtt_enabled or settings.wavelog_unconfirmed_dxcc_only
         was_mqtt = previous.pskreporter_mqtt_enabled or previous.wavelog_unconfirmed_dxcc_only
         if needs_mqtt and (not was_mqtt or self._pskreporter_mqtt is None):
             self._start_pskreporter_mqtt()
         elif needs_mqtt and self._pskreporter_mqtt is not None:
             self._pskreporter_mqtt.set_discovery_bands(self._unconfirmed_dxcc_discovery_bands())
-        elif not needs_mqtt and was_mqtt:
+        elif not needs_mqtt and (was_mqtt or self._pskreporter_mqtt is not None):
             self._stop_pskreporter_mqtt()
         if settings.prioritize_favorable_path_in_reply and not previous.prioritize_favorable_path_in_reply:
             self._refresh_space_weather()
@@ -693,6 +721,9 @@ class MainWindow(
         self._special_refresh_timer.stop()
         self._wavelog_refresh_timer.stop()
         self._space_weather_refresh_timer.stop()
+        self._dx_retry.stop()
+        if self._dx_poller is not None:
+            self._dx_poller.requestInterruption()
         self._stop_pskreporter_mqtt()
         if self._special_call_poller is not None and self._special_call_poller.isRunning():
             self._special_call_poller.requestInterruption()
@@ -719,6 +750,8 @@ class MainWindow(
             self._update_check_poller.wait(9_000)
         if self._update_download_poller is not None and self._update_download_poller.isRunning():
             self._update_download_poller.wait(22_000)
+        if self._dx_poller is not None:
+            self._dx_poller.wait(9000)
         self.stop_requested.emit()
         if not self._thread.wait(8_000):
             # Do not hide the window while a radio-owning backend is still
@@ -732,6 +765,7 @@ class MainWindow(
             name
             for name, poller in (
                 ("MQTT", self._pskreporter_mqtt),
+                ("Wavelog DX", self._dx_poller),
                 ("indicatifs spéciaux", self._special_call_poller),
                 ("Wavelog", self._wavelog_lotw_poller),
                 ("NOAA", self._space_weather_poller),

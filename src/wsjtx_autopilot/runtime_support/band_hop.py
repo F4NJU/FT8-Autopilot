@@ -181,6 +181,10 @@ class BandHopMixin:
             return None, ("Réglage du poste en cours", "")
         if self._hunt_active:
             return None, ("Rotation suspendue · Hunt", "")
+        dx = self.engine.dx
+        if dx.running and dx.listening and dx.started:
+            left = max(0, ceil(60 - (now - dx.started).total_seconds()))
+            return None, ("Écoute DX · {}", f"{dx.listening.callsign} · {left} s")
         timed = self._timed_band_hopping_enabled()
         activity = self.config.automatic_band_hopping_enabled and self.config.adaptive_operation_enabled
         if not timed and not activity:

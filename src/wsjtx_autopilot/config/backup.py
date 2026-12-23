@@ -57,7 +57,10 @@ def read_backup(path: Path) -> tuple[UserSettings, str]:
     raw = _unprotect(data[len(_HEADER):])
     payload = json.loads(raw)
     values = payload["settings"]
-    if set(values) != {field.name for field in fields(UserSettings)}:
+    expected = {field.name for field in fields(UserSettings)}
+    # v1.0.16 has the same authenticated envelope, without DX preferences.
+    legacy = set(values) == expected - {"dx_targets", "dx_order"}
+    if not legacy and set(values) != expected:
         raise ValueError("incompatible preferences")
     for key in ("preferred_continents", "preferred_dxcc", "blacklist"):
         values[key] = set(values[key])
@@ -67,6 +70,12 @@ def read_backup(path: Path) -> tuple[UserSettings, str]:
     settings = UserSettings(**values)
     settings.normalize()
     language = payload["language"]
-    if _payload(settings, language) != raw:
+    canonical = _payload(settings, language)
+    if legacy:
+        previous = json.loads(canonical)
+        for key in ("dx_targets", "dx_order"):
+            del previous["settings"][key]
+        canonical = json.dumps(previous, sort_keys=True, allow_nan=False).encode("utf-8")
+    if canonical != raw:
         raise ValueError("inconsistent preferences")
     return settings, language

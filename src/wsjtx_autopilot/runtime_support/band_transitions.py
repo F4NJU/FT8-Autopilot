@@ -143,7 +143,7 @@ class BandTransitionMixin:
         assert self.ftx1_band_drive is not None
         if pending.band.lower() not in self.ftx1_band_drive.profiles:
             self._pending_ftx1_band_change = None
-            if pending.source == "forced":
+            if pending.source in ("forced", "dx"):
                 self._block_for_unready_band_drive(pending, "no saved destination drive profile")
                 return
             self.ftx1_band_drive.apply_profile(pending.band, self.current_tx_audio_attenuation)
@@ -160,11 +160,11 @@ class BandTransitionMixin:
         applied = self.ftx1_band_drive.apply_profile(
             pending.band,
             self.current_tx_audio_attenuation,
-            force_attenuation=pending.source == "forced",
+            force_attenuation=pending.source in ("forced", "dx"),
         )
         if not applied:
             profile = self.ftx1_band_drive.profiles[pending.band.lower()]
-            if pending.source == "forced" or self.ftx1_band_drive.anomalous(pending.band, profile.tx_audio_attenuation):
+            if pending.source in ("forced", "dx") or self.ftx1_band_drive.anomalous(pending.band, profile.tx_audio_attenuation):
                 self._block_for_unready_band_drive(pending, "destination drive profile could not be applied")
                 return
             self._finish_band_change(pending, self.status.period, now)
@@ -208,6 +208,11 @@ class BandTransitionMixin:
             self._band_resume_at = now + timedelta(seconds=period_seconds or 15)
             self._band_resume_band = pending.band
             LOGGER.info("[BAND] SWR recovery confirmed=%s without retune", pending.band)
+            return
+        if pending.source == "dx":
+            self._start_forced_band_hop_dwell(pending.band, now)
+            self._band_resume_at = now + timedelta(seconds=period_seconds or 15)
+            self._band_resume_band = pending.band
             return
         if self._begin_atu100_tune_after_band_change(pending, now):
             return

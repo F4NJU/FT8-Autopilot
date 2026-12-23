@@ -108,12 +108,13 @@ class PskReporterMqttPoller(QThread):
 
     Exact special-call subscriptions are low-volume.  Band discovery is a
     global feed, so it is deliberately reduced before crossing into Qt: the
-    engine receives at most one discovery sample every two seconds.  This
-    keeps CAT/SWR polling responsive even during busy FT8 periods.
+    legacy watcher receives one sample every two seconds. Mixed DX uses
+    bounded batches of unique transmitters, never a GUI event per reception.
     """
 
     spot_received = Signal(object)
     discovery_spot_received = Signal(object)
+    dx_batch = Signal(object)
     state_changed = Signal(str)
 
     def __init__(self, callsigns: object = (), discovery_bands: object = ()) -> None:
@@ -122,6 +123,7 @@ class PskReporterMqttPoller(QThread):
         self._callsigns = self._normalize_callsigns(callsigns)
         self._discovery_bands = self._normalize_bands(discovery_bands)
         self._generation = 0
+        self.dx_enabled = False
 
     def set_callsigns(self, callsigns: object) -> None:
         normalized = self._normalize_callsigns(callsigns)
@@ -177,23 +179,25 @@ class PskReporterMqttPoller(QThread):
         try:
             raw = socket.create_connection((PSK_REPORTER_HOST, PSK_REPORTER_TLS_PORT), timeout=10)
             sock = ssl.create_default_context().wrap_socket(raw, server_hostname=PSK_REPORTER_HOST)
-            sock.settimeout(0.25)
             client_id = f"wsjtx-autopilot-{uuid4().hex[:12]}".encode()
             _mqtt_send(sock, 0x10, _mqtt_utf8(b"MQTT") + b"\x04\x02\x00<" + _mqtt_utf8(client_id))
             packet_type, _payload = _mqtt_read(sock, timeout=5)
             if packet_type != 0x20 or len(_payload) != 2 or _payload[1] != 0:
                 raise OSError("connexion MQTT refusée")
+            sock.settimeout(0.25)
             generation = -1
             packet_id = 0
             subscribed: set[str] = set()
             last_ping = time.monotonic()
-            last_discovery_emit = 0.0
+            last_discovery_emit = last_batch = 0.0
+            batch = {}
             pending_discovery: PskReporterSpot | None = None
             self.state_changed.emit("MQTT PSK Reporter connecté")
             while not self.isInterruptionRequested():
                 current_generation, callsigns, discovery_bands = self._subscription_snapshot()
                 if current_generation != generation:
                     generation = current_generation
+                    batch.clear()
                     desired = {subscription_topic(callsign) for callsign in callsigns}
                     desired.update(band_subscription_topic(band) for band in discovery_bands)
                     for topic in sorted(subscribed - desired):
@@ -221,7 +225,17 @@ class PskReporterMqttPoller(QThread):
                             self.spot_received.emit(spot)
                         if spot.band in discovery_bands:
                             pending_discovery = spot
+                            if self.dx_enabled:
+                                key = spot.callsign
+                                if key in batch or len(batch) < 512:
+                                    if key not in batch or spot.observed_at > batch[key].observed_at:
+                                        batch[key] = spot
                 now = time.monotonic()
+                if batch and now - last_batch >= 0.5:
+                    if self.dx_enabled:
+                        self.dx_batch.emit(tuple(batch.values()))
+                    batch.clear()
+                    last_batch = now
                 if pending_discovery is not None and now - last_discovery_emit >= 2.0:
                     self.discovery_spot_received.emit(pending_discovery)
                     pending_discovery = None

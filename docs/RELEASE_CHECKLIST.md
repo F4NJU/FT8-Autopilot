@@ -118,3 +118,14 @@ fichiers ci-dessus et des notes reprenant les changements réellement validés.
 - [ ] Sur une émission normale, comparer les relevés Hamlib au poste. Un pic bref d’ALC ne doit pas provoquer la correction accélérée. Tester la saturation prolongée, le défaut de confirmation AP1 et la perte du PTT uniquement en simulation.
 - [ ] Désarmé et en réception, sauvegarder les réglages, modifier une préférence anodine, restaurer sur le même compte Windows et vérifier la préférence, la langue, les profils et le maintien du désarmement. Vérifier la présence de la copie de secours.
 - [ ] Exporter le ZIP anonymisé. Vérifier les trois fichiers JSON et l’absence de journaux bruts, de clés, d’indicatifs et de chemins. Ne pas partager le fichier privé .ft8backup.
+
+
+### v1.0.17 WIP — Chasse DX et QSL
+
+- [ ] Désarmé, ouvrir Chasse DX et vérifier le profil Wavelog ainsi que le nombre de QSL en attente.
+- [ ] Vérifier une fiche QRZ, saisir une date et une note, relancer et vérifier leur conservation.
+- [ ] Après une confirmation réelle, actualiser et vérifier le retrait de l’indicatif.
+- [ ] Choisir une cible, vérifier la liste des bandes autorisées, les profils de puissance et AP1 avant d’armer.
+- [ ] Surveiller la fin complète d’un QSO avant la bascule. Vérifier la fréquence, le profil et l’absence d’accord automatique.
+- [ ] Sans décodage de la cible, contrôler la reprise à 60 s puis les 5 min sans nouvelle bascule pour ce même indicatif.
+- [ ] Vérifier la priorité des appels directs, le trafic normal, Pause, Reprendre et Arrêter.

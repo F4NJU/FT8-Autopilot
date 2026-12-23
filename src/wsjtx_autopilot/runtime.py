@@ -632,6 +632,11 @@ class AutopilotRuntime(
                 session.context.wsjtx_revision = packet.revision
                 session.context.ap1_controls_available = self.ap1_controls_available
         elif isinstance(packet, TxAudioAttenuationStatePacket):
+            if (self._pending_ftx1_profile_apply and self._pending_ftx1_profile_apply.source == "dx"
+                    and (packet.header.instance_id != self._pending_ftx1_profile_apply.instance_id
+                         or (isinstance(self.control, WsjtxUdpControl)
+                             and not self.control.accepts_endpoint(packet.header.instance_id, endpoint)))):
+                return None
             self._observe_tx_audio_attenuation(packet.attenuation, now)
             self._finish_pending_ftx1_profile_apply(now)
             self._complete_pending_ftx1_band_change(now)
@@ -779,11 +784,12 @@ class AutopilotRuntime(
         self._run_pending_atu100_tune(now)
         if self._hunt_active:
             self._run_hunt(now)
-        else:
-            if self._unconfirmed_dxcc_follow_enabled:
-                self._run_unconfirmed_dxcc_watch(now)
-            else:
-                self._run_reply_rare_watch(now)
+        elif not self._run_dx_watch(now):
+            if not self.engine.dx.active:
+                if self._unconfirmed_dxcc_follow_enabled:
+                    self._run_unconfirmed_dxcc_watch(now)
+                else:
+                    self._run_reply_rare_watch(now)
             self._run_forced_band_hop(now)
             if self._pending_watchdog_halt is None and not self._band_transition_pending():
                 self._run_adaptive(now)
@@ -832,6 +838,9 @@ class AutopilotRuntime(
             packet.delta_frequency,
             packet.message,
         )
+        dx = self.engine.dx
+        if dx.running and (packet.header.instance_id != self.status.instance_id or self._band_transition_pending()):
+            return None
         mode = self._automation_mode(packet.mode)
         if packet.is_new and mode is not None:
             self.engine.note_decode_arrival(
@@ -1012,7 +1021,7 @@ class AutopilotRuntime(
             if not terminal_progress and session.state is not QsoState.IDLE and session.remote_callsign == parsed.sender:
                 if self.finalization.begin(event, now):
                     self.last_qso_notice = f"QSO complete - final confirmation {parsed.sender}"
-        if self._try_rare_reply_from_decode(event, now):
+        if not self.engine.dx.active and self._try_rare_reply_from_decode(event, now):
             return None
         remote_cq = self.engine.remote_cq_during_attempt(event, now)
         if remote_cq is not None:
@@ -1117,6 +1126,8 @@ class AutopilotRuntime(
             LOGGER.info("[HUNT] CQ ignored station=%s reason=not selected special target", parsed.sender)
             return None
         candidate = self.engine.observe(event, now)
+        if candidate and mode == "FT8" and dx.priority(parsed.sender)[0]:
+            dx.local(parsed.sender, now)
         if parsed.kind in {MessageKind.CQ, MessageKind.QRZ} and packet.header.instance_id == self.status.instance_id:
             worked = bool(
                 self.worked_service is not None

@@ -7,6 +7,7 @@ from wsjtx_autopilot.config import AppConfig
 from wsjtx_autopilot.worked.bands import BandResolver
 
 from .cq import CqEligibility
+from .dx_hunt import DxHunt
 from .models import (
     ActionKind,
     ActionOutcome,
@@ -78,6 +79,7 @@ class DecisionEngine:
         self._candidate_window: CandidateWindow | None = None
         self._stations_busy_in_period: dict[str, BusyStation] = {}
         self._worked_lookup = worked_lookup
+        self.dx = DxHunt(scorer.dxcc_resolver if scorer else None)
         self._scorer = scorer
         self._event_listeners: list[Callable[[EngineEvent], None]] = []
         if event_sink is not None:
@@ -86,6 +88,28 @@ class DecisionEngine:
             StationProfile(config.local_callsign),
             respond_to_cq_dx=config.respond_to_cq_dx,
         )
+
+    def dx_remote_allowed(self, call, frequency, now):
+        if self.cooldown_for(call, now) or call == self.config.local_callsign.upper():
+            return False
+        if self._scorer and not self._scorer.dx_remote_allowed(call, now):
+            return False
+        if self._worked_lookup and not (self._scorer.preferences.allow_dupes if self._scorer else self.config.allow_dupes):
+            return not self._worked_lookup(call, frequency, now).duplicate
+        return True
+
+    def dx_local_priority(self, now):
+        if not self.dx.running:
+            return False
+        return any(
+            now - item.event.observed_at <= timedelta(seconds=self.config.stale_decode_seconds)
+            and (item.kind is CandidateKind.DIRECT_CALLER or self.dx.priority(item.station)[0])
+            for item in self._candidates.values()
+        )
+
+    def _selection_key(self, candidate):
+        rank = self.dx.priority(candidate.station)[0] if candidate.event.mode == "FT8" else 0
+        return rank, candidate.score, -candidate.event.observed_at.timestamp()
 
     def observe(
         self,
@@ -451,8 +475,8 @@ class DecisionEngine:
             )
             return None
         forced_direct = [candidate for candidate in direct if candidate.force_priority]
-        if forced_direct:
-            pool = forced_direct
+        if forced_direct or (direct and self.dx.running):
+            pool = forced_direct or direct
             reason = "direct caller"
         elif direct:
             pool = viable
@@ -460,7 +484,9 @@ class DecisionEngine:
         else:
             pool = viable
             reason = "CQ candidate"
-        selected = max(pool, key=lambda candidate: (candidate.score, -candidate.event.observed_at.timestamp()))
+        selected = max(pool, key=self._selection_key)
+        if selected.event.mode == "FT8" and self.dx.priority(selected.station)[0]:
+            self.dx.local(selected.station, now)
         selected_was_pending = selected.station in self._pending_candidate_stations
         reason = (
             "PENDING_DIRECT_CALL"
@@ -921,9 +947,10 @@ class DecisionEngine:
         if window is None:
             return
         previous = window.provisional
-        forced = [item for item in self._candidates.values() if item.force_priority]
+        forced = [item for item in self._candidates.values()
+                  if (item.kind is CandidateKind.DIRECT_CALLER if self.dx.running else item.force_priority)]
         pool = forced or list(self._candidates.values())
-        provisional = max(pool, key=lambda item: (item.score, -item.event.observed_at.timestamp()))
+        provisional = max(pool, key=self._selection_key)
         window.provisional = provisional
         if (
             previous is not None
@@ -946,9 +973,10 @@ class DecisionEngine:
         if not candidates:
             window.provisional = None
             return
-        forced = [candidate for candidate in candidates if candidate.force_priority]
+        forced = [item for item in candidates
+                  if (item.kind is CandidateKind.DIRECT_CALLER if self.dx.running else item.force_priority)]
         pool = forced or candidates
-        window.provisional = max(pool, key=lambda item: (item.score, -item.event.observed_at.timestamp()))
+        window.provisional = max(pool, key=self._selection_key)
 
     @staticmethod
     def _log_direct_rejected(station: str, blocker: str) -> None:

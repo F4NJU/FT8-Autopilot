@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import re
 from datetime import datetime, timedelta
 
 from wsjtx_autopilot.engine.propagation import mqtt_path_probability
@@ -15,6 +16,87 @@ _MINIMUM_DXCC_MQTT_PATH_PROBABILITY = 55
 
 
 class HuntMixin:
+    def note_dx_spot(self, spot, now):
+        dx = self.engine.dx
+        if not dx.running or spot.observed_at.tzinfo is None:
+            return False
+        dx.prune(now, self.config.pskreporter_mqtt_spot_max_age_seconds)
+        call, band = spot.callsign, spot.band
+        age = (now - spot.observed_at).total_seconds()
+        if (not re.fullmatch(r"[A-Z0-9/]{3,24}", call) or not any(c.isdigit() for c in call)
+                or not 0 <= age <= self.config.pskreporter_mqtt_spot_max_age_seconds
+                or band not in self.config.allowed_auto_hop_bands or band in self._swr_excluded_bands
+                or (spot.frequency_hz is not None and BandResolver().resolve(spot.frequency_hz) != band)
+                or dx.cooldown.get(call, now) > now or not dx.priority(call)[0]):
+            return False
+        previous = dx.spots.get(call)
+        if previous and previous.observed_at >= spot.observed_at:
+            return False
+        dx.spots[call] = spot
+        return True
+
+    def _run_dx_watch(self, now):
+        """Hold rotation, never the local decision engine, during a DX listen."""
+        dx = self.engine.dx
+        if not dx.running or self.status.mode != "FT8" or not getattr(self.control, "armed", False):
+            if dx.listening:
+                dx.clear_watch()
+            return False
+        current = BandResolver().resolve(self.status.dial_frequency) if self.status.dial_frequency else None
+        if not current:
+            return False
+        if dx.listening:
+            spot = dx.listening
+            if self._band_transition_pending():
+                return True
+            if current != spot.band or current in self._swr_excluded_bands or not dx.priority(spot.callsign)[0]:
+                dx.finish(now)
+                dx.notice = None
+                return False
+            if dx.started is None:
+                dx.started = now
+            if now - dx.started < timedelta(minutes=1):
+                return True
+            dx.finish(now)
+            dx.notice = ("timeout", spot.callsign, "", now)
+            if self._timed_band_hopping_enabled():
+                self._forced_band_hop_pending_band = self._next_forced_band_hop_band()
+            return self.engine.dx_local_priority(now)
+
+        if self.engine.dx_local_priority(now):
+            return True
+        if not self._forced_band_hop_safe():
+            return False
+        dx.prune(now, self.config.pskreporter_mqtt_spot_max_age_seconds)
+        choices = []
+        for call, spot in dx.spots.items():
+            if (not 0 <= (now - spot.observed_at).total_seconds() <= self.config.pskreporter_mqtt_spot_max_age_seconds
+                    or spot.band == current or spot.band in self._swr_excluded_bands
+                    or spot.band not in self.config.allowed_auto_hop_bands):
+                continue
+            rank, reason = dx.priority(call)
+            if rank:
+                choices.append((rank, spot.observed_at, call, reason))
+        for _, _, call, reason in sorted(choices, reverse=True):
+            spot = dx.spots[call]
+            frequency = self._remote_spot_frequency(spot, spot.band)
+            if not frequency or not self.engine.dx_remote_allowed(call, frequency, now):
+                dx.spots.pop(call, None)
+                continue
+            if (self.ftx1_band_drive is not None or self.config.ftx1_auto_apply_band_profiles) and (
+                    not self.config.ftx1_auto_apply_band_profiles or self.ftx1_band_drive is None
+                    or spot.band not in self.ftx1_band_drive.profiles
+                    or self.ftx1_band_drive.anomalous(spot.band, self.ftx1_band_drive.profiles[spot.band].tx_audio_attenuation)
+                    or not self.ap1_controls_available or self.current_tx_audio_attenuation is None):
+                dx.notice = ("profile", call, spot.band, spot.observed_at)
+                continue
+            if self._request_band_change(spot.band, frequency, now, "dx"):
+                dx.listening = spot
+                dx.notice = ("listen", call, reason, spot.observed_at)
+                LOGGER.info("[DX] PSK Reporter target=%s reason=%s band=%s", call, reason, spot.band)
+            return True
+        return False
+
     def configure_hunt(self, activities: object, manual_target: str = "") -> bool:
         allowed = set(self.config.allowed_auto_hop_bands)
         targets = self._rare_targets_from_activities(activities)

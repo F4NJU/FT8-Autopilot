@@ -369,7 +369,7 @@ class SwrRecoveryMixin:
             self.pending_tx_audio_attenuation = None
             self._tx_audio_attenuation_deadline = None
             self._pending_alc_profile_band = None
-            if pending_band_change is not None and pending_band_change.source == "forced":
+            if pending_band_change is not None and pending_band_change.source in ("forced", "dx"):
                 self._pending_ftx1_profile_apply = None
                 self._block_for_unready_band_drive(pending_band_change, f"TX attenuation {requested} was not confirmed")
                 return

@@ -45,6 +45,7 @@ class BackendWorker(QObject):
     qso_changed = Signal(str, str, str, str, int, int, int, int, str)
     ftx1_band_profiles_changed = Signal(object)
     hunt_changed = Signal(bool, str)
+    dx_changed = Signal(object)
     rare_station_worked = Signal(str, str)
     session_qso_logged = Signal(object)
     logbook_qso = Signal(object, str)
@@ -72,6 +73,7 @@ class BackendWorker(QObject):
         self._last_reported_armed = False
         self._last_swr_safety_notice = ""
         self._last_reported_hunt_active = False
+        self._last_dx_notice = None
         self._last_diagnostics: dict[str, object] | None = None
         self._discord_presence: DiscordPresencePublisher | None = None
         self._special_calls: set[str] = set()
@@ -208,6 +210,7 @@ class BackendWorker(QObject):
             self._scorer.update_special_calls(self._special_calls)
         if self._runtime is not None:
             self._runtime.set_reply_rare_targets(activities)
+            self._runtime.engine.dx.special = self._special_calls
 
     @Slot(bool, bool)
     def set_reply_rare_tracking(self, enabled: bool, priority: bool) -> None:
@@ -238,7 +241,9 @@ class BackendWorker(QObject):
     def set_rare_stations_only(self, enabled: bool) -> None:
         self._settings.rare_stations_only = bool(enabled)
         if self._scorer is not None:
-            self._scorer.preferences.rare_stations_only = bool(enabled)
+            self._scorer.preferences.rare_stations_only = bool(enabled) and not (
+                self._runtime and self._runtime.engine.dx.running
+            )
         LOGGER.info("[REPLY] rare stations only=%s", bool(enabled))
 
     @Slot(bool)
@@ -335,6 +340,35 @@ class BackendWorker(QObject):
     def reset_all_ftx1_band_profiles(self) -> None:
         self.profile_result.emit(bool(self._runtime and self._runtime.reset_all_ftx1_band_profiles()))
 
+    @Slot(object)
+    def dx_spots(self, spots):
+        if self._runtime and self._runtime.engine.dx.running:
+            now = datetime.now(timezone.utc)
+            for spot in spots:
+                self._runtime.note_dx_spot(spot, now)
+
+    @Slot(object)
+    def dx_log(self, log):
+        if self._runtime:
+            self._runtime.engine.dx.sync(log)
+
+    @Slot(str, str, str)
+    def dx_mode(self, mode, targets, order):
+        if not self._runtime:
+            return
+        dx = self._runtime.engine.dx
+        if mode == "start" and self._runtime._hunt_active:
+            self.stop_hunt()
+        if mode == "pause":
+            dx.paused = True
+            dx.clear_watch()
+        else:
+            dx.configure(mode == "start", targets, order)
+            dx.special = self._special_calls
+        if self._scorer:
+            self._scorer.preferences.rare_stations_only = self._settings.rare_stations_only and not dx.running
+        self._last_dx_notice = None
+
     @Slot(object, str)
     def start_hunt(self, activities: object, manual_target: str = "") -> None:
         if self._runtime is None:
@@ -417,6 +451,10 @@ class BackendWorker(QObject):
                 if self._scorer is not None:
                     self._scorer.update_local_grid(self._runtime.status.local_grid)
                 self.status_changed.emit(StatusView.from_status(self._runtime.status))
+        notice = self._runtime.engine.dx.notice
+        if notice != self._last_dx_notice:
+            self._last_dx_notice = notice
+            self.dx_changed.emit(notice)
         safety_notice = self._runtime.last_qso_notice
         if safety_notice.startswith("SWR SAFETY") and safety_notice != self._last_swr_safety_notice:
             self._last_swr_safety_notice = safety_notice

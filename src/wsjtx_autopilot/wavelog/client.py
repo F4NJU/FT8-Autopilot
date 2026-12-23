@@ -59,8 +59,8 @@ class WavelogV2Client:
                 if callsign:
                     callsigns.add(callsign)
             meta = payload.get("meta")
-            current_page = int(meta.get("current_page", page)) if isinstance(meta, dict) else page
-            last_page = int(meta.get("last_page", current_page)) if isinstance(meta, dict) else current_page
+            current_page = int(meta.get("current_page", meta.get("page", page))) if isinstance(meta, dict) else page
+            last_page = int(meta.get("last_page", meta.get("total_pages", current_page))) if isinstance(meta, dict) else current_page
             if current_page >= last_page or not rows:
                 return callsigns
             page += 1

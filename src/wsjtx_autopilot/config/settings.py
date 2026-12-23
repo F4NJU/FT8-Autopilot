@@ -132,6 +132,8 @@ class UserSettings:
     autolog_adif_path: str = ""
     wavelog_lotw_refresh_minutes: int = 60
     wavelog_unconfirmed_dxcc_only: bool = False
+    dx_targets: str = ""
+    dx_order: str = "personal,dxcc,special"
     logging_level: str = "normal"
 
     def normalize(self) -> None:
@@ -161,6 +163,9 @@ class UserSettings:
             value = getattr(self, name)
             setattr(self, name, value if type(value) is int and 0 <= value <= 2147483647 else 0)
         self.wavelog_lotw_refresh_minutes = max(5, min(24 * 60, int(self.wavelog_lotw_refresh_minutes)))
+        self.dx_targets = self.dx_targets.strip().upper() if isinstance(self.dx_targets, str) else ""
+        if not isinstance(self.dx_order, str) or sorted(self.dx_order.split(",")) != ["dxcc", "personal", "special"]:
+            self.dx_order = "personal,dxcc,special"
         self.wavelog_unconfirmed_dxcc_only = self.wavelog_unconfirmed_dxcc_only is True
         self.exclude_previously_worked_calls = self.exclude_previously_worked_calls is True
         self.ignore_minutes = max(1, int(self.ignore_minutes))

@@ -111,6 +111,9 @@ class CandidateScorer:
         entity = metadata.primary_prefix.strip().upper()
         return bool(entity and entity not in confirmed)
 
+    def dx_remote_allowed(self, call, now):
+        return call not in self.preferences.blacklist and self._ignored_until.get(call, now) <= now
+
     def ignore_station(self, station: str, until: datetime) -> None:
         self._ignored_until[station.strip().upper()] = until
 

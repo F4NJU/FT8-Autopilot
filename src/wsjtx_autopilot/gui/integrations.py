@@ -2,12 +2,82 @@
 
 from __future__ import annotations
 
+import sqlite3
+from copy import deepcopy
+
 from wsjtx_autopilot.config import AppPaths
 
+from .dx import DxPoller, Notes
 from .hunt import PskReporterMqttPoller, SpaceWeatherPoller, SpecialCallPoller, WavelogLotwPoller
 
 
 class IntegrationPanelMixin:
+    def _change_dx(self, mode):
+        panel = self.dx_panel
+        if mode == "start":
+            new = deepcopy(self._settings)
+            new.dx_targets = panel.targets.text()
+            new.dx_order = panel.order.currentData()
+            try:
+                self._store.save(new)
+            except OSError:
+                self.statusBar().showMessage(self.language("Sauvegarde des priorités impossible."), 6000)
+                return
+            self._settings = new
+            panel.load(new)
+            if panel.state != "loading":
+                self._refresh_dx()
+        self._dx_retry.stop()
+        panel.set_mode(mode)
+        self._update_reply_mode_summary()
+        self.dx_mode_requested.emit(mode, self._settings.dx_targets, self._settings.dx_order)
+        if self._pskreporter_mqtt:
+            self._pskreporter_mqtt.dx_enabled = panel.running
+        self._reconcile_reply_pollers(self._settings)
+
+    def _refresh_dx_if_used(self):
+        if self.dx_panel.running or self.dx_panel.currentIndex() == 2 or self.dx_panel.log is not None:
+            self._refresh_dx()
+
+    def _refresh_dx(self):
+        panel = self.dx_panel
+        if self._dx_poller is not None or self._preview or self.logbooks.closing:
+            return
+        if not self._settings.wavelog_api_url or not self._settings.wavelog_api_token:
+            panel.state = "missing"
+            panel.render()
+            return
+        panel.state = "loading"
+        panel.feedback.setProperty("editError", False)
+        panel.render()
+        self._dx_poller = DxPoller(deepcopy(self._settings))
+        self._dx_poller.finished.connect(self._dx_done)
+        self._dx_poller.finished.connect(self._dx_poller.deleteLater)
+        self._dx_poller.start()
+
+    def _dx_done(self):
+        poller, self._dx_poller = self._dx_poller, None
+        if self.logbooks.closing:
+            return
+        s = self._settings
+        if any(getattr(poller.settings, k) != getattr(s, k) for k in (
+                "local_callsign", "wavelog_api_url", "wavelog_api_token", "autolog_wave_profile")):
+            self._refresh_dx_if_used()
+            return
+        log = poller.result
+        panel = self.dx_panel
+        if log is not None:
+            notes = Notes(self._store.path.with_name("qsl-notes.sqlite3"), s.wavelog_api_url, log.profile, s.local_callsign)
+            try:
+                panel.set_log(log, notes)
+            except sqlite3.Error:
+                panel.set_log(None)
+                log = None
+        if log is None:
+            panel.state = "error"
+            panel.render()
+        self.dx_log_received.emit(log)
+
     def _restart_special_refresh_timer(self) -> None:
         interval_ms = max(5, self._settings.special_calls_refresh_minutes) * 60_000
         self._special_refresh_timer.setInterval(interval_ms)
@@ -112,11 +182,13 @@ class IntegrationPanelMixin:
 
     def _update_reply_mode_summary(self) -> None:
         enabled: list[str] = []
-        if self._settings.prioritize_special_calls_in_reply:
+        if self.dx_panel.running:
+            enabled.append("Chasse DX")
+        elif self._settings.prioritize_special_calls_in_reply:
             enabled.append("Priorité rares")
-        if self._settings.rare_stations_only:
+        if self._settings.rare_stations_only and not self.dx_panel.running:
             enabled.append("Rares uniquement")
-        if self._settings.wavelog_unconfirmed_dxcc_only:
+        if self._settings.wavelog_unconfirmed_dxcc_only and not self.dx_panel.running:
             enabled.append("DXCC LoTW")
         if self._settings.prioritize_favorable_path_in_reply:
             enabled.append("Chemin favorable")
@@ -127,12 +199,13 @@ class IntegrationPanelMixin:
         )
 
     def _unconfirmed_dxcc_discovery_bands(self) -> tuple[str, ...]:
-        if not self._settings.wavelog_unconfirmed_dxcc_only:
+        if not self._settings.wavelog_unconfirmed_dxcc_only and not self.dx_panel.running:
             return ()
         return tuple(self._settings.allowed_auto_hop_bands)
 
     def _start_pskreporter_mqtt(self) -> None:
         if self._pskreporter_mqtt is not None and self._pskreporter_mqtt.isRunning():
+            self._pskreporter_mqtt.dx_enabled = self.dx_panel.running
             self._pskreporter_mqtt.set_callsigns(self.hunt_panel.all_callsigns())
             self._pskreporter_mqtt.set_discovery_bands(self._unconfirmed_dxcc_discovery_bands())
             return
@@ -140,13 +213,27 @@ class IntegrationPanelMixin:
             self.hunt_panel.all_callsigns(),
             self._unconfirmed_dxcc_discovery_bands(),
         )
+        self._pskreporter_mqtt.dx_enabled = self.dx_panel.running
+        self._pskreporter_mqtt.dx_batch.connect(self._worker.dx_spots)
         self._pskreporter_mqtt.spot_received.connect(self.hunt_panel.note_remote_spot)
         self._pskreporter_mqtt.spot_received.connect(self._add_rare_mqtt_spot)
         self._pskreporter_mqtt.spot_received.connect(self.remote_spot_received)
         self._pskreporter_mqtt.discovery_spot_received.connect(self.unconfirmed_dxcc_remote_spot_received)
         self._pskreporter_mqtt.state_changed.connect(self.hunt_panel.set_mqtt_state)
+        self._pskreporter_mqtt.state_changed.connect(self._dx_mqtt_status)
+        self._pskreporter_mqtt.finished.connect(self._dx_mqtt_finished)
         self._pskreporter_mqtt.finished.connect(self._pskreporter_mqtt.deleteLater)
         self._pskreporter_mqtt.start()
+
+    def _dx_mqtt_status(self, message):
+        self.dx_panel.online = message == "MQTT PSK Reporter connecté"
+
+    def _dx_mqtt_finished(self):
+        if self.sender() is self._pskreporter_mqtt:
+            self._pskreporter_mqtt = None
+            self.dx_panel.online = False
+            if self.dx_panel.running and not self.logbooks.closing:
+                self._dx_retry.start(15000)
 
     def _stop_pskreporter_mqtt(self) -> None:
         if self._pskreporter_mqtt is not None and self._pskreporter_mqtt.isRunning():
@@ -155,10 +242,14 @@ class IntegrationPanelMixin:
     def _start_target_hunt(self, callsign: str) -> None:
         activities = tuple(item for item in self.hunt_panel.activities() if item.callsign == callsign)
         if activities:
+            if self.dx_panel.mode != "stop":
+                self._change_dx("stop")
             self.hunt_requested.emit(activities, callsign)
             self.statusBar().showMessage(self.language("Chasse ciblée · {} · En attente d’un décodage local", callsign), 8000)
 
     def _start_all_hunt(self, activities) -> None:
+        if self.dx_panel.mode != "stop":
+            self._change_dx("stop")
         self.hunt_requested.emit(tuple(activities), "")
         self.statusBar().showMessage("Chasse automatique des indicatifs spéciaux actifs", 8000)
 
