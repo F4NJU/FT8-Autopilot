@@ -1,6 +1,7 @@
 import logging
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta, timezone
+from statistics import median
 from typing import Callable
 
 from wsjtx_autopilot.config import AppConfig
@@ -10,6 +11,7 @@ from wsjtx_autopilot.control.wsjtx_udp import WsjtxUdpControl
 from wsjtx_autopilot.engine.adaptive import AdaptiveState, AttemptOutcome, BandOpportunityTracker, StagnationTracker
 from wsjtx_autopilot.engine.band_activity import BandActivityTracker
 from wsjtx_autopilot.engine.cq import CqEligibility
+from wsjtx_autopilot.engine.cq_cycle import CqCycle
 from wsjtx_autopilot.engine.decision import DecisionEngine
 from wsjtx_autopilot.engine.dxcc import CtyDatResolver, FallbackDxccResolver, PrefixDxccResolver
 from wsjtx_autopilot.engine.finalization import FinalizationTracker
@@ -103,6 +105,20 @@ class SessionDiagnostics:
     autopilot_watchdogs: int = 0
     wsjtx_watchdogs: int = 0
     recent: list[str] | None = None
+    report_pairs: dict[tuple, tuple[int, int]] = field(default_factory=dict)
+
+    def note_reports(self, packet: QsoLoggedPacket) -> None:
+        if packet.mode.upper() not in ("FT8", "FT4"):
+            return
+        try:
+            sent, received = int(packet.report_sent), int(packet.report_received)
+        except (ValueError, TypeError):
+            return
+        if not (-50 <= sent <= 49 and -50 <= received <= 49):
+            return
+        key = (packet.dx_call.strip().upper(), packet.time_on, packet.mode, packet.tx_frequency)
+        self.report_pairs[key] = (sent, received)
+
 
     def __post_init__(self) -> None:
         if self.recent is None:
@@ -116,6 +132,9 @@ class SessionDiagnostics:
     def snapshot(self) -> dict[str, object]:
         reply_success_percent = round(100 * self.qso_completed / self.replies_sent) if self.replies_sent else None
         return {
+            "report_count": len(self.report_pairs),
+            "report_delta": median(r - s for s, r in self.report_pairs.values()) if self.report_pairs else None,
+            "last_reports": next(reversed(self.report_pairs.values()), None),
             "candidates_selected": self.candidates_selected,
             "replies_sent": self.replies_sent,
             "qso_completed": self.qso_completed,
@@ -224,6 +243,7 @@ class AutopilotRuntime(
         self.last_hamlib_requested_power_watts: float | None = None
         self.last_qso_notice = ""
         self.session_diagnostics = SessionDiagnostics()
+        self.cq = CqCycle()
         self.engine.add_event_listener(self.note_engine_event)
         self._watchdog_halt_failed = False
         self._pending_watchdog_halt: PendingWatchdogHalt | None = None
@@ -413,6 +433,9 @@ class AutopilotRuntime(
         self._hamlib_high_swr_samples = 0
 
     def _clear_session_actions(self) -> None:
+        if self.cq.pending_slot:
+            self.control.halt_tx(self.status.instance_id, "cq_cancel")
+        self.cq = CqCycle()
         self.stop_after_qso = False
         self._waiting_window = False
         self.engine.session_priority = ""
@@ -433,7 +456,7 @@ class AutopilotRuntime(
         if not self._qso_in_progress() and not self._pending_watchdog_halt:
             # Finalization already waits for the terminal transmission and grace.
             # Do not let an enabled WSJT-X scheduler initiate another cycle.
-            if self.status.tx_enabled or self.status.transmitting:
+            if self.status.tx_enabled or self.status.transmitting or self.cq.pending_slot:
                 self.fail_safe_disarm("after_qso", "request_stop_after_qso")
             else:
                 self._disarm_control("after_qso", "request_stop_after_qso")
@@ -448,6 +471,9 @@ class AutopilotRuntime(
         self.arm_failure = ""
         if not isinstance(self.control, WsjtxUdpControl):
             LOGGER.error("[RUNTIME] ARM request rejected: control is not WsjtxUdpControl")
+            return False
+        if self.config.autocq_enabled and not self.control.supports_cq(self.status.instance_id):
+            self.arm_failure = "CQ indisponible. Ouvre AP1-CQ1 sur ce PC ou choisis Réponses uniquement."
             return False
         if (
             self.config.ftx1_cat2_enabled
@@ -620,6 +646,7 @@ class AutopilotRuntime(
     def fail_safe_disarm(self, reason: str, source: str) -> HaltTxResult:
         """Request an immediate TX halt and always leave control disarmed."""
         try:
+            self.cq.pending_slot = 0
             return self._request_halt_tx(self.status.instance_id or None, reason)
         finally:
             self._disarm_control(reason, source)
@@ -714,6 +741,15 @@ class AutopilotRuntime(
                 self._alc_low_run = (None, 0)
                 if self._hamlib_tx_active:
                     self._tx_dial = None
+            if self.config.autocq_enabled:
+                if self.cq.pending_slot and (
+                    packet.header.instance_id != self.status.instance_id or packet.mode != "FT8"
+                    or packet.dial_frequency != self.status.dial_frequency or packet.tx_watchdog
+                    or packet.de_call.upper() != self.config.local_callsign.upper()
+                ):
+                    self.fail_safe_disarm("cq_context_changed", "cq_watchdog")
+                    return None
+                self.cq.update_status(packet, now)
             was_transmitting = self.status.transmitting
             if was_transmitting and not packet.transmitting:
                 self._rotation_rx_ready_at = now + timedelta(seconds=2)
@@ -765,9 +801,13 @@ class AutopilotRuntime(
                     self.engine.state.confirm_reply(now)
                 LOGGER.info("[ENGINE] QSO active remote=%s", self.engine.state.session.remote_callsign)
         elif isinstance(packet, DecodePacket):
+            if self.config.autocq_enabled and getattr(self.control, "armed", False):
+                self.cq.listen(packet, now)
             if not getattr(self.control, "profile_pending", False) and not self.ptt_unconfirmed:
                 self._handle_decode(packet, now, endpoint)
         elif isinstance(packet, ClearPacket):
+            self.cq.heard.clear()
+            self.cq.periods.clear()
             instance_id = packet.header.instance_id
             self._clear_epochs[instance_id] = self._clear_epochs.get(instance_id, 0) + 1
             self.engine.invalidate_instance_decodes(instance_id)
@@ -783,6 +823,7 @@ class AutopilotRuntime(
             )
             if not self.status.instance_id or packet.header.instance_id == self.status.instance_id:
                 self.history_event("logged", packet)
+                self.session_diagnostics.note_reports(packet)
                 if self.engine.session_priority == packet.dx_call.strip().upper():
                     self.engine.session_priority = ""
             if self.worked_service is not None:
@@ -853,6 +894,14 @@ class AutopilotRuntime(
         if self._finish_requested_stop():
             self._expire_tx_audio_attenuation_request(now)
             return None
+        if self.cq.pending_slot:
+            check = self.cq.check(now, self.config.local_callsign)
+            if check == "fault":
+                self.arm_failure = "CQ non confirmé par AP1. Vérifie le poste avant de réarmer."
+                self.fail_safe_disarm("cq_unconfirmed", "cq_watchdog")
+                return None
+            if check == "hold":
+                return None
         self._expire_dial_frequency_request(now)
         self._expire_tx_audio_attenuation_request(now)
         self._query_tx_audio_attenuation_if_needed(self._attenuation_query_instance_id, now)
@@ -902,7 +951,10 @@ class AutopilotRuntime(
                 LOGGER.info("[BAND-HOP] Resuming Autopilot on %s", self._band_resume_band)
                 self._band_resume_band = None
             self._band_resume_at = None
-            action = self.engine.decide(now)
+            direct_only = self._cq_turn(now)
+            action = self.engine.decide(now, direct_only=True) if direct_only else self.engine.decide(now)
+            if action is None and direct_only and packet is None:
+                self._try_cq(now)
         if action is not None:
             LOGGER.info(
                 "[RUNTIME] requesting control action station=%s kind=%s implementation=%s armed=%s",
@@ -916,6 +968,48 @@ class AutopilotRuntime(
         session = self.engine.state.session
         LOGGER.debug("[ENGINE] state=%s remote=%s", session.state.name, session.remote_callsign or "-")
         return action or handled_action
+
+    def _cq_turn(self, now: datetime) -> bool:
+        if (not self.config.autocq_enabled or self.config.cq_mode not in ("cq", "alternate")
+                or self._hunt_active or self.engine.dx.active or self.status.mode != "FT8"):
+            return False
+        if self.engine.dx_local_priority(now):
+            return False
+        if self.config.cq_mode == "cq":
+            return True
+        # Reserve the decode batch immediately before the even minute slot.
+        return (now.timestamp() + 15) % 60 < 16 and now.timestamp() + 15 >= self.cq.next_at
+
+    def _try_cq(self, now: datetime) -> None:
+        stamp = now.timestamp()
+        slot = int(stamp // 30) * 30
+        if (stamp - slot >= 0.8 or not self._cq_turn(now) or self._qso_in_progress() or self.stop_after_qso
+                or not isinstance(self.control, WsjtxUdpControl) or not self.control.armed
+                or not self.config.autocall_enabled or self._band_transition_pending() or self._hamlib_tx_active
+                or self._hamlib_swr_fault_latched or self._swr_recovery or self._pending_watchdog_halt
+                or self._last_heartbeat_at is None or not 0 <= (now - self._last_heartbeat_at).total_seconds() <= 35
+                or self._outside_rotation_window(now) or self.engine.direct_waiting(now)
+                or self.engine.dx_local_priority(now) or self._rotation_settling(now)):
+            return
+        status = self.cq.status
+        if (not status or status.mode != "FT8" or status.tx_mode != "FT8" or status.special_operation_mode
+                or status.tx_watchdog or status.tx_enabled or status.transmitting or status.decoding
+                or status.de_call.upper() != self.config.local_callsign.upper()
+                or status.header.instance_id != self.status.instance_id or status.dial_frequency != self.status.dial_frequency):
+            return
+        band = BandResolver().resolve(status.dial_frequency)
+        if (not band or band in self._swr_excluded_bands or status.dial_frequency != self._band_frequency(band, "FT8")
+                or self._blocked_alc_band == band or self.ptt_unconfirmed or self.control.profile_pending):
+            return
+        audio = self.cq.channel(stamp, self.config.cq_free_audio)
+        if audio is None:
+            return
+        if not self.control.send_cq_once(self.status.instance_id, status.dial_frequency, audio, slot, now):
+            self.arm_failure = "CQ non confirmé par AP1. Vérifie le poste avant de réarmer."
+            self.fail_safe_disarm("cq_send_failed", "cq_once")
+            return
+        self.engine.clear_candidates()
+        self.cq.requested(slot, audio, self.config.cq_mode == "alternate")
 
     def _handle_decode(
         self,
@@ -1114,7 +1208,8 @@ class AutopilotRuntime(
                 if self.finalization.begin(event, now):
                     self.last_qso_notice = f"QSO complete - final confirmation {parsed.sender}"
         accepting = not self.stop_after_qso and not self._outside_rotation_window(now)
-        if accepting and not self.engine.dx.active and self._try_rare_reply_from_decode(event, now):
+        if (accepting and not self.engine.dx.active and not self._cq_turn(now)
+                and not self.cq.pending_slot and self._try_rare_reply_from_decode(event, now)):
             return None
         remote_cq = self.engine.remote_cq_during_attempt(event, now)
         if remote_cq is not None:

@@ -388,6 +388,19 @@ def serialize_set_tx_audio_attenuation(schema: int, instance_id: str, attenuatio
     return struct.pack(">III", MAGIC, schema, 21) + struct.pack(">I", len(encoded_id)) + encoded_id + struct.pack(">H", attenuation)
 
 
+def serialize_cq_once(schema: int, instance_id: str, dial: int, audio: int, slot: int, call: str) -> bytes:
+    """AP1-CQ1: request one standard Tx6 for this UTC slot only."""
+    if schema not in SUPPORTED_SCHEMAS or not instance_id or not 500 <= audio <= 2500:
+        raise ProtocolError("invalid CQ request")
+    if not 135700 <= dial <= 250000000000 or not 0 < slot < 2**32 or slot % 15:
+        raise ProtocolError("invalid CQ channel or slot")
+    if not call or len(call) > 11 or not call.isascii() or not call.isalnum():
+        raise ProtocolError("invalid CQ station")
+    target = instance_id.encode("utf-8")
+    return (struct.pack(">IIII", MAGIC, schema, 26, len(target)) + target
+            + struct.pack(">QHII", dial, audio, slot, len(call)) + call.encode("ascii"))
+
+
 def serialize_set_tune(schema: int, instance_id: str, active: bool) -> bytes:
     """Serialize AP1's private Tune control (type 24)."""
     if schema not in SUPPORTED_SCHEMAS:

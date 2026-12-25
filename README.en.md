@@ -18,13 +18,13 @@ In FT8, you can select a starting band from the main window. Stay on that band, 
 
 **New in [v1.0.20](https://github.com/F4NJU/FT8-Autopilot/releases/tag/v1.0.20)** · Station setup, automatic reconnection and DXCC progress by band. After a disconnect, check the station before rearming manually.
 
-**In development · v1.0.23** · Prioritize a decoded station, finish your last QSO before disarming, set UTC windows per band and hunt Maidenhead grids.
+**In development · v1.0.24** · Choose stations by score, signal or distance. Filter inbound and outbound calls separately. Experimental automatic CQ requires the AP1-CQ1 companion.
 
 > **AutoPilot starts disarmed.** Once armed, it can initiate multiple transmissions in succession. You remain responsible for your transmissions and for complying with local regulations. An online spot alone never triggers a call.
 
 ## Quick start
 
-For your first QSO, use one band and leave DX hunting and automatic log uploads off.
+For your first QSO, use one band. In **Preferences → Replies**, keep **Replies only** selected and leave DX hunting and automatic log uploads off.
 
 1. **Install [FT8 AutoPilot for Windows](https://github.com/F4NJU/FT8-Autopilot/releases/latest)**, then open **FT8 AutoPilot** from the Start menu. Versions before v1.0.19 still use the old shortcut name. The installer includes WSJT-X AP1. On a fresh installation, AP1 starts minimized by default. In v1.0.20, check the suggested callsign and UDP port in **Station setup** before starting.
 2. **Bring up the WSJT-X AP1 window** and check your callsign, grid locator, radio and audio devices. Configure the three settings in the table below.
@@ -47,7 +47,7 @@ To explore the interface without connecting the radio, run `FT8-AutoPilot.exe --
 
 | Feature | What it does |
 | --- | --- |
-| **Replies** | Filters CQs and direct calls, then follows the QSO. WSJT-X controls the TX audio frequency. |
+| **Replies** | Ranks stations, applies exclusions and follows the QSO. Click QRZ to open the current station’s profile. |
 | **DX Hunt** | Gives priority to FT8 targets decoded locally. A PSK Reporter spot can direct the radio to another band once the current QSO ends. The watchlist also accepts grid squares. |
 | **FT8 starting band** | Sets up a frequency change for the next time you arm AutoPilot. You can choose a band independently of the rotation list. |
 | **Band rotation** | Tries the other TX period if allowed, then looks for activity on your selected bands or follows a schedule. With Hamlib, both the radio and WSJT-X must confirm the new frequency. Scheduled bands can have individual UTC windows. |
@@ -56,7 +56,7 @@ To explore the interface without connecting the radio, run `FT8-AutoPilot.exe --
 | **DXCC** | Shows worked and confirmed entities by band and across all bands for the selected Wavelog profile. |
 | **Report** | Compares QSO counts, unique callsigns and reply success rates by band, mode and UTC hour. |
 
-AutoPilot can **reply to a CQ**. Calling CQ automatically is planned for a future release. AutoPilot does not switch antennas or change the radio’s USB MOD gain.
+Automatic replies still require a local decode. **Automatic CQ** is a separate option, off by default. Previous AP1 v1.0 builds still support replies. AutoPilot does not switch antennas or change the radio’s USB MOD gain.
 
 ### Reading the main window
 
@@ -89,6 +89,26 @@ In **Preferences → Replies**, set the receive threshold, blocklist, geographic
 **One temporary priority.** Right-click a message in **Decodes** and select **Prioritize for this session**. The next eligible local CQ from that station takes priority over other CQs, even with DX Hunt off. Direct callers and filters still apply. Selecting another station replaces the first. Click × to clear it. Logging that station or disarming clears it too. The watchlist stays unchanged.
 
 **Stopping.** When armed, the starting band selector gives way to **Stop after this QSO**. AutoPilot finishes the current exchange, including the final transmission, then disarms even if the attempt fails. While waiting it accepts no new QSO and suspends normal rotation. If idle, it disarms immediately. **Cancel stop** resumes normal operation. **Disarm** remains available throughout.
+
+### Selection, waiting callers and reports
+
+Under **Preferences → Replies**, choose **Normal score**, **Strongest signal** (highest SNR) or **Farthest first**. Direct callers marked as priority, temporary targets and DX ranking come first. The regular score breaks ties.
+
+Distance uses your own grid and the grid in the decoded message. Unknown distances rank last. A nonzero **Minimum CQ distance** drops CQs when either grid is missing. Direct callers are still eligible. Country centres are never substituted.
+
+In the exclusions group, enter comma-separated callsigns. **Do not call** stops AutoPilot from initiating contact with these stations. **Ignore their direct calls** blocks incoming calls only. **Exclude both ways** keeps the previous blacklist. No priority overrides these exclusions.
+
+The queue shows the age of the last direct call. Hover for all callers. Stale decodes must be refreshed. Entries expire after 30 seconds without an update by default. A band or mode change or a WSJT-X Clear can also remove them. During a QSO, only clicking **QRZ** opens the browser.
+
+Session details show the last pair of reports and the median **received − sent** difference in dB. For example, −12 sent and −8 received gives +4 dB. Only complete numeric FT8/FT4 pairs logged by WSJT-X count. This difference alone cannot diagnose station performance.
+
+### Experimental automatic CQ
+
+In **Preferences → Replies → Automatic CQ**, select **CQ and direct callers** to call at most once every 30 seconds or **Alternate CQ and replies** to reserve the start of each minute for CQ and leave the other cycle for ordinary replies. Eligible direct callers take precedence. After three attempts, AutoPilot waits an extra two minutes. Active hunting suspends CQ.
+
+Use [AP1-CQ1](docs/AP1-CQ1.md) locally in standard FT8 mode with the correct callsign and grid, the first message tab and the standard “CQ CALL GRID” Tx6. Check frequency, antenna and power before arming. Select **Replies only** if the companion is incompatible.
+
+After two decoded periods, AutoPilot checks tones heard over the last 60 seconds. It keeps the TX audio frequency between 500 and 2,500 Hz if it is at least 100 Hz away from decoded signals. **Find a clear audio frequency for CQ** allows it to choose another tone for CQ. With no clear space or recent data, it waits. Undecoded signals are invisible to this check. Watch the waterfall. Failure to confirm TX or the return to RX triggers a safety stop.
 
 ### Band rotation
 

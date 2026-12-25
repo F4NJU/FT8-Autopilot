@@ -1,0 +1,111 @@
+"""One-shot FT8 CQ policy. The receiver is the sole source of occupancy data."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from datetime import datetime
+
+from wsjtx_autopilot.wsjtx.models import DecodePacket, StatusPacket
+
+
+def audio_channel(occupied: set[int], current: int, search: bool) -> int | None:
+    """Choose a tone with at least 100 Hz clearance from recent FT8 decodes."""
+    def clearance(tone: int) -> int:
+        return min((abs(tone - other) for other in occupied), default=3000)
+
+    if 500 <= current <= 2500 and clearance(current) >= 100:
+        return current
+    if not search:
+        return None
+    best = max(range(500, 2501, 25), key=lambda hz: (clearance(hz), -abs(1500 - hz)))
+    return best if clearance(best) >= 100 else None
+
+
+@dataclass
+class CqCycle:
+    status: StatusPacket | None = None
+    status_at: float = 0
+    heard: dict[int, float] = field(default_factory=dict)
+    periods: dict[int, float] = field(default_factory=dict)
+    next_at: float = 0
+    attempts: int = 0
+    pending_slot: int = 0
+    pending_audio: int = 0
+    tx_seen: bool = False
+    notice: str = "CQ · écoute"
+
+    def update_status(self, packet: StatusPacket, now: datetime) -> None:
+        previous = self.status
+        if not previous or (previous.header.instance_id, previous.dial_frequency, previous.mode) != (
+            packet.header.instance_id, packet.dial_frequency, packet.mode
+        ):
+            self.heard.clear()
+            self.periods.clear()
+        self.status = packet
+        self.status_at = now.timestamp()
+        if self.pending_slot and packet.transmitting:
+            self.tx_seen = True
+
+    def listen(self, packet: DecodePacket, now: datetime) -> None:
+        if (not self.status or self.status.mode != "FT8" or packet.mode != "~"
+                or packet.header.instance_id != self.status.header.instance_id
+                or not packet.is_new or packet.off_air or not 0 <= packet.delta_frequency <= 4000):
+            return
+        stamp = now.timestamp()
+        second = packet.decode_time.hour * 3600 + packet.decode_time.minute * 60 + packet.decode_time.second
+        age = (stamp - second) % 86400
+        if age > 20 or second % 15:
+            return
+        self.heard[packet.delta_frequency] = stamp
+        if not packet.low_confidence:
+            self.periods[int(stamp - age)] = stamp
+        self.prune(stamp)
+
+    def prune(self, stamp: float) -> None:
+        for table in (self.heard, self.periods):
+            for key, seen in list(table.items()):
+                if not 0 <= stamp - seen <= 60:
+                    del table[key]
+
+    def channel(self, stamp: float, search: bool) -> int | None:
+        self.prune(stamp)
+        if stamp < self.next_at:
+            self.notice = "CQ · pause"
+            return None
+        self.notice = "CQ · écoute"
+        if (not self.status or len(self.periods) < 2 or stamp - max(self.periods.values()) > 18
+                or not 0 <= stamp - self.status_at <= 20):
+            return None
+        audio = audio_channel(set(self.heard), self.status.tx_df, search)
+        if audio is None:
+            self.notice = "CQ · audio occupée"
+        return audio
+
+    def requested(self, slot: int, audio: int, alternate: bool) -> None:
+        self.pending_slot, self.pending_audio = slot, audio
+        self.tx_seen = False
+        self.attempts += 1
+        interval = 60 if alternate else 30
+        if self.attempts == 3:
+            interval = 150  # two minutes of rest after the final TX/RX pair
+            self.attempts = 0
+        self.next_at = slot + interval
+        self.notice = "CQ · {} Hz"
+
+    def check(self, now: datetime, call: str) -> str:
+        """Hold rotation and selections until AP1 has returned to receive."""
+        if not self.pending_slot:
+            return "idle"
+        elapsed = now.timestamp() - self.pending_slot
+        status = self.status
+        if not status or elapsed < 0 or elapsed > 16 or (elapsed > 3 and not self.tx_seen):
+            return "fault"
+        if status.transmitting:
+            text = status.tx_message.strip().upper().split()
+            if status.tx_df != self.pending_audio or (text and text[:2] != ["CQ", call.upper()]):
+                return "fault"
+        if self.tx_seen and not status.transmitting and not status.tx_enabled:
+            self.pending_slot = 0
+            self.notice = "CQ · pause"
+            return "idle"
+        return "hold"

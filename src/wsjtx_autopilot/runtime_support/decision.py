@@ -33,6 +33,7 @@ class DecisionMixin:
         if not (
             self._remote_hunt_enabled
             and self._rare_target_accepts(parsed.sender)
+            and self.engine.outgoing_allowed(event, now)
             and parsed.kind in {MessageKind.DIRECTED, MessageKind.REPORT, MessageKind.R_REPORT}
             and not parsed.is_addressed_to(self.config.local_callsign)
             and self.engine.state.session.state is QsoState.IDLE

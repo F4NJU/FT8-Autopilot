@@ -227,7 +227,16 @@ class SettingsTabsMixin:
         self.exclude_worked_history.toggled.connect(self.dupe_policy.setDisabled)
         self.dupe_policy.setDisabled(self.exclude_worked_history.isChecked())
 
-        form = page.group("Appels directs, signal et zones", "SNR dB DXCC continents score CQ", folded=True)
+        form = page.group("Appel CQ automatique", "CQ alternance fréquence audio TX FT8", folded=True)
+        self.cq_mode = _choice([("Réponses uniquement", "off"), ("CQ et appels directs", "cq"),
+                                ("Alterner CQ et réponses", "alternate")], s.cq_mode)
+        self.cq_free_audio = _check("Chercher une fréquence audio libre pour le CQ", s.cq_free_audio)
+        self.cq_mode.currentIndexChanged.connect(lambda: self.cq_free_audio.setEnabled(self.cq_mode.currentData() != "off"))
+        self.cq_free_audio.setEnabled(s.cq_mode != "off")
+        form.addRow("Trafic FT8", self.cq_mode)
+        form.addRow(self.cq_free_audio)
+        form.addRow(hint("AP1 compatible requis. Un CQ par séquence, trois essais puis deux minutes de pause."))
+        form = page.group("Appels directs, signal et zones", "SNR dB DXCC continents score CQ distance km locator", folded=True)
         self.direct_policy = _choice(
             [
                 ("Toujours prioritaires", DirectCallPolicy.ALWAYS_PRIORITY),
@@ -245,7 +254,16 @@ class SettingsTabsMixin:
         self.dxcc.setPlaceholderText("F, DL, JA")
         form.addRow("Appels directs", self.direct_policy)
         form.addRow("SNR minimum", self.minimum_snr)
+        self.strategy = _choice([("Score habituel", "score"), ("Meilleur signal", "signal"),
+                                 ("Plus loin", "distance")], s.selection_strategy)
+        self.min_km = _number(s.minimum_distance_km, 0, 20016, " km")
+        self.min_km.setSpecialValueText("Sans limite")
+        self.min_km.setToolTip("Pour les CQ uniquement. Sans les deux locators, le CQ est écarté si un minimum est fixé.")
+        form.addRow("Choix du correspondant", self.strategy)
+        form.addRow("Distance minimale des CQ", self.min_km)
         form.addRow(self.strong_signals)
+        self.strategy.currentIndexChanged.connect(lambda: self.strong_signals.setEnabled(self.strategy.currentData() != "signal"))
+        self.strong_signals.setEnabled(s.selection_strategy != "signal")
         form.addRow("Continents préférés", self.continents)
         form.addRow("Préfixes DXCC préférés", self.dxcc)
 
@@ -263,7 +281,13 @@ class SettingsTabsMixin:
         self.ignore_minutes = _number(s.ignore_minutes, 1, 1440, " min")
         self.max_no_progress = _number(s.max_no_progress_periods, 1, 100)
         self.max_final_retries = _number(s.max_final_retries, 0, 10)
-        form.addRow("Indicatifs exclus", self.blacklist)
+        self.do_not_call = QLineEdit(", ".join(sorted(s.do_not_call)))
+        self.ignore_incoming = QLineEdit(", ".join(sorted(s.ignore_incoming)))
+        for field in (self.do_not_call, self.ignore_incoming):
+            field.setPlaceholderText("Indicatifs séparés par des virgules")
+        form.addRow("Ne pas appeler", self.do_not_call)
+        form.addRow("Ignorer leurs appels directs", self.ignore_incoming)
+        form.addRow("Exclure dans les deux sens", self.blacklist)
         form.addRow("Ignorer temporairement", self.ignore_minutes)
         form.addRow("Cycles sans progression", self.max_no_progress)
         form.addRow("Répétitions du 73", self.max_final_retries)

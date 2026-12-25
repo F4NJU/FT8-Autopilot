@@ -56,6 +56,8 @@ class AppConfig:
     rotation_windows: dict[str, str] = field(default_factory=dict)
     forced_band_hop_interval_minutes: float = 30.0
     forced_band_hop_settle_seconds: float = 30.0
+    cq_mode: str = "off"
+    cq_free_audio: bool = False
     pending_direct_ttl_seconds: float = 30.0
     ftx1_cat2_enabled: bool = False
     ftx1_cat2_confirmed_ftx1: bool = False

@@ -2,6 +2,14 @@
 
 ## À paraître
 
+### Sélection, bilan et CQ expérimental
+
+- Classement par score, meilleur signal ou distance entre locators. Seuil minimal facultatif pour les CQ.
+- Exclusions indépendantes pour les initiatives et les appels reçus. L’ancienne liste noire reste valable dans les deux sens.
+- Âge et motif de retrait des appels en attente, fiche QRZ sur clic, derniers reports et médiane des écarts reçu − envoyé.
+- Deux modes CQ FT8 facultatifs avec AP1-CQ1 sur le même PC. Une seule émission par demande, pause après trois essais et recherche audio facultative sur les décodages récents.
+- À vérifier en station, le Tx6 standard, la coupure après une période, la prise en compte des appels directs, l’alternance et la marge audio sur le waterfall.
+
 ### Trafic et chasse DX
 
 - Un clic droit sur un décodage permet de donner la priorité à une station jusqu’à son enregistrement, au retrait manuel ou au désarmement. Les appels directs et les filtres restent prioritaires.

@@ -99,6 +99,13 @@ class DecisionEngine:
             return not self._worked_lookup(call, frequency, now).duplicate
         return True
 
+    def direct_waiting(self, now: datetime) -> bool:
+        return bool(self.pending_direct_snapshot(now)) or any(
+            item.kind is CandidateKind.DIRECT_CALLER
+            and now - item.event.observed_at <= timedelta(seconds=self.config.stale_decode_seconds)
+            for item in self._candidates.values()
+        )
+
     def dx_local_priority(self, now):
         if not self.dx.running and not self.session_priority:
             return False
@@ -109,9 +116,18 @@ class DecisionEngine:
             for item in self._candidates.values()
         )
 
+    def outgoing_allowed(self, event: DecodeEvent, now: datetime) -> bool:
+        if not self._scorer:
+            return True
+        prefs = self._scorer.preferences
+        if not self._scorer.dx_remote_allowed(event.parsed.sender, now):
+            return False
+        return not prefs.minimum_distance_km or (self._scorer.grid_distance(event) or 0) >= prefs.minimum_distance_km
+
     def _selection_key(self, candidate):
         rank = self.dx.priority(candidate.station, candidate.event.parsed.grid)[0] if candidate.event.mode == "FT8" else 0
-        return candidate.station == self.session_priority, rank, candidate.score, -candidate.event.observed_at.timestamp()
+        strategy = self._scorer.strategy_rank(candidate) if self._scorer else 0
+        return candidate.station == self.session_priority, rank, strategy, candidate.score, -candidate.event.observed_at.timestamp()
 
     def observe(
         self,
@@ -428,6 +444,7 @@ class DecisionEngine:
         now: datetime,
         *,
         promote_pending_direct: bool = True,
+        direct_only: bool = False,
         context_frequency: int | None = None,
         context_mode: str | None = None,
     ) -> IntendedAction | None:
@@ -447,6 +464,7 @@ class DecisionEngine:
             candidate
             for candidate in self._candidates.values()
             if now - candidate.event.observed_at <= timedelta(seconds=self.config.stale_decode_seconds)
+            and (not direct_only or candidate.kind is CandidateKind.DIRECT_CALLER)
         ]
         if not viable:
             return None
@@ -638,6 +656,10 @@ class DecisionEngine:
         """Retain an addressed Direct Call until the active QSO/finalization can release it."""
         station = event.parsed.sender
         band = BandResolver().resolve(event.frequency) if event.frequency is not None else None
+        if self._scorer:
+            prefs = self._scorer.preferences
+            if station in prefs.blacklist or station in prefs.ignore_incoming:
+                return
         self.pending_direct_calls.offer(event, now, band or "unknown")
         session = self.state.session
         LOGGER.info(
@@ -821,6 +843,7 @@ class DecisionEngine:
             self._emit(EngineEventKind.PENDING_DIRECT_REMOVED, entry.station, "TTL_EXPIRED")
 
     def _promote_pending_direct_calls(self, now: datetime) -> None:
+        self._prune(now)
         for entry in self.pending_direct_calls.entries(now):
             age = now - entry.event.observed_at
             if entry.waiting_for_refresh or age > timedelta(seconds=self.config.stale_decode_seconds):
@@ -852,11 +875,22 @@ class DecisionEngine:
             )
 
     def invalidate_pending_context(self, instance_id: str, band: str, mode: str) -> None:
+        # A promoted caller may still be in the collection window when Status changes.
+        for call, item in list(self._candidates.items()):
+            if item.kind is not CandidateKind.DIRECT_CALLER:
+                continue
+            original = item.event.original
+            if (item.event.mode != mode or (original and original.instance_id != instance_id)
+                    or (item.event.frequency and BandResolver().resolve(item.event.frequency) != band)):
+                self._candidates.pop(call)
+                self._pending_candidate_stations.discard(call)
         for entry in self.pending_direct_calls.invalidate_context(instance_id, band, mode):
             LOGGER.info("[DIRECT] pending rejected station=%s reason=CONTEXT_CHANGED", entry.station)
             self._emit(EngineEventKind.PENDING_DIRECT_REMOVED, entry.station, "CONTEXT_CHANGED")
 
     def pending_direct_snapshot(self, now: datetime) -> list[dict[str, object]]:
+        for entry in self.pending_direct_calls.prune(now):
+            self._emit(EngineEventKind.PENDING_DIRECT_REMOVED, entry.station, "TTL_EXPIRED")
         return self.pending_direct_calls.snapshot(now)
 
     def clear_candidates(self) -> None:

@@ -122,6 +122,16 @@ def check_ap1_inventory(runtime: Path, licenses: Path, inventory: Path) -> None:
             if not notice.is_file() or not notice.stat().st_size or notice.read_bytes() != original.read_bytes():
                 raise ReleaseError(f"Missing or changed AP1 notice: {name}")
         reviewed.update(entry["files"])
+    if (runtime / "bin/libhamlib-4.dll").exists() or (runtime / "AP1-CQ1-source.zip").exists():
+        for name in ("AP1-CQ1.json", "AP1-CQ1.md"):
+            original = ROOT / "docs" / name
+            if not (licenses / name).is_file() or (licenses / name).read_bytes() != original.read_bytes():
+                raise ReleaseError(f"Missing or changed CQ1 notice: {name}")
+        cq = json.loads((licenses / "AP1-CQ1.json").read_text(encoding="utf-8"))["files"]
+        archive = runtime / "AP1-CQ1-source.zip"
+        if not archive.is_file() or sha256_file(archive) != cq.pop(archive.name):
+            raise ReleaseError("Missing or altered AP1-CQ1 source archive")
+        reviewed.update(cq)
     found = {p.relative_to(runtime).as_posix(): sha256_file(p)
              for p in runtime.rglob("*") if p.is_file() and p.suffix.lower() in {".dll", ".exe"}}
     if found != reviewed:

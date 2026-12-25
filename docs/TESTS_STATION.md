@@ -12,6 +12,13 @@ Les essais automatisés utilisent un poste simulé. Pour l’essai sur l’air, 
 - [ ] **Créneaux UTC.** Programmer deux bandes adaptées à la station, avec un créneau traversant minuit. Vérifier la réouverture des préférences, la traduction et l’ordre. Dans une période sans bande ouverte, vérifier l’attente en réception et la prochaine ouverture.
 - [ ] **Carrés.** Saisir un champ et un carré dans la liste personnelle, par exemple `@JN` et `@IO91`. Vérifier que le locator de l’émetteur est utilisé et qu’aucun spot distant ne déclenche seul un appel.
 
+## Sélection et CQ expérimental
+
+- [ ] En réception, tester séparément chaque exclusion et les trois classements. Observer deux CQ de distances différentes et un CQ sans locator avec un minimum non nul.
+- [ ] Après deux vrais QSO, comparer les reports au journal, vérifier le signe de la médiane et l’ouverture de QRZ uniquement sur clic. Surveiller le délai et la disparition d’un appel en file.
+- [ ] Avant tout essai sur l’air, utiliser une charge fictive adaptée et la puissance minimale. Choisir AP1-CQ1, mode FT8 standard, premier onglet, Tx6 standard. Observer une seule émission, puis le retour en réception et l’arrêt immédiat sur demande.
+- [ ] Contrôler la fréquence audio avec le waterfall. Vérifier la priorité d’un appel direct, la pause après trois essais, l’alternance, puis repasser en Réponses uniquement. L’absence de décodage ne garantit pas une fréquence libre.
+
 ## Pendant une session surveillée
 
 - [ ] **Priorité.** Clic droit sur une station décodée, vérifier le bandeau, remplacer la cible puis la retirer avec ×. Vérifier la disparition après un vrai QSO enregistré et après désarmement, sans modification de la liste DX.

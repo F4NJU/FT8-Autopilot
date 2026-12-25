@@ -10,6 +10,8 @@ FT8 AutoPilot est distribué sous [GPL-3.0-or-later](https://github.com/F4NJU/FT
 
 Le moteur s’exécute dans un processus distinct et communique avec AutoPilot par UDP. L’archive AP1 contient les sources du moteur modifié. Le [dépôt du fork au tag v1.0](https://github.com/F4NJU/WSJTX-AutoPilot-AP1/tree/v1.0) fournit les instructions complémentaires. Les archives automatiques de FT8 AutoPilot ne contiennent pas le code du moteur. Voir aussi `AP1-SOURCE.txt`, `share/doc/wsjtx/AUTHORS`, `share/doc/wsjtx/COPYING` et `share/wsjtx/cty.dat_copyright.txt` dans le dossier du moteur.
 
+La variante expérimentale [AP1-CQ1](AP1-CQ1.md) inclut les sources complètes modifiées dans le dossier du moteur. F4NJU a ajouté la commande de CQ unique le 25 décembre 2026. Cette variante reprend les commandes d’accord facultatives et utilise la [DLL Hamlib 4.7.2](https://github.com/Hamlib/Hamlib/releases/download/4.7.2/hamlib-w64-4.7.2.zip) remplaçable avec [ses sources](https://github.com/Hamlib/Hamlib/releases/download/4.7.2/hamlib-4.7.2.tar.gz). Les [empreintes CQ1](AP1-CQ1.json) complètent l’inventaire AP1 d’origine.
+
 ## Bibliothèques principales du paquet Windows
 
 Les versions ci-dessous décrivent les fichiers examinés pour FT8 AutoPilot 1.0.20 et AP1 v1.0. Elles peuvent différer selon la compilation. Les liens amont permettent de retrouver les projets et leurs conditions.

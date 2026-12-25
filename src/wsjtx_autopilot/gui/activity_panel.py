@@ -135,6 +135,9 @@ class ActivityPanelMixin:
         self.candidates.addAction(ignore)
         self.candidates.addAction(blacklist)
         layout.addWidget(label)
+        self.pending_direct_label.setWordWrap(True)
+        self.pending_direct_label.hide()
+        layout.addWidget(self.pending_direct_label)
         layout.addWidget(self.rare_worked)
         layout.addWidget(self.rare_worked_summary)
         return panel
@@ -179,10 +182,22 @@ class ActivityPanelMixin:
         success_text = "—" if success_rate is None else f"{int(success_rate)} %"
         for metric, value in zip(self.metrics, (selected, sent, completed, success_text)):
             metric.setText(str(value))
-        self.session_diagnostics.setText(self.language(
+        if "waiting" in snapshot:
+            self._show_waiting(snapshot["waiting"])
+        summary = self.language(
             "Écartées {} (occupées {})  ·  Refus WSJT-X {}  ·  Échecs {}  ·  Watchdogs AutoPilot {} / WSJT-X {}",
             refused, busy, local_rejections, failures, auto_watchdog, wsjtx_watchdog,
-        ))
+        )
+        if snapshot.get("report_count"):
+            sent_db, received_db = snapshot["last_reports"]
+            summary += "\n" + self.language(
+                "Derniers reports {} / {} dB (envoyé / reçu) · Médiane reçu − envoyé {} dB · {} paires",
+                f"{sent_db:+d}", f"{received_db:+d}", f"{snapshot['report_delta']:+g}", snapshot["report_count"],
+            )
+        if snapshot.get("cq"):
+            notice, audio = snapshot["cq"]
+            summary += "  ·  " + self.language(notice, audio)
+        self.session_diagnostics.setText(summary)
         recent = snapshot.get("recent", ())
         if isinstance(recent, (tuple, list)):
             lines = []
@@ -309,6 +324,10 @@ class ActivityPanelMixin:
             self._update_pending_direct_label()
             self.statusBar().showMessage(self.language("Appel direct en attente · {}", event.station), 5000)
         elif event.kind is EngineEventKind.PENDING_DIRECT_REMOVED:
+            if event.reason != "selected":
+                reason = {"TTL_EXPIRED": "délai dépassé", "CONTEXT_CHANGED": "bande ou mode changé",
+                          "CLEAR": "décodages effacés"}.get(event.reason, "filtre actif")
+                self.statusBar().showMessage(self.language("Appel retiré · {} · {}", event.station, self.language(reason)), 5000)
             self._pending_direct_stations.discard(event.station)
             self._update_pending_direct_label()
         row = CandidateRow.from_engine_event(event)
@@ -339,8 +358,18 @@ class ActivityPanelMixin:
         if event.kind is EngineEventKind.CANDIDATE_SELECTED:
             self.statusBar().showMessage(self.language("Station sélectionnée · {} · {}", row.station, self.language.score(row.score_detail)), 8000)
 
+    def _show_waiting(self, entries):
+        self._pending_direct_stations = {row[0] for row in entries}
+        self._update_pending_direct_label()
+        if entries:
+            rows = [f"{call} · {band} · {age} s" + (self.language(" · nouveau décodage requis") if stale else "")
+                    for call, age, band, stale in entries]
+            self.pending_direct_label.setText(self.language("Appels directs en attente · {}", len(rows)) + "\n" + rows[0])
+            self.pending_direct_label.setToolTip("\n".join(rows))
+
     def _update_pending_direct_label(self) -> None:
         count = len(self._pending_direct_stations)
+        self.pending_direct_label.setVisible(bool(count))
         next_station = next(iter(sorted(self._pending_direct_stations)), "-")
         suffix = self.language("  ·  Suivante {}", next_station) if count else ""
         self.pending_direct_label.setText(self.language("Appels directs en attente · {}", count) + suffix)

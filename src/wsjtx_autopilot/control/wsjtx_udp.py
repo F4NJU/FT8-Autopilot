@@ -11,6 +11,7 @@ from wsjtx_autopilot.wsjtx.models import ClearPacket, HeartbeatPacket, WsjtxPack
 from wsjtx_autopilot.wsjtx.protocol import (
     SUPPORTED_SCHEMAS,
     ProtocolError,
+    serialize_cq_once,
     serialize_halt_tx,
     serialize_reply,
     serialize_set_dial_frequency,
@@ -27,6 +28,7 @@ class WsjtxSession:
     endpoint: Endpoint
     clear_epoch: int = 0
     ap1_controls_available: bool = False
+    cq_available: bool = False
 
 
 class WsjtxUdpControl:
@@ -98,6 +100,8 @@ class WsjtxUdpControl:
             session.schema = packet.header.schema
         if isinstance(packet, HeartbeatPacket):
             session.ap1_controls_available = "AP1" in packet.revision.upper()
+            session.cq_available = (packet.revision.upper().endswith("AP1-CQ1")
+                                    and endpoint[0] in ("127.0.0.1", "::1"))
         if isinstance(packet, ClearPacket):
             session.clear_epoch += 1
             # The epoch check already rejects all earlier decodes from this instance.
@@ -284,6 +288,26 @@ class WsjtxUdpControl:
             LOGGER.error("[CONTROL] SetDialFrequency failed partial send")
             return False
         LOGGER.info("[CONTROL] SetDialFrequency frequency=%d", frequency_hz)
+        return True
+
+    def supports_cq(self, instance_id: str) -> bool:
+        session = self._sessions.get(instance_id)
+        return bool(session and session.cq_available)
+
+    def send_cq_once(self, instance_id: str, dial: int, audio: int, slot: int, now: datetime) -> bool:
+        self.poll()
+        session = self._ap1_session(instance_id)
+        if not session or not session.cq_available or not 0 <= now.timestamp() - slot < 0.8:
+            return False
+        try:
+            request = serialize_cq_once(session.schema, instance_id, dial, audio, slot, self._local_callsign)
+            if self._transport.sendto(request, session.endpoint) != len(request):
+                return False
+        except (OSError, ProtocolError) as exc:
+            LOGGER.error("[CONTROL] CQ failed error=%s", exc)
+            return False
+        self._actions_used += 1
+        LOGGER.info("[CONTROL] CQ once dial=%s audio=%s slot=%s", dial, audio, slot)
         return True
 
     def set_tune(self, instance_id: str, active: bool) -> bool:

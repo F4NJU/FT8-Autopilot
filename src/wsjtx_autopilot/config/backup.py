@@ -60,12 +60,15 @@ def read_backup(path: Path) -> tuple[UserSettings, str]:
     expected = {field.name for field in fields(UserSettings)}
     # v1.0.16 has the same authenticated envelope, without DX preferences.
     missing = expected - set(values)
-    if set(values) - expected or missing not in (
+    added = {"selection_strategy", "minimum_distance_km", "do_not_call", "ignore_incoming", "cq_mode", "cq_free_audio"}
+    legacy = missing - added if added <= missing else missing
+    if set(values) - expected or legacy not in (
         set(), {"rotation_windows"}, {"dx_targets", "dx_order"}, {"dx_targets", "dx_order", "rotation_windows"}
     ):
         raise ValueError("incompatible preferences")
-    for key in ("preferred_continents", "preferred_dxcc", "blacklist"):
-        values[key] = set(values[key])
+    for key in ("preferred_continents", "preferred_dxcc", "blacklist", "do_not_call", "ignore_incoming"):
+        if key in values:
+            values[key] = set(values[key])
     values["direct_call_policy"] = DirectCallPolicy(values["direct_call_policy"])
     for key in ("pota_policy", "sota_policy", "qrp_policy"):
         values[key] = ActivityPolicy(values[key])

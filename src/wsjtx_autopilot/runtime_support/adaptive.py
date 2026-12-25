@@ -341,7 +341,15 @@ class AdaptiveMixin:
         self.session_diagnostics.note(f"QSO terminé : {station}")
 
     def session_diagnostic_snapshot(self) -> dict[str, object]:
-        return self.session_diagnostics.snapshot()
+        result = self.session_diagnostics.snapshot()
+        if self.config.autocq_enabled and getattr(self.control, "armed", False):
+            result["cq"] = (self.cq.notice, self.cq.pending_audio)
+        if self._last_runtime_at:
+            result["waiting"] = tuple(
+                (entry["callsign"], int(entry["age_seconds"]), entry["band"], entry["waiting_for_refresh"])
+                for entry in self.engine.pending_direct_snapshot(self._last_runtime_at)
+            )
+        return result
 
     def _update_diagnostic_context(self, now: datetime) -> None:
         session = current_logging_session()

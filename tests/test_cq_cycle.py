@@ -1,0 +1,302 @@
+"""Session policy and AP1-CQ1 control over a memory-only transport."""
+import struct
+from dataclasses import replace
+from datetime import timedelta
+
+import pytest
+from test_control import ENDPOINT, NOW, FakeTransport, qso_logged
+from test_runtime import decode, status
+from test_scoring import event
+
+from wsjtx_autopilot.config import AppConfig, SettingsStore, UserSettings
+from wsjtx_autopilot.control.wsjtx_udp import WsjtxUdpControl
+from wsjtx_autopilot.engine.cq_cycle import CqCycle, audio_channel
+from wsjtx_autopilot.engine.decision import DecisionEngine
+from wsjtx_autopilot.engine.models import CandidateKind
+from wsjtx_autopilot.engine.scoring import CandidateScorer, ScoringPreferences
+from wsjtx_autopilot.runtime import AutopilotRuntime, SessionDiagnostics
+from wsjtx_autopilot.wsjtx.models import HeartbeatPacket, PacketHeader
+from wsjtx_autopilot.wsjtx.protocol import MAGIC, ProtocolError, serialize_cq_once
+
+
+@pytest.mark.parametrize("strategy,winner", [("distance", "JA1XYZ"), ("signal", "ON4ABC"), ("score", "ON4ABC")])
+def test_correspondent_ranking(strategy, winner):
+    scorer = CandidateScorer(ScoringPreferences(selection_strategy=strategy, local_grid="JN29"))
+    engine = DecisionEngine(AppConfig(candidate_collection_seconds=0), scorer=scorer)
+    engine.observe(event("CQ JA1XYZ PM95", -19, identity="far"), NOW)
+    engine.observe(event("CQ ON4ABC JO20", 2, identity="near"), NOW)
+    assert engine.decide(NOW).station == winner
+
+
+@pytest.mark.parametrize("incoming,outgoing", [(True, False), (False, True), (True, True), (False, False)])
+def test_two_directions(incoming, outgoing):
+    scorer = CandidateScorer(ScoringPreferences(
+        do_not_call={" on4abc "} if outgoing else set(),
+        ignore_incoming={"on4abc"} if incoming else set(),
+    ))
+    assert scorer.evaluate(event("CQ ON4ABC JO20"), CandidateKind.CQ).accepted is not outgoing
+    assert scorer.dx_remote_allowed("ON4ABC", NOW) is not outgoing
+    assert scorer.evaluate(event("F4NJU ON4ABC -04"), CandidateKind.DIRECT_CALLER).accepted is not incoming
+
+
+def test_minimum_uses_grids_only():
+    scorer = CandidateScorer(ScoringPreferences(local_grid="JN29", minimum_distance_km=2500))
+    assert not scorer.evaluate(event("CQ ON4ABC JO20"), CandidateKind.CQ).accepted
+    assert scorer.evaluate(event("CQ JA1XYZ PM95"), CandidateKind.CQ).accepted
+    assert scorer.evaluate(event("CQ JA1XYZ"), CandidateKind.CQ).reason == "missing grid"
+    assert scorer.evaluate(event("F4NJU ON4ABC -04"), CandidateKind.DIRECT_CALLER).accepted
+    scorer.update_local_grid("")
+    assert not scorer.evaluate(event("CQ JA1XYZ PM95"), CandidateKind.CQ).accepted
+
+
+def test_session_report_pairs_are_unique():
+    ledger = SessionDiagnostics()
+    for call, sent, received in [("S51DD", "-11", "-04"), ("S51DD", "-11", "-04"),
+                                 ("JA1XYZ", "+01", "-03"), ("ON4ABC", "59", "59"), ("DL1ABC", "-10", "")]:
+        ledger.note_reports(replace(qso_logged(call), report_sent=sent, report_received=received))
+    values = ledger.snapshot()
+    assert values["report_count"] == 2 and values["report_delta"] == 1.5
+    assert values["last_reports"] == (1, -3)
+
+
+def test_settings_round_trip(tmp_path):
+    store = SettingsStore(tmp_path / "prefs.json")
+    assert store.load().cq_mode == "off"
+    store.save(UserSettings(do_not_call={"dl1abc"}, ignore_incoming={"s51dd"}, blacklist={"on4abc"},
+                            selection_strategy="distance", minimum_distance_km=5000, cq_mode="alternate", cq_free_audio=True))
+    s = store.load()
+    assert (s.do_not_call, s.ignore_incoming, s.blacklist) == ({"DL1ABC"}, {"S51DD"}, {"ON4ABC"})
+    assert s.selection_strategy == "distance" and s.minimum_distance_km == 5000
+    assert s.to_app_config(tmp_path / "log").autocq_enabled and s.cq_free_audio
+    s.cq_mode = "invalid"
+    assert not s.to_app_config(tmp_path / "log").autocq_enabled
+
+
+def test_audio_occupied_or_clear():
+    assert audio_channel({900}, 1000, True) == 1000
+    assert audio_channel({901}, 1000, False) is None
+    assert audio_channel(set(range(500, 2501, 100)), 1000, True) is None
+    assert audio_channel({1000, 2000, 500, 2500}, 1000, True) == 1500
+
+
+def test_cq_limit_and_pause():
+    cq = CqCycle()
+    for i, wait in enumerate([30, 30, 150, 30]):
+        slot = int(NOW.timestamp()) + (i * 30 if i < 3 else 210)
+        cq.requested(slot, 1000, False)
+        assert cq.next_at == slot + wait
+
+
+@pytest.mark.parametrize("audio,call", [(499, "F4NJU"), (2501, "F4NJU"), (1500, ""), (1500, "F4NJU/P")])
+def test_protocol_rejects_bad_values(audio, call):
+    with pytest.raises(ProtocolError):
+        serialize_cq_once(3, "WSJT-X", 14074000, audio, int(NOW.timestamp()), call)
+
+
+def radio(mode="cq", revision="260818-AP1-CQ1", endpoint=ENDPOINT, search=True):
+    transport = FakeTransport()
+    ctl = WsjtxUdpControl(transport, 15, local_callsign="F4NJU", armed=False)
+    app = AutopilotRuntime(AppConfig(autocq_enabled=mode != "off", cq_mode=mode, cq_free_audio=search,
+                                     adaptive_operation_enabled=False, candidate_collection_seconds=0.25), control=ctl)
+    at = NOW - timedelta(seconds=20)
+    app.handle(HeartbeatPacket(PacketHeader(2, 0, "WSJT-X"), 3, "3.2.0", revision), at, endpoint)
+    app.handle(replace(status(""), decoding=False), at, endpoint)
+    return app, transport
+
+
+def populate(app):
+    assert app.arm_control()
+    for i in (30, 15):
+        pkt = replace(decode("CQ ON4ABC JO20", -1, 850), decode_time=(NOW - timedelta(seconds=i)).time())
+        app.handle(pkt, NOW - timedelta(seconds=i - 12), ENDPOINT)
+
+
+def commands(transport):
+    return [int.from_bytes(data[8:12], "big") for data, _ in transport.sent]
+
+
+@pytest.mark.parametrize("revision,endpoint", [("260818-AP1", ENDPOINT), ("AP1-CQ1", ("192.0.2.1", 2237))])
+def test_incompatible_engine_cannot_arm(revision, endpoint):
+    app, wire = radio(revision=revision, endpoint=endpoint)
+    assert not app.arm_control()
+    assert not app.control.armed and 26 not in commands(wire)
+
+
+def test_cq_wire_single_shot_until_return_to_rx():
+    app, wire = radio()
+    populate(app)
+    app.handle(None, NOW)
+    assert commands(wire).count(26) == 1
+    data = next(raw for raw, _ in wire.sent if int.from_bytes(raw[8:12], "big") == 26)
+    audio = app.cq.pending_audio
+    assert 500 <= audio <= 2500 and abs(audio - 850) >= 100
+    assert data == struct.pack(">IIII6sQHII5s", MAGIC, 2, 26, 6, b"WSJT-X", 14074000, audio,
+                               int(NOW.timestamp()), 5, b"F4NJU")
+    app.handle(None, NOW + timedelta(milliseconds=200))
+    tx = replace(status(""), decoding=False, tx_enabled=True, transmitting=True, tx_df=audio, tx_message="CQ F4NJU JN18")
+    app.handle(tx, NOW + timedelta(seconds=1), ENDPOINT)
+    assert app.cq.tx_seen
+    app.handle(replace(tx, tx_enabled=False, transmitting=False), NOW + timedelta(seconds=13), ENDPOINT)
+    assert not app.cq.pending_slot and app.control.armed and commands(wire).count(26) == 1
+
+
+@pytest.mark.parametrize("block", ["expired", "swr", "other_band", "busy", "watchdog", "wrong_call", "disarm",
+                                   "clear", "stale", "scheduled", "audio", "tx", "incomplete", "profile"])
+def test_cq_blockers(block):
+    app, wire = radio(search=block != "audio")
+    populate(app)
+    update = dict(busy={"decoding": True}, watchdog={"tx_watchdog": True}, wrong_call={"de_call": "K1ABC"},
+                  other_band={"dial_frequency": 7074000}, tx={"transmitting": True})
+    if block in update:
+        app.handle(replace(app.cq.status, **update[block]), NOW - timedelta(seconds=1), ENDPOINT)
+    if block == "swr":
+        app._swr_excluded_bands.add("20m")
+    if block == "expired":
+        app._last_heartbeat_at = NOW - timedelta(seconds=36)
+    if block == "disarm":
+        app.control.disarm()
+    if block == "clear":
+        app.cq.heard.clear()
+        app.cq.periods.clear()
+    if block == "stale":
+        app.cq.status_at -= 100
+    if block == "scheduled":
+        app.config = replace(app.config, forced_band_hopping_enabled=True, forced_band_hop_bands=("20m",),
+                             rotation_windows={"20m": "13:00-14:00"})
+    if block == "incomplete":
+        app.cq.periods.popitem()
+    if block == "profile":
+        app.control.profile_pending = True
+    app.handle(None, NOW)
+    assert 26 not in commands(wire)
+
+
+def test_missing_cq_confirmation_halts_and_disarms():
+    app, wire = radio()
+    populate(app)
+    app.handle(None, NOW)
+    app.handle(None, NOW + timedelta(seconds=4))
+    assert not app.control.armed and 8 in commands(wire)
+    assert commands(wire).count(26) == 1
+
+
+def test_direct_precedes_cq():
+    app, wire = radio()
+    populate(app)
+    app.handle(decode("F4NJU S51DD -10", -10, 1700), NOW - timedelta(milliseconds=500), ENDPOINT)
+    app.handle(None, NOW)
+    assert 26 not in commands(wire) and 4 in commands(wire)
+
+
+def test_alternate_reserves_only_cq_sequence():
+    app, _ = radio(mode="alternate")
+    assert app._cq_turn(NOW - timedelta(seconds=3))
+    assert not app._cq_turn(NOW + timedelta(seconds=26))
+    assert app._cq_turn(NOW + timedelta(seconds=59))
+
+
+def test_disarm_blocks_pending_cq():
+    app, wire = radio()
+    populate(app)
+    app.handle(None, NOW)
+    app.request_stop_after_qso()
+    assert not app.control.armed and commands(wire).count(8) == 1
+    assert not app.cq.pending_slot
+    app.handle(None, NOW + timedelta(seconds=30))
+    assert commands(wire).count(26) == 1
+
+
+def test_change_during_cq_faults_immediately():
+    app, wire = radio()
+    populate(app)
+    app.handle(None, NOW)
+    app.handle(replace(app.cq.status, dial_frequency=7074000), NOW + timedelta(seconds=1), ENDPOINT)
+    assert not app.control.armed and 8 in commands(wire)
+
+
+def test_tx_does_not_finish():
+    app, wire = radio()
+    populate(app)
+    app.handle(None, NOW)
+    tx = replace(app.cq.status, tx_enabled=True, transmitting=True, tx_df=app.cq.pending_audio, tx_message="CQ F4NJU JN18")
+    app.handle(tx, NOW + timedelta(seconds=1), ENDPOINT)
+    app.handle(None, NOW + timedelta(seconds=17))
+    assert not app.control.armed and 8 in commands(wire)
+
+
+def test_no_auto_cq_by_default():
+    app, wire = radio(mode="off")
+    assert app.arm_control()
+    for i in range(120):
+        app.handle(None, NOW + timedelta(seconds=i))
+    assert not app.cq.pending_slot and 26 not in commands(wire)
+
+
+def test_invalid_or_replayed_packets_cannot_supply_a_free_channel():
+    cycle = CqCycle()
+    cycle.update_status(status(""), NOW)
+    packet = decode("CQ ON4ABC JO20", 0, 1000)
+    for changes in ({"is_new": False}, {"off_air": True}, {"mode": "+"}, {"low_confidence": True},
+                    {"header": PacketHeader(2, 2, "Other")}):
+        cycle.listen(replace(packet, **changes), NOW)
+    assert not cycle.periods
+    assert cycle.channel(NOW.timestamp(), True) is None
+
+
+def test_old_settings_archive_still_opens(tmp_path, monkeypatch):
+    import json
+
+    from wsjtx_autopilot.config import backup
+    monkeypatch.setattr(backup, "_unprotect", lambda data: data)
+    previous = json.loads(backup._payload(UserSettings(blacklist={"S51DD"}), "en"))
+    for name in ("cq_mode", "cq_free_audio", "minimum_distance_km", "selection_strategy", "do_not_call", "ignore_incoming"):
+        del previous["settings"][name]
+    path = tmp_path / "old"
+    path.write_bytes(backup._HEADER + json.dumps(previous, sort_keys=True).encode())
+    s, lang = backup.read_backup(path)
+    assert s.blacklist == {"S51DD"} and lang == "en" and s.cq_mode == "off"
+
+
+def test_preview_features_are_translated_and_qrz_is_click_only(tmp_path, monkeypatch):
+    from PySide6.QtWidgets import QApplication
+
+    from wsjtx_autopilot.gui.main_window import MainWindow, SettingsDialog
+
+    monkeypatch.setenv("APPDATA", str(tmp_path / "roaming"))
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local"))
+    monkeypatch.setattr("wsjtx_autopilot.gui.main_window.list_supported_radios", lambda *_: [])
+    qt = QApplication.instance() or QApplication([])
+    ui = MainWindow(preview=True)
+    opened = []
+    monkeypatch.setattr("wsjtx_autopilot.gui.main_window.QDesktopServices.openUrl", lambda url: opened.append(url.toString()))
+    prefs = SettingsDialog(UserSettings(), ui)
+    try:
+        assert not prefs.cq_free_audio.isEnabled()
+        prefs.cq_mode.setCurrentIndex(2)
+        prefs.cq_free_audio.click()
+        prefs.strategy.setCurrentIndex(2)
+        prefs.min_km.setValue(3500)
+        prefs.ignore_incoming.setText("on4abc")
+        prefs.do_not_call.setText("DL1ABC, EA1XYZ")
+        saved = prefs.settings()
+        assert saved.cq_mode == "alternate" and saved.cq_free_audio
+        assert saved.selection_strategy == "distance" and saved.minimum_distance_km == 3500
+        assert saved.do_not_call == {"DL1ABC", "EA1XYZ"} and saved.ignore_incoming == {"ON4ABC"}
+        ui.language.code = "en"
+        ui.language.apply(prefs)
+        assert prefs.strategy.currentText() == "Farthest first"
+        assert prefs.cq_mode.currentText() == "Alternate CQ and replies"
+        ui._show_session_diagnostics({"waiting": (("ON4ABC", 17, "20m", True),),
+                                      "last_reports": (-14, -2), "report_count": 1, "report_delta": 12})
+        assert "17 s" in ui.pending_direct_label.text() and "fresh decode" in ui.pending_direct_label.text()
+        assert "+12 dB" in ui.session_diagnostics.text()
+        ui._show_qso("QSO_ACTIVE", "S51DD", "-", "-", 0, 0, 0, 0, "")
+        assert not ui.qrz_button.isHidden() and not opened
+        ui.qrz_button.click()
+        assert opened == ["https://www.qrz.com/db/S51DD"]
+        ui._show_qso("IDLE", "-", "-", "-", 0, 0, 0, 0, "")
+        assert ui.qrz_button.isHidden()
+    finally:
+        prefs.close()
+        ui.close()
+        qt.processEvents()

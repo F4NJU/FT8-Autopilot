@@ -50,6 +50,12 @@ class UserSettings:
     prioritize_favorable_path_in_reply: bool = False
     rare_stations_only: bool = False
     respond_to_cq_dx: bool = False
+    selection_strategy: str = "score"
+    minimum_distance_km: int = 0
+    do_not_call: set[str] = field(default_factory=set)
+    ignore_incoming: set[str] = field(default_factory=set)
+    cq_mode: str = "off"
+    cq_free_audio: bool = False
     blacklist: set[str] = field(default_factory=set)
     ignore_minutes: int = 10
     cty_dat_path: str | None = None
@@ -141,6 +147,15 @@ class UserSettings:
         self.local_callsign = self.local_callsign.strip().upper()
         self.preferred_continents = {value.strip().upper() for value in self.preferred_continents if value.strip()}
         self.preferred_dxcc = {value.strip().upper() for value in self.preferred_dxcc if value.strip()}
+        self.do_not_call = {v.strip().upper() for v in self.do_not_call if v.strip()}
+        self.ignore_incoming = {v.strip().upper() for v in self.ignore_incoming if v.strip()}
+        if self.selection_strategy not in ("score", "signal", "distance"):
+            self.selection_strategy = "score"
+        if type(self.minimum_distance_km) is not int or not 0 <= self.minimum_distance_km <= 20016:
+            self.minimum_distance_km = 0
+        if self.cq_mode not in ("off", "cq", "alternate"):
+            self.cq_mode = "off"
+        self.cq_free_audio = self.cq_free_audio is True
         self.blacklist = {value.strip().upper() for value in self.blacklist if value.strip()}
         self.discord_application_id = "".join(character for character in str(self.discord_application_id) if character.isdigit())
         if not self.discord_application_id:
@@ -300,6 +315,9 @@ class UserSettings:
             rotation_windows=dict(self.rotation_windows),
             forced_band_hop_interval_minutes=self.forced_band_hop_interval_minutes,
             forced_band_hop_settle_seconds=self.forced_band_hop_settle_seconds,
+            autocq_enabled=self.cq_mode != "off",
+            cq_mode=self.cq_mode,
+            cq_free_audio=self.cq_free_audio,
             pending_direct_ttl_seconds=self.pending_direct_ttl_seconds,
             ftx1_cat2_enabled=self.ftx1_cat2_enabled,
             ftx1_cat2_confirmed_ftx1=self.ftx1_cat2_confirmed_ftx1,
@@ -384,7 +402,7 @@ class SettingsStore:
         for key in _LOG_SECRETS:
             if key in values:
                 values[key] = _unprotect(values[key])
-        for key in ("preferred_continents", "preferred_dxcc", "blacklist"):
+        for key in ("preferred_continents", "preferred_dxcc", "blacklist", "do_not_call", "ignore_incoming"):
             if key in values:
                 raw_values = values[key]
                 values[key] = set(raw_values) if isinstance(raw_values, list) else set()
@@ -428,7 +446,7 @@ class SettingsStore:
                 if payload[key]:
                     encrypted = win32crypt.CryptProtectData(payload[key].encode(), "FT8 AutoPilot", None, None, None, 1)
                     payload[key] = "dpapi:" + base64.b64encode(encrypted).decode("ascii")
-        for key in ("preferred_continents", "preferred_dxcc", "blacklist"):
+        for key in ("preferred_continents", "preferred_dxcc", "blacklist", "do_not_call", "ignore_incoming"):
             payload[key] = sorted(payload[key])
         payload["direct_call_policy"] = DirectCallPolicy(settings.direct_call_policy).value
         for key in ("pota_policy", "sota_policy", "qrp_policy"):

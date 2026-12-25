@@ -13,6 +13,8 @@ explicite.
 
 ## Sources et licences à chaque publication
 
+- [ ] Pour la variante CQ1, vérifier le [guide du compagnon](AP1-CQ1.md), le ZIP source dans le paquet, la DLL Hamlib, les [empreintes](AP1-CQ1.json) et le lien local dans ⓘ. Ne pas annoncer le CQ dans un paquet qui contient seulement AP1 v1.0. Contrôler le retour RX sur charge avant de recommander l’usage en station.
+
 - [ ] Vérifier la révision réelle du moteur et le SHA-256 de ses sources dans [AP1-SOURCE.txt](AP1-SOURCE.txt). Télécharger le ZIP sans être connecté et contrôler les fichiers modifiés et le guide de compilation.
 - [ ] Vérifier les [composants tiers](THIRD_PARTY.md), leurs notices, les sources correspondant aux DLL et les éléments de reconstruction des bibliothèques liées statiquement. Conserver les preuves avec la version.
 - [ ] Ouvrir **ⓘ** en français et en anglais dans le logiciel installé. Contrôler les sources AutoPilot et AP1, les licences locales et les auteurs.

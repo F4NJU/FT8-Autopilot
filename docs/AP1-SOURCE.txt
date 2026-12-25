@@ -1,3 +1,9 @@
+If AP1-CQ1-source.zip is present beside this file, that ZIP contains the
+complete corresponding WSJT-X source for the installed AP1-CQ1 variant.
+F4NJU, 2026-12-25. Added single-slot CQ, retained optional Tune commands.
+See ../licenses/AP1-CQ1.md and AP1-CQ1.json for build information and hashes.
+The following references and hashes identify the original AP1 v1.0 base.
+
 WSJT-X AP1 v1.0 (260818-AP1)
 Unofficial modification of WSJT-X Improved PLUS 3.2.0. No upstream endorsement.
 WSJT-X by Joe Taylor K1JT, Steve Franke K9AN, Bill Somerville G4WJS and contributors.

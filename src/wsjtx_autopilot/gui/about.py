@@ -61,12 +61,18 @@ class AboutDialog(ToolDialog):
             "<p>F4NJU · " + t("Logiciel libre, sans garantie.") + "</p>",
             " · ".join(links),
         ]
+        local_source = notice.with_name("AP1-CQ1-source.zip")
+        if local_source.is_file():
+            source = QUrl.fromLocalFile(str(local_source)).toString()
         if source:
+            edition = "AP1-CQ1" if local_source.is_file() else "AP1 v1.0"
             parts.extend([
-                "<h3>WSJT-X AP1 v1.0 · GNU GPL v3</h3>",
+                f"<h3>WSJT-X {edition} · GNU GPL v3</h3>",
                 t("Fork non officiel de WSJT-X Improved PLUS 3.2.0."),
                 "<p>Joe Taylor K1JT, Steve Franke K9AN, Bill Somerville G4WJS, Uwe Risse DG2YCB " + t("et les contributeurs.") + "</p>",
                 t("Commandes UDP ajoutées par F4NJU pour les réponses, la période TX, la fréquence et l’atténuation. Modifications du 3 septembre 2026."),
                 "<p>" + link(source, "Sources AP1 (ZIP)") + " · " + link(f"{web}/docs/THIRD_PARTY.md", "Crédits et licences") + "</p>",
             ])
+        if local_source.is_file():
+            parts.append("<p>" + t("CQ unique et accord facultatif · F4NJU, 25 décembre 2026.") + "</p>")
         self.browser.setHtml("".join(parts))

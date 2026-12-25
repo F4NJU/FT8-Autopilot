@@ -1,0 +1,32 @@
+# WSJT-X AP1-CQ1 · 25 décembre 2026
+
+**Version expérimentale.** Le compagnon AP1 v1.0 publié précédemment ne reconnaît pas le CQ automatique. Gardez **Réponses uniquement** avec cette version. La variante CQ1 fournit son propre code source. Le bouton ⓘ du paquet CQ1 ouvre l’archive locale.
+
+**Experimental version.** Earlier AP1 v1.0 builds work with **Replies only**. Automatic CQ requires the CQ1 build. The ⓘ dialog in this build links to the locally bundled source archive.
+
+## Fonctionnement / Operation
+
+AP1-CQ1 accepte une demande pour le seul créneau FT8 courant. Le premier onglet de messages, Tx6 standard, la réception active, l’indicatif et la fréquence du cadran sont vérifiés dans AP1. Un changement de contexte, une commande d’arrêt ou la fin du créneau annule l’appel. Désactiver les automatismes CQ concurrents dans WSJT-X. Vérifier la puissance et utiliser une charge adaptée avant tout essai. Les tests UDP ne valident ni la modulation ni la coupure du PTT sur le poste.
+
+Use normal FT8, the first message tab, Monitor on and a standard Tx6 with callsign and grid. Disable competing CQ automation. Check power and use a suitable dummy load first. UDP tests cannot establish actual RF output or PTT release.
+
+## UDP
+
+The heartbeat revision ends in `AP1-CQ1`. Standard WSJT-X header, schema 2 or 3, type 26, exact instance ID. Payload in network byte order.
+
+| Field | Encoding |
+| --- | --- |
+| Dial | quint64 Hz |
+| Audio | quint16 Hz, 500–2500 |
+| UTC slot | quint32 Unix seconds on a 15 s boundary |
+| Local callsign | QByteArray, ASCII |
+
+Loopback only. AutoPilot requests a single Tx6 at the start of an even slot. AP1 rejects an expired or repeated slot. It disables automatic TX at the end of the transmission, with a second timer before the next period. AutoPilot checks TX and RX Status. The patch also carries the optional ATU control messages 24 and 25 from the local AP1 branch. CQ never requests tuning.
+
+## Source and build
+
+Unofficial WSJT-X Improved PLUS 3.2.0 derivative by F4NJU under GNU GPL v3. Original authors and terms are in the included AUTHORS and COPYING files. No warranty. The complete modified WSJT-X source is `wsjtx-ap1/AP1-CQ1-source.zip` in the bundle. The [additional inventory](AP1-CQ1.json) records the source and binary hashes. Other files retain the [base inventory](AP1-INVENTORY.json).
+
+To recreate the source tree separately, extract the [AP1 v1.0 source](https://github.com/F4NJU/WSJTX-AutoPilot-AP1/releases/download/v1.0/WSJTX-AutoPilot-AP1-v1.0-source.zip) and apply [ap1-cq1.patch](../packaging/ap1-cq1.patch) from its wsjtx-autopilot folder with `git apply --ignore-space-change ap1-cq1.patch`. Skip this step when building the bundled source.
+
+Follow the [AP1 Windows build guide](https://github.com/F4NJU/WSJTX-AutoPilot-AP1/blob/v1.0/BUILD_AP1.md). This build uses MinGW64 GCC 16.2, Qt 5.15.19 and [Hamlib 4.7.2 x64](https://github.com/Hamlib/Hamlib/releases/download/4.7.2/hamlib-w64-4.7.2.zip). Set Hamlib_INCLUDE_DIR to the archive’s include directory and Hamlib_LIBRARY to lib/gcc/libhamlib.dll.a. Regenerate Qt moc files, rebuild wsjt_qt and wsjtx and place bin/libhamlib-4.dll beside wsjtx.exe. The DLL is replaceable. [Hamlib source](https://github.com/Hamlib/Hamlib/releases/download/4.7.2/hamlib-4.7.2.tar.gz) · [Credits and licenses](THIRD_PARTY.md).

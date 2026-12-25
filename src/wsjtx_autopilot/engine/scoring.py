@@ -4,6 +4,7 @@ from datetime import datetime
 from wsjtx_autopilot.config import ActivityPolicy, DirectCallPolicy
 
 from .dxcc import DxccResolver, UnknownDxccResolver
+from .location import distance_and_bearing, grid_to_location
 from .models import (
     ActivityTag,
     CandidateKind,
@@ -29,6 +30,10 @@ class ScoringPreferences:
     preferred_dxcc_bonus: int = 1_000
     preferred_continent_bonus: int = 500
     signal_bonus_max: int = 50
+    selection_strategy: str = "score"
+    minimum_distance_km: int = 0
+    do_not_call: set[str] = field(default_factory=set)
+    ignore_incoming: set[str] = field(default_factory=set)
     blacklist: set[str] = field(default_factory=set)
     pota_policy: ActivityPolicy = ActivityPolicy.NORMAL
     sota_policy: ActivityPolicy = ActivityPolicy.NORMAL
@@ -53,6 +58,12 @@ class ScoringPreferences:
     def normalize(self) -> None:
         self.preferred_continents = {value.strip().upper() for value in self.preferred_continents}
         self.preferred_dxcc = {value.strip().upper() for value in self.preferred_dxcc}
+        self.do_not_call = {v.strip().upper() for v in self.do_not_call if v.strip()}
+        self.ignore_incoming = {v.strip().upper() for v in self.ignore_incoming if v.strip()}
+        if self.selection_strategy not in ("score", "signal", "distance"):
+            self.selection_strategy = "score"
+        if type(self.minimum_distance_km) is not int or not 0 <= self.minimum_distance_km <= 20016:
+            self.minimum_distance_km = 0
         self.blacklist = {value.strip().upper() for value in self.blacklist}
         self.special_calls = {value.strip().upper() for value in self.special_calls if value.strip()}
         if self.lotw_confirmed_dxcc_entities is not None:
@@ -112,7 +123,22 @@ class CandidateScorer:
         return bool(entity and entity not in confirmed)
 
     def dx_remote_allowed(self, call, now):
-        return call not in self.preferences.blacklist and self._ignored_until.get(call, now) <= now
+        return (call not in self.preferences.blacklist and call not in self.preferences.do_not_call
+                and self._ignored_until.get(call, now) <= now)
+
+    def grid_distance(self, event: DecodeEvent) -> int | None:
+        local = grid_to_location(self.preferences.local_grid)
+        remote = grid_to_location(event.parsed.grid)
+        path = distance_and_bearing(local, remote) if local and remote else None
+        return path[0] if path else None
+
+    def strategy_rank(self, candidate) -> int:
+        if self.preferences.selection_strategy == "signal":
+            return candidate.event.snr
+        if self.preferences.selection_strategy == "distance":
+            km = self.grid_distance(candidate.event)
+            return km if km is not None else -1
+        return 0
 
     def ignore_station(self, station: str, until: datetime) -> None:
         self._ignored_until[station.strip().upper()] = until
@@ -134,6 +160,15 @@ class CandidateScorer:
             del self._ignored_until[station]
         if station in self.preferences.blacklist:
             return ScoringResult(False, "blacklisted", metadata, empty)
+        if kind is CandidateKind.DIRECT_CALLER and station in self.preferences.ignore_incoming:
+            return ScoringResult(False, "incoming excluded", metadata, empty)
+        if kind is CandidateKind.CQ:
+            if station in self.preferences.do_not_call:
+                return ScoringResult(False, "outgoing excluded", metadata, empty)
+            if self.preferences.minimum_distance_km:
+                km = self.grid_distance(event)
+                if km is None or km < self.preferences.minimum_distance_km:
+                    return ScoringResult(False, "missing grid" if km is None else "too close", metadata, empty)
         if self.preferences.rare_stations_only and station not in self.preferences.special_calls:
             return ScoringResult(False, "rare-only mode", metadata, empty)
         if self.preferences.minimum_snr is not None and event.snr < self.preferences.minimum_snr:

@@ -1,0 +1,225 @@
+--- a/Network/MessageClient.cpp
++++ b/Network/MessageClient.cpp
+@@ -66,7 +66,7 @@
+   void set_server (QString const& server_name, QStringList const& network_interface_names);
+   Q_SLOT void host_info_results (QHostInfo);
+   void start ();
+-  void parse_message (QByteArray const&);
++  void parse_message (QByteArray const&, bool);
+   void pending_datagrams ();
+   void heartbeat ();
+   void closedown ();
+@@ -213,12 +213,12 @@
+       if (0 <= readDatagram (datagram.data (), datagram.size (), &sender_address, &sender_port))
+         {
+           TRACE_UDP ("message received from:" << sender_address << "port:" << sender_port);
+-          parse_message (datagram);
++          parse_message (datagram, sender_address.isLoopback ());
+         }
+     }
+ }
+
+-void MessageClient::impl::parse_message (QByteArray const& msg)
++void MessageClient::impl::parse_message (QByteArray const& msg, bool loopback)
+ {
+   try
+     {
+@@ -476,6 +476,38 @@
+                     else
+                       {
+                         TRACE_UDP ("ignoring QueryTxAudioAttenuation for id:" << in.id ());
++                      }
++                  }
++              }
++              break;
++
++            case NetworkMessage::CqOnce:
++              {
++                quint64 dial {};
++                quint16 audio {};
++                quint32 slot {};
++                QByteArray call;
++                if (!loopback || in.id () != id_ || msg.size () > 256) break;
++                in >> dial >> audio >> slot >> call;
++                if (OK == check_status (in) && in.atEnd () && call.size () <= 11)
++                  Q_EMIT self_->cq_once (dial, audio, slot, call);
++              }
++              break;
++
++            case NetworkMessage::SetTune:
++              {
++                bool active {false};
++                in >> active;
++                TRACE_UDP ("SetTune id:" << in.id () << "active:" << active);
++                if (OK == check_status (in))
++                  {
++                    if (in.id () == id_)
++                      {
++                        Q_EMIT self_->set_tune (active);
++                      }
++                    else
++                      {
++                        TRACE_UDP ("ignoring SetTune for id:" << in.id ());
+                       }
+                   }
+               }
+@@ -721,6 +753,18 @@
+     }
+ }
+
++void MessageClient::tune_state (bool active)
++{
++  if (m_->server_port_ && !m_->server_.isNull ())
++    {
++      QByteArray message;
++      NetworkMessage::Builder out {&message, NetworkMessage::TuneState, m_->id_, m_->schema_};
++      out << active;
++      TRACE_UDP ("tune state:" << active);
++      m_->send_message (out, message);
++    }
++}
++
+ void MessageClient::WSPR_decode (bool is_new, QTime time, qint32 snr, float delta_time, Frequency frequency
+                                  , qint32 drift, QString const& callsign, QString const& grid, qint32 power
+                                  , bool off_air)
+--- a/Network/MessageClient.hpp
++++ b/Network/MessageClient.hpp
+@@ -91,6 +91,7 @@
+                                , quint32 hold_rx, quint32 release_rx
+                                , quint32 expiries, quint32 invalid);
+   Q_SLOT void tx_audio_attenuation_state (quint16 attenuation);
++  Q_SLOT void tune_state (bool active);
+
+   // this signal is emitted if the server has requested a decode
+   // window clear action
+@@ -139,6 +140,8 @@
+   Q_SIGNAL void set_dial_frequency (Frequency frequency);
+   Q_SIGNAL void set_tx_audio_attenuation (quint16 attenuation);
+   Q_SIGNAL void query_tx_audio_attenuation ();
++  Q_SIGNAL void set_tune (bool active);
++  Q_SIGNAL void cq_once (quint64 dial, quint16 audio, quint32 slot, QByteArray call);
+
+   // this signal is emitted when network errors occur or if a host
+   // lookup fails
+--- a/Network/NetworkMessage.hpp
++++ b/Network/NetworkMessage.hpp
+@@ -583,6 +583,14 @@
+  * TxAudioAttenuationState Out 23
+  *                         Id (unique key)        utf8
+  *                         Attenuation (0.1 dB)    quint16
++ *
++ * SetTune             In       24
++ *                         Id (target unique key) utf8
++ *                         Active                 bool
++ *
++ * TuneState            Out      25
++ *                         Id (unique key)        utf8
++ *                         Active                 bool
+  */
+
+ #include <QDataStream>
+@@ -622,6 +630,9 @@
+        SetTxAudioAttenuation = 21,       // In - FT8-AutoPilot private extension
+        QueryTxAudioAttenuation = 22,     // In - FT8-AutoPilot private extension
+        TxAudioAttenuationState = 23,     // Out - FT8-AutoPilot private extension
++       SetTune = 24,                      // In - FT8-AutoPilot private extension
++       TuneState = 25,                    // Out - FT8-AutoPilot private extension
++       CqOnce = 26,                      // AP1-CQ1: dial, audio, UTC slot, local call
+        maximum_message_type_             // ONLY add new message types
+                                 // immediately before here
+     };
+--- a/widgets/mainwindow.cpp
++++ b/widgets/mainwindow.cpp
+@@ -614,7 +614,7 @@
+       "Please be patient,\n"
+       "this may take a few minutes", QString {}, 0, 1, this},
+   m_messageClient {new MessageClient {QApplication::applicationName (),
+-        version (), revision (),
++        version (), revision () + "-CQ1",
+         m_config.udp_server_name (), m_config.udp_server_port (),
+         m_config.udp_interface_names (), m_config.udp_TTL (),
+         this}},
+@@ -983,6 +983,52 @@
+     });
+   connect (m_messageClient, &MessageClient::query_tx_audio_attenuation, [this] {
+       m_messageClient->tx_audio_attenuation_state (ui->outAttenuation->value ());
++    });
++  // AutoPilot CQ1: a single standard Tx6, never a free-text command.
++  connect (m_messageClient, &MessageClient::cq_once, this,
++           [this] (quint64 dial, quint16 audio, quint32 slot, QByteArray call) {
++      auto const now = QDateTime::currentMSecsSinceEpoch ();
++      auto const elapsed = now - qint64 (slot) * 1000;
++      auto const expected = "CQ " + m_config.my_callsign () + " " + m_config.my_grid ().left (4).toUpper ();
++      if (elapsed < 0 || elapsed >= 900 || slot % 15 || slot <= property ("apLastSlot").toUInt ()
++          || dial != m_freqNominal || m_mode != "FT8" || m_TRperiod != 15 || m_specOp != SpecOp::NONE
++          || !m_monitoring || m_diskData || m_tune || m_transmitting || g_iptt || m_auto || m_tx_watchdog
++          || m_decoderBusy || ui->autoButton->isChecked () || !ui->autoButton->isEnabled ()
++          || ui->tabWidget->currentIndex () != 0 || !ui->txrb6->isEnabled ()
++          || ui->tx6->text ().simplified () != expected || m_config.my_callsign ().toUtf8 () != call
++          || !stdCall (m_config.my_callsign ()) || m_config.my_grid ().size () < 4
++          || audio < 500 || audio > 2500 || !ui->TxFreqSpinBox->isEnabled ()) return;
++      setProperty ("apLastSlot", slot);
++      ui->TxFreqSpinBox->setValue (audio);
++      ui->txFirstCheckBox->setChecked ((slot / 15) % 2 == 0);
++      if (ui->TxFreqSpinBox->value () != audio || m_txFirst != ((slot / 15) % 2 == 0)) return;
++      on_txb6_clicked ();
++      setProperty ("apCqSlot", slot);
++      setProperty ("apCqDial", QVariant::fromValue (dial));
++      setProperty ("apCqAudio", audio);
++      setProperty ("apCqText", expected);
++      auto_tx_mode (true);
++      QTimer::singleShot (int (14400 - elapsed), Qt::PreciseTimer, this, [this, slot] {
++          if (property ("apCqSlot").toUInt () == slot) on_stopTxButton_clicked ();
++        });
++    });
++  connect (m_messageClient, &MessageClient::set_tune, [this] (bool active) {
++      if (active)
++        {
++          if (m_tune || m_transmitting)
++            {
++              qDebug () << "Rejecting FT8-AutoPilot Tune request while TX/Tune is already active";
++              m_messageClient->tune_state (m_tune);
++              return;
++            }
++          ui->tuneButton->setChecked (true);
++          on_tuneButton_clicked (true);
++        }
++      else if (m_tune)
++        {
++          stop_tuning ();
++        }
++      m_messageClient->tune_state (m_tune);
+     });
+   connect (ui->outAttenuation, static_cast<void (QSlider::*) (int)> (&QSlider::valueChanged), [this] (int value) {
+       m_messageClient->tx_audio_attenuation_state (static_cast<quint16> (value));
+@@ -4141,6 +4187,7 @@
+       QTimer::singleShot (3000, [=] {pounce = false;});  // ensure to select only CQ messages
+   } else {
+       pounce = false;
++      setProperty ("apCqSlot", 0);
+       m_auto = false;
+       m_bCallingCQ = false;
+       ui->autoButton->setChecked(false);  // ensure autoButton is unchecked
+@@ -8531,6 +8578,14 @@
+ //------------------------------------------------------------- //guiUpdate()
+ void MainWindow::guiUpdate()
+ {
++  // Reject changed parameters or a delayed timer before PTT, including after sleep.
++  auto const apSlot = property ("apCqSlot").toUInt ();
++  if (apSlot && (QDateTime::currentMSecsSinceEpoch () / 15000 != apSlot / 15
++                 || m_mode != "FT8" || m_ntx != 6 || m_specOp != SpecOp::NONE
++                 || m_freqNominal != property ("apCqDial").toULongLong ()
++                 || ui->TxFreqSpinBox->value () != property ("apCqAudio").toInt ()
++                 || ui->tx6->text ().simplified () != property ("apCqText").toString ()))
++    on_stopTxButton_clicked ();
+   static char message[38];
+   static char msgsent[38];
+   double txDuration;
+@@ -9653,6 +9708,7 @@
+   m_btxok = false;
+   m_transmitting = false;
+   g_iptt=0;
++  if (property ("apCqSlot").toUInt ()) auto_tx_mode (false);
+   if (!m_tx_watchdog) {
+     tx_status_label.setStyleSheet("");
+     tx_status_label.setText("");

@@ -1,6 +1,7 @@
 import logging
 from copy import deepcopy
 from dataclasses import fields
+from urllib.parse import quote
 
 from PySide6.QtCore import QEvent, Qt, QThread, QTimer, QUrl, Signal
 from PySide6.QtGui import QCloseEvent, QDesktopServices
@@ -496,6 +497,11 @@ class MainWindow(
         self.working_status.setTextFormat(Qt.TextFormat.PlainText)
         self.working_status.setWordWrap(True)
         qso_layout.addWidget(self.working_status, 1)
+        self.qrz_button = QPushButton("QRZ")
+        self.qrz_button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.qrz_button.clicked.connect(self._open_current_qrz)
+        self.qrz_button.hide()
+        qso_layout.addWidget(self.qrz_button)
         self.reply_mode_summary = QLabel()
         self.reply_mode_summary.setObjectName("infoText")
         self.reply_mode_summary.setWordWrap(True)
@@ -550,7 +556,12 @@ class MainWindow(
         self._last_qso = state, remote, remote_detail
         self._display_contact(*self._last_qso)
 
+    def _open_current_qrz(self):
+        if self._last_qso and self._last_qso[0] != "IDLE" and self._last_qso[1] not in ("", "-"):
+            QDesktopServices.openUrl(QUrl("https://www.qrz.com/db/" + quote(self._last_qso[1], safe="")))
+
     def _display_contact(self, state, remote, remote_detail):
+        self.qrz_button.setVisible(state != "IDLE" and remote not in ("", "-"))
         if state == "IDLE" or remote == "-":
             self.working_status.setText(self.language("Aucun QSO en cours"))
             return
@@ -603,6 +614,8 @@ class MainWindow(
         frequency = self.start_band.currentData(Qt.ItemDataRole.ToolTipRole)
         target = f"{band} · {frequency}"
         prefix = self.language("QSY FT8 sur {} avant le premier appel.", target) + "\n\n" if band else ""
+        if self._settings.cq_mode != "off":
+            prefix += self.language("CQ automatique actif. AutoPilot pourra appeler CQ sans correspondant sélectionné.") + "\n\n"
         answer = Prompt.warning(
             self,
             "Armer AutoPilot ?",
