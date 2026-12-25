@@ -182,6 +182,7 @@ class AutopilotRuntime(
         self._last_reported_band: str | None = None
         self._last_runtime_at: datetime | None = None
         self._last_heartbeat_at: datetime | None = None
+        self._rotation_rx_ready_at: datetime | None = None
         self.current_tx_audio_attenuation: int | None = None
         self.pending_tx_audio_attenuation: int | None = None
         self._pending_ftx1_profile_save_band: str | None = None
@@ -382,6 +383,7 @@ class AutopilotRuntime(
         self.finalization.close("WSJT-X connection lost")
         self.invalidate_tx_audio_attenuation_state("WSJT-X connection lost")
         self._last_heartbeat_at = None
+        self._rotation_rx_ready_at = None
         self.ap1_controls_available = False
         self.wsjtx_revision = ""
         self.status = WsjtxStatus()
@@ -615,6 +617,16 @@ class AutopilotRuntime(
             self.cancel_swr_recovery()
         if not self._check_arm_profile(packet, now, endpoint):
             return None
+        dial = self._pending_dial_frequency
+        if dial and dial.verify_cat:
+            if not self.control.armed:
+                self._pending_dial_frequency = None
+                self.adaptive_state = AdaptiveState.NORMAL
+            elif isinstance(packet, (StatusPacket, HeartbeatPacket)) and (
+                packet.header.instance_id != dial.instance_id
+                or (isinstance(self.control, WsjtxUdpControl) and not self.control.accepts_endpoint(dial.instance_id, endpoint))
+            ):
+                packet = None  # Ignore other stations without starving the confirmation deadline.
         if packet is not None:
             self.control.observe(packet, endpoint)
         handled_action: IntendedAction | None = None
@@ -664,6 +676,8 @@ class AutopilotRuntime(
                 if self._hamlib_tx_active:
                     self._tx_dial = None
             was_transmitting = self.status.transmitting
+            if was_transmitting and not packet.transmitting:
+                self._rotation_rx_ready_at = now + timedelta(seconds=2)
             period = _tr_period_seconds(packet.tr_period)
             self.status = WsjtxStatus(
                 instance_id=packet.header.instance_id,
@@ -818,6 +832,10 @@ class AutopilotRuntime(
             or self._band_transition_pending()
             or self.pending_tx_audio_attenuation is not None
             or self._swr_recovery is not None
+        ):
+            action = None
+        elif self._rotation_settling(now) and (
+            self._forced_band_hop_pending_band or self.adaptive_state is AdaptiveState.BAND_HOP_PENDING
         ):
             action = None
         elif self.finalization.active:

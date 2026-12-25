@@ -106,7 +106,7 @@ class BandHopMixin:
             if self.engine.state.session.state is not QsoState.IDLE or self.finalization.active:
                 LOGGER.info("[BAND-HOP] QSO active, deferring hop to %s", target)
         target = self._forced_band_hop_pending_band
-        if target is None or not self._forced_band_hop_safe():
+        if target is None or self._rotation_settling(now) or not self._forced_band_hop_safe():
             return
         frequency = self._band_frequency(target, self.status.mode or "FT8")
         if frequency is None:
@@ -146,6 +146,9 @@ class BandHopMixin:
                 return candidate
         return None
 
+    def _rotation_settling(self, now: datetime) -> bool:
+        return self._rotation_rx_ready_at is not None and now < self._rotation_rx_ready_at
+
     def _forced_band_hop_safe(self) -> bool:
         return bool(
             getattr(self.control, "armed", False)
@@ -172,7 +175,8 @@ class BandHopMixin:
             return None, ("Profil TX à vérifier · {}", self._blocked_band_drive_change.band)
         if self._pending_dial_frequency and getattr(self.control, "armed", False):
             p = self._pending_dial_frequency
-            return (p.band, p.frequency_hz), ("Confirmation WSJT-X · {}", f"{p.frequency_hz / 1e6:.6f} MHz")
+            label = "Nouvel essai AP1 · {}" if p.retried else "Confirmation WSJT-X · {}"
+            return (p.band, p.frequency_hz), (label, f"{p.frequency_hz / 1e6:.6f} MHz")
         if not self.status.instance_id or not self.status.dial_frequency or not BandResolver().resolve(self.status.dial_frequency):
             return None, ("En attente de la fréquence WSJT-X", "")
         if not getattr(self.control, "armed", False):
@@ -195,6 +199,8 @@ class BandHopMixin:
             return None, ("Stabilisation · {} s", str(ceil((self._band_resume_at - now).total_seconds())))
         if self.status.transmitting or self.status.tx_enabled:
             return None, ("En attente de la fin du TX", "")
+        if self._rotation_settling(now):
+            return None, ("Stabilisation · {} s", str(ceil((self._rotation_rx_ready_at - now).total_seconds())))
         if self.engine.state.session.state is not QsoState.IDLE or self.finalization.active:
             return None, ("En attente de la fin du QSO", "")
         if self._pending_watchdog_halt is not None or self.engine.pending_direct_snapshot(now):

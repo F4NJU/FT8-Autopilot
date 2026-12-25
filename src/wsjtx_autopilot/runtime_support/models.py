@@ -14,6 +14,10 @@ class PendingDialFrequency:
     deadline: datetime
     previous_band: str | None
     source: str = "adaptive"
+    origin_hz: int | None = None
+    mode: str | None = None
+    verify_cat: bool = False
+    retried: bool = False
 
 
 @dataclass(frozen=True, slots=True)

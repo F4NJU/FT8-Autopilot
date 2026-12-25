@@ -18,7 +18,7 @@ In FT8, you can select a starting band from the main window. Stay on that band, 
 
 **New in [v1.0.20](https://github.com/F4NJU/FT8-Autopilot/releases/tag/v1.0.20)** · Station setup, automatic reconnection and DXCC progress by band. After a disconnect, check the station before rearming manually.
 
-**In development · v1.0.21** · ALC control keeps a stable audio level per band and distinguishes a brief peak from sustained saturation.
+**In development · v1.0.22** · ALC control keeps a stable audio level per band and distinguishes a brief peak from sustained saturation. Band rotation now checks that the radio and WSJT-X agree after a transmission.
 
 > **AutoPilot starts disarmed.** Once armed, it can initiate multiple transmissions in succession. You remain responsible for your transmissions and for complying with local regulations. An online spot alone never triggers a call.
 
@@ -31,7 +31,7 @@ For your first QSO, use one band and leave DX hunting and automatic log uploads 
 3. **In AutoPilot**, open **Preferences → Station**. Enter your own callsign and the same UDP port you use in WSJT-X. Under **Bands**, select **Manual**, then click **Save**.
 4. **Stay in receive mode.** Wait for **AP1 available** in the top panel. Check the frequency and incoming decodes. Open **Preferences → Log and tools → Diagnostics → Test station**. This check does not transmit or start an antenna tuning cycle.
 5. **Choose a starting band** using **Start** above **Arm**. Leave it on **Current** if the radio is already on the right frequency or you are using FT4. In FT8, you can select a band to switch to when you arm AutoPilot.
-6. **Before you start**, check the antenna, power and TX audio level. Click **Arm**, check the proposed frequency if switching bands, then confirm. Watch the first exchange. With ALC control enabled, wait for the return to receive mode before checking the correction. Click **Disarm** to take back control.
+6. **Before you start**, check the antenna, power and TX audio level. Click **Arm**, check the proposed frequency if switching bands, then confirm. Watch the first exchange and compare both frequency displays when changing bands. With ALC control enabled, wait for the return to receive mode before checking the correction. Click **Disarm** to take back control.
 
 | WSJT-X AP1 tab | Setting |
 | --- | --- |
@@ -50,7 +50,7 @@ To explore the interface without connecting the radio, run `FT8-AutoPilot.exe --
 | **Replies** | Filters CQs and direct calls, then follows the QSO. WSJT-X controls the TX audio frequency. |
 | **DX Hunt** | Gives priority to FT8 targets decoded locally. A PSK Reporter spot can direct the radio to another band once the current QSO ends. |
 | **FT8 starting band** | Sets up a frequency change for the next time you arm AutoPilot. You can choose a band independently of the rotation list. |
-| **Band rotation** | Tries the other TX period if allowed, then looks for activity on your selected bands or follows a schedule. |
+| **Band rotation** | Tries the other TX period if allowed, then looks for activity on your selected bands or follows a schedule. With Hamlib, both the radio and WSJT-X must confirm the new frequency. |
 | **Radio** | Monitors power, adjusts the audio level and protects against high SWR, depending on the radio and the readings Hamlib provides. In v1.0.21, the profile stores a stable level for each band. |
 | **Logbooks and QSLs** | Sends new QSOs to enabled destinations, compares the local log with Wavelog and groups pending confirmations by callsign. |
 | **DXCC** | Shows worked and confirmed entities by band and across all bands for the selected Wavelog profile. |
@@ -104,6 +104,10 @@ In **Preferences → Bands**, select the bands your antenna supports for adaptiv
 With learning enabled in activity-based mode, listening time matters. Silent minutes count, the last seven days carry more weight and brief openings have less influence. Hover over the next band to see the sample duration and stations decoded per minute at this UTC hour. Scheduled order and SWR exclusions still apply.
 
 If you request a frequency change on arming, the rotation timer starts when WSJT-X confirms the frequency. If the starting band is outside the list, scheduled rotation then moves to the first available band on the list. With **Current**, the timer starts on arming. A manual band change also restarts it. An ongoing QSO, enabled TX or a radio that is still settling delays the switch. If the requested frequency is not confirmed, AutoPilot disarms. Bands excluded for high SWR stay out of rotation for the session.
+
+**After TX in v1.0.22.** Scheduled and activity-based rotation wait at least two seconds after the return to receive mode. When Hamlib controls the dial, AutoPilot checks the radio again when WSJT-X reports the target. Automatic replies stay on hold until both agree and any required TX profile is ready.
+
+If confirmation is missing after the timeout (five seconds by default), **Retrying via AP1** indicates a single retry. This requires a recent AP1 heartbeat, confirmed PTT off and both dials on either the original or the requested frequency. If the second check fails, AutoPilot disarms. Check the radio, WSJT-X and the CAT connection before rearming.
 
 ### DX Hunt and QSLs
 

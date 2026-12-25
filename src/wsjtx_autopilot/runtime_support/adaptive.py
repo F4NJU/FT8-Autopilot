@@ -151,7 +151,15 @@ class AdaptiveMixin:
         cat = self.ftx1_band_drive.cat if self.ftx1_band_drive is not None else None
         set_frequency = getattr(cat, "set_frequency", None)
         read_frequency = getattr(cat, "read_frequency", None)
-        if callable(set_frequency) and callable(read_frequency):
+        rotation = source in ("forced", "adaptive")
+        if rotation and self._rotation_settling(now):
+            return False
+        via_cat = callable(set_frequency) and callable(read_frequency)
+        if via_cat:
+            if rotation and callable(getattr(cat, "read_ptt", None)) and self._read_stop_ptt() is not False:
+                LOGGER.warning("[BAND] RX not confirmed before rotation")
+                self._stop_unconfirmed_rotation("PTT", frequency)
+                return False
             if not set_frequency(frequency):
                 LOGGER.error("[HAMLIB] frequency change rejected target=%d", frequency)
                 if source != "swr_recovery":
@@ -179,6 +187,9 @@ class AdaptiveMixin:
             now + timedelta(seconds=self.config.dial_change_confirmation_timeout_seconds),
             BandResolver().resolve(self.status.dial_frequency) if self.status.dial_frequency else None,
             source,
+            origin_hz=self.status.dial_frequency,
+            mode=self.status.mode,
+            verify_cat=rotation and via_cat,
         )
         self.adaptive_state = AdaptiveState.BAND_CHANGING
         if source == "forced":
@@ -229,7 +240,7 @@ class AdaptiveMixin:
                     LOGGER.info("[ADAPT] %s -> %s", "FIRST" if self.current_tx_first else "SECOND", "FIRST" if requested else "SECOND")
                 return
         if self.adaptive_state is AdaptiveState.BAND_HOP_PENDING:
-            if not self.config.automatic_band_hopping_enabled or not self._adaptive_safe(now):
+            if not self.config.automatic_band_hopping_enabled or self._rotation_settling(now) or not self._adaptive_safe(now):
                 return
             # The timed scheduler owns the return from a manual off-list band.
             band = self._last_reported_band

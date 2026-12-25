@@ -12,6 +12,7 @@ Les essais automatisés utilisent un poste simulé. Pour l’essai sur l’air, 
 ## Pendant une session surveillée
 
 - [ ] **Départ et rotation.** En mode FT8 et en réception, partir d’une fréquence hors FT8, choisir une bande adaptée à l’antenne puis armer. Vérifier la fréquence demandée sur le poste et dans WSJT-X. Le délai démarre sur la bande confirmée. Attendre la bascule suivante sans accord automatique ni interruption de QSO.
+- [ ] **Rotation après émission.** Si une rotation arrive à échéance pendant un QSO, surveiller le retour en réception puis la bascule sur une bande adaptée à l’antenne. Vérifier les deux secondes d’attente, la même fréquence sur le poste et dans WSJT-X puis le profil de destination avant tout nouvel appel. Si « Nouvel essai AP1 » apparaît, relever l’heure, les deux fréquences et le résultat. Ne pas provoquer de défaut ni de coupure pendant le trafic.
 - [ ] **ALC.** Utiliser deux bandes dont les profils TX diffèrent. Comparer l’atténuation AP1 au profil de destination avant le premier appel. En cas de doute, désarmer immédiatement. Vérifier le retour en réception et l’absence de saturation.
 - [ ] **Stabilité de la puissance.** Sur 40 m, si la consigne habituelle est de 50 W, vérifier qu’entre 42,5 et 51,5 W avec une ALC normale, l’atténuation reste fixe. Relever puissance, ALC et atténuation sur plusieurs émissions. En cas de puissance naturellement plus basse, vérifier les indications 1/3 puis 2/3 avant toute hausse et le pas de 0,1 dB près de la cible.
 - [ ] **Diagnostic ALC.** Si un pic isolé se présente, vérifier qu’il n’entraîne aucune hausse. Ne pas provoquer de saturation. Si elle survient, interrompre les essais et contrôler dans le journal la correction au retour en réception. Au prochain retour sur la bande, contrôler le rappel du dernier niveau validé ou de la réduction de protection.
@@ -20,6 +21,8 @@ Les essais automatisés utilisent un poste simulé. Pour l’essai sur l’air, 
 - [ ] **Protection ROS.** Seulement si un incident réel se présente, relever l’état PTT, le retour RX, le comportement de l’accordeur et l’exclusion éventuelle de la bande. Ne pas réarmer avant contrôle de l’installation.
 
 ## Déjà vérifié hors émission
+
+Simulation des rotations de 40 vers 20 m et de 40 vers 15 m après émission. Les tests couvrent un affichage WSJT-X resté sur 40 m, un retour du poste à la fréquence de départ, une seule relance, le refus de déplacer un cadran sur une autre fréquence et le désarmement si le désaccord persiste.
 
 Rejeu hors ligne de six émissions sur 40 m, soit 138 relevés. Avec une consigne de 50 W, le relevé à 42,8 W est resté stable à 4,2 dB sur vingt répétitions. La saturation prolongée à 47,8 W a déclenché une réduction audio dès le retour en réception simulé. La réponse réelle du poste reste à vérifier.
 

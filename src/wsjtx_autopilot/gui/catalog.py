@@ -638,6 +638,7 @@ ENGLISH = {
     "Profil TX à vérifier · {}": "Check TX profile · {}",
     "En attente de la fréquence WSJT-X": "Waiting for WSJT-X frequency",
     "Rotation en pause · désarmé": "Rotation paused · disarmed",
+    "Nouvel essai AP1 · {}": "Retrying via AP1 · {}",
     "Confirmation WSJT-X · {}": "Awaiting WSJT-X confirmation · {}",
     "Réglage du poste en cours": "Radio adjustment in progress",
     "Rotation suspendue · Hunt": "Rotation paused · Hunt",

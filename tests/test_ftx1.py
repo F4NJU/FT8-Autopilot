@@ -2090,3 +2090,123 @@ def test_closed_loop_from_overdrive_to_stable_power():
     assert steps == [48, 47, 46, 45, 44, 43, 42]
     assert app.ftx1_band_drive.profiles["40m"].validated_attenuation == 42
     assert app.control.armed and not cat.tune_started and not cat.gains
+
+
+def _rotation_after_tx(source="forced"):
+    from dataclasses import replace
+
+    app, cat, transport = _drive_station()
+    app.config = replace(app.config, forced_band_hopping_enabled=source == "forced",
+                         forced_band_hop_bands=("40m", "20m"), forced_band_hop_interval_minutes=20,
+                         ftx1_auto_apply_band_profiles=True, ftx1_alc_control_enabled=False)
+    cat.frequency = 7_074_000
+    for band in ("20m", "15m"):
+        app.ftx1_band_drive.update_profile_attenuation(band, 59, validated=True)
+    app.handle(heartbeat(), NOW, ENDPOINT)
+    app.handle(status(7_074_000), NOW, ENDPOINT)
+    rx = NOW + timedelta(minutes=20, seconds=1)
+    app.handle(heartbeat(), rx - timedelta(seconds=3), ENDPOINT)
+    app.handle(status(7_074_000, transmitting=True), rx - timedelta(seconds=1), ENDPOINT)
+    app.handle(status(7_074_000), rx, ENDPOINT)
+    transport.sent.clear()
+    target = 14_074_000 if source == "forced" else 21_074_000
+    for ms in (120, 124, 1999, 2000):
+        now = rx + timedelta(milliseconds=ms)
+        app.handle(None, now, ENDPOINT)
+        if source == "adaptive":
+            assert app._request_band_change("15m", target, now, source) == (ms == 2000)
+        if ms < 2000:
+            assert not cat.frequency_requests
+    assert cat.frequency_requests == [target]
+    assert app._pending_dial_frequency.verify_cat
+    return app, cat, transport, now, target
+
+
+def _dial_retries(transport):
+    return [int.from_bytes(data[-8:], "big") for data, _ in transport.sent if parse_datagram(data).header.packet_type == 20]
+
+
+@pytest.mark.parametrize("source", ["forced", "adaptive"])
+@pytest.mark.parametrize("observed", ["old_status", "cat_returned", "both_returned"])
+def test_rotation_recovers_once_after_tx_and_requires_both_dials(source, observed):
+    app, cat, transport, start, target = _rotation_after_tx(source)
+    if observed != "old_status":
+        cat.frequency = 7_074_000
+    app.handle(status(target if observed == "cat_returned" else 7_074_000), start + timedelta(milliseconds=61), ENDPOINT)
+    assert app._pending_dial_frequency and app.pending_tx_audio_attenuation is None
+    app.handle(None, start + timedelta(seconds=5.1), ENDPOINT)
+    assert _dial_retries(transport) == [target]
+    assert app._pending_dial_frequency.retried and app.control.armed
+    assert app.pending_tx_audio_attenuation is None
+    app.handle(status(target), start + timedelta(seconds=5.2), ("127.0.0.1", 2222))
+    assert app._pending_dial_frequency is not None
+    cat.frequency = target
+    app.handle(status(target), start + timedelta(seconds=5.3), ENDPOINT)
+    assert app._pending_dial_frequency is None and app.control.armed
+    assert app.pending_tx_audio_attenuation == 59
+    app.handle(TxAudioAttenuationStatePacket(PacketHeader(3, 1, "WSJT-X"), 59), start + timedelta(seconds=6), ENDPOINT)
+    assert not app._band_transition_pending() and app.control.armed
+    assert cat.frequency_requests == [target] and not cat.tune_started and not cat.gains
+    assert _dial_retries(transport) == [target]
+
+
+def test_rotation_mismatch_after_retry_disarms_without_profile_or_more_writes():
+    app, cat, transport, start, target = _rotation_after_tx()
+    app.handle(None, start + timedelta(seconds=5.1), ENDPOINT)
+    cat.frequency = 7_074_000
+    app.handle(status(target), start + timedelta(seconds=6), ENDPOINT)
+    assert app.control.armed and app.pending_tx_audio_attenuation is None
+    for seconds in (10.2, 15, 60):
+        app.handle(None, start + timedelta(seconds=seconds), ENDPOINT)
+        assert not app.control.armed and app._pending_dial_frequency is None
+        assert _dial_retries(transport) == [target]
+        assert cat.frequency_requests == [target] and app.pending_tx_audio_attenuation is None
+
+
+@pytest.mark.parametrize("block", ["ptt", "unknown", "swr", "disarmed", "stale", "suspend", "cat_manual",
+                                   "wsjtx_manual", "no_cat", "tx", "tx_enabled", "mode", "no_ap1"])
+def test_unsafe_rotation_is_never_retried(block):
+    from dataclasses import replace
+
+    app, cat, transport, start, target = _rotation_after_tx()
+    if block in ("ptt", "unknown"):
+        cat.read_ptt = lambda: True if block == "ptt" else None
+    elif block == "swr":
+        app._swr_excluded_bands.add("20m")
+    elif block == "disarmed":
+        app.control.disarm("operator")
+    elif block == "stale":
+        app._last_heartbeat_at = start - timedelta(seconds=45)
+    elif block == "cat_manual":
+        cat.frequency = 18_100_000
+    elif block == "no_cat":
+        cat.read_frequency = lambda: None
+    elif block == "no_ap1":
+        app.handle(replace(heartbeat(), revision="stock"), start + timedelta(seconds=1), ENDPOINT)
+    elif block in ("tx", "tx_enabled", "mode", "wsjtx_manual"):
+        packet = status(18_100_000 if block == "wsjtx_manual" else target, transmitting=block == "tx")
+        app.handle(replace(packet, tx_enabled=block == "tx_enabled", mode="FT4" if block == "mode" else "FT8"),
+                   start + timedelta(seconds=1), ENDPOINT)
+    app.handle(None, start + timedelta(seconds=40 if block == "suspend" else 5.2), ENDPOINT)
+    assert not app.control.armed and not _dial_retries(transport)
+    assert app.pending_tx_audio_attenuation is None and cat.frequency_requests == [target]
+    assert not cat.tune_started and not cat.gains
+
+
+@pytest.mark.parametrize("ptt", [False, True, None])
+def test_first_matching_status_requires_rx_and_live_cat_without_retry(ptt):
+    app, cat, transport, start, target = _rotation_after_tx()
+    cat.read_ptt = lambda: ptt
+    app.handle(status(target), start + timedelta(seconds=1), ENDPOINT)
+    assert app.control.armed == (ptt is False)
+    assert app.pending_tx_audio_attenuation == (59 if ptt is False else None)
+    assert app._pending_dial_frequency is None and not _dial_retries(transport)
+
+
+def test_disarm_and_rearm_cancel_pending_retry_even_between_ticks():
+    app, cat, transport, start, target = _rotation_after_tx()
+    app.control.disarm("operator")
+    assert app.arm_control()
+    app.handle(None, start + timedelta(seconds=5.1), ENDPOINT)
+    assert not _dial_retries(transport) and app._pending_dial_frequency is None
+    assert cat.frequency_requests == [target]

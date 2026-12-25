@@ -2,6 +2,12 @@
 
 ## À paraître
 
+### Rotation après émission
+
+- La rotation programmée et la rotation selon l’activité attendent deux secondes après le retour en réception. Avec Hamlib, AutoPilot relit la fréquence du poste à la confirmation de WSJT-X.
+- En cas de désaccord persistant, une seule relance via WSJT-X AP1 est possible si la liaison est récente, le PTT au repos et les fréquences cohérentes avec la bascule. Les réponses restent bloquées durant la vérification. Sans confirmation, AutoPilot se désarme.
+- Les scénarios 40 → 20 m et 40 → 15 m ont été simulés. Le délai et la concordance des cadrans restent à vérifier en station.
+
 ### Régulation ALC et puissance
 
 - Avec une ALC normale, le niveau audio reste stable de 85 à 103 % de la consigne, soit 42,5 à 51,5 W pour 50 W demandés.

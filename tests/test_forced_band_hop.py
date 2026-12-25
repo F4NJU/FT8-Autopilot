@@ -341,6 +341,8 @@ def test_deferred_destination_rechecked_after_swr_exclusion():
     assert app._forced_band_hop_pending_band == "30m"
     app._swr_excluded_bands.add("30m")
     app.handle(status(14_074_000), NOW + timedelta(minutes=11), ENDPOINT)
+    assert not any(isinstance(p, SetDialFrequencyPacket) for p in sent_packets(transport))
+    app.handle(None, NOW + timedelta(minutes=11, seconds=2), ENDPOINT)
     assert dial_command(transport).frequency_hz == 7_074_000
 
 

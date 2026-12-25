@@ -6,6 +6,7 @@ import logging
 from datetime import datetime, timedelta, timezone
 
 from wsjtx_autopilot.engine.adaptive import AdaptiveState
+from wsjtx_autopilot.engine.state import QsoState
 from wsjtx_autopilot.worked.bands import BandResolver
 from wsjtx_autopilot.wsjtx.models import HeartbeatPacket, StatusPacket, TxAudioAttenuationStatePacket
 
@@ -53,7 +54,7 @@ class BandTransitionMixin:
 
     def _cancel_pending_start(self) -> None:
         pending = self._pending_dial_frequency
-        if pending and pending.source == "arm":
+        if pending and (pending.source == "arm" or pending.verify_cat):
             self._pending_dial_frequency = None
             self.adaptive_state = AdaptiveState.NORMAL
         profile = self._pending_ftx1_profile_apply
@@ -147,12 +148,74 @@ class BandTransitionMixin:
             self._reject_arm_profile("AP1 lost")
         return True
 
+    def _rotation_rx_safe(self, pending: PendingDialFrequency, now: datetime) -> bool:
+        return bool(
+            self.control.armed and self.status.instance_id == pending.instance_id
+            and self.status.mode == pending.mode and not self.status.transmitting and not self.status.tx_enabled
+            and not self._rotation_settling(now) and not self.ptt_unconfirmed
+            and pending.band not in self._swr_excluded_bands and self._swr_recovery is None
+            and not self._hamlib_swr_fault_latched and self._pending_watchdog_halt is None
+            and self.pending_tx_audio_attenuation is None and not self.finalization.active
+            and self.engine.state.session.state is QsoState.IDLE
+        )
+
+    def _rotation_readback(self, pending: PendingDialFrequency) -> int | None:
+        cat = getattr(self.ftx1_band_drive, "cat", None)
+        try:
+            observed = cat.read_frequency() if callable(getattr(cat, "read_frequency", None)) else None
+        except (OSError, ValueError):
+            observed = None
+        LOGGER.info("[BAND] target=%s WSJT-X=%s CAT=%s retry=%s",
+                    pending.frequency_hz, self.status.dial_frequency, observed, pending.retried)
+        return observed
+
+    def _retry_rotation(self, pending: PendingDialFrequency, now: datetime) -> bool:
+        # A second CAT write alone can leave WSJT-X on its pre-TX dial. AP1 sets
+        # the rig and publishes a new Status. Never move an unrelated manual dial.
+        if (not pending.verify_cat or pending.retried or not self._rotation_rx_safe(pending, now)
+                or not self.ap1_controls_available or self._last_heartbeat_at is None
+                or now - self._last_heartbeat_at > timedelta(seconds=30)
+                or now - pending.deadline > timedelta(seconds=2)
+                or not pending.origin_hz or self.status.dial_frequency not in (pending.origin_hz, pending.frequency_hz)):
+            return False
+        observed = self._rotation_readback(pending)
+        if observed is None or min(abs(observed - pending.origin_hz), abs(observed - pending.frequency_hz)) > 5:
+            return False
+        if self._read_stop_ptt() is not False:
+            return False
+        if not self.control.set_dial_frequency(pending.instance_id, pending.frequency_hz):
+            return False
+        pending.retried = True
+        pending.deadline = now + timedelta(seconds=self.config.dial_change_confirmation_timeout_seconds)
+        LOGGER.warning("[BAND] Retry 1/1 via AP1, waiting for matching Status and CAT")
+        return True
+
     def _confirm_dial_frequency(self, packet: StatusPacket, now: datetime) -> None:
         pending = self._pending_dial_frequency
         if pending is None or packet.header.instance_id != pending.instance_id:
             return
+        if pending.verify_cat and (
+            not self._rotation_rx_safe(pending, now)
+            or packet.dial_frequency not in (pending.origin_hz, pending.frequency_hz)
+        ):
+            self._pending_dial_frequency = None
+            self.adaptive_state = AdaptiveState.NORMAL
+            self._stop_unconfirmed_rotation("WSJT-X", pending.frequency_hz)
+            return
         if packet.dial_frequency != pending.frequency_hz:
             return
+        if pending.verify_cat:
+            if now > pending.deadline:
+                return
+            observed = self._rotation_readback(pending)
+            if observed is None or abs(observed - pending.frequency_hz) > 5:
+                return
+            cat = getattr(self.ftx1_band_drive, "cat", None)
+            if callable(getattr(cat, "read_ptt", None)) and self._read_stop_ptt() is not False:
+                self._pending_dial_frequency = None
+                self.adaptive_state = AdaptiveState.NORMAL
+                self._stop_unconfirmed_rotation("PTT", pending.frequency_hz)
+                return
         self._pending_dial_frequency = None
         self._last_reported_band = pending.band
         if pending.source == "arm":
@@ -328,6 +391,8 @@ class BandTransitionMixin:
         if pending.source == "swr_recovery":
             self._pending_dial_frequency = None
             self._finish_swr_recovery_fault(now, f"confirmation de la bande {pending.band} expirée")
+            return
+        if self._retry_rotation(pending, now):
             return
         if pending.source == "forced":
             LOGGER.warning("[BAND-HOP] Request to %s / %.3f MHz timed out waiting for Status", pending.band, pending.frequency_hz / 1_000_000)

@@ -18,7 +18,7 @@ En FT8, choisissez la bande de départ dès l’écran principal. Vous pouvez en
 
 **Nouveautés de la [v1.0.20](https://github.com/F4NJU/FT8-Autopilot/releases/tag/v1.0.20)** · Assistant de station, reconnexion automatique et bilan DXCC par bande. Après une coupure, vérifiez la station avant de réarmer manuellement.
 
-**En développement · v1.0.21** · La régulation ALC conserve un niveau audio stable par bande et distingue un pic isolé d’une saturation prolongée.
+**En développement · v1.0.22** · La régulation ALC conserve un niveau audio stable par bande et distingue un pic isolé d’une saturation prolongée. Après une émission, la rotation vérifie que le poste et WSJT-X affichent la même fréquence.
 
 > **AutoPilot démarre désarmé.** Une fois armé, il peut enchaîner plusieurs émissions. Vous restez responsable des émissions et du respect de la réglementation. Un spot Internet seul ne déclenche jamais d’appel.
 
@@ -31,7 +31,7 @@ Pour le premier QSO, utilisez une seule bande, avec la chasse et les envois auto
 3. **Dans AutoPilot**, ouvrez **Préférences → Station**. Saisissez votre propre indicatif et le même port UDP que dans WSJT-X. Dans **Bandes**, choisissez **Manuel**, puis cliquez sur **Enregistrer**.
 4. **Restez en réception.** Attendez que le bandeau indique **AP1 actif**. Vérifiez la fréquence et les décodages. Ouvrez **Préférences → Journal et outils → Diagnostic → Tester la station**. Ce contrôle ne lance ni émission ni accord.
 5. **Choisissez le départ** au-dessus d’**Armer**. Laissez **Actuelle** si le poste est déjà sur la bonne fréquence ou si vous utilisez le FT4. En mode FT8, vous pouvez sélectionner une bande pour y passer à l’armement.
-6. **Pour commencer**, vérifiez l’antenne, la puissance et le niveau audio TX. Cliquez sur **Armer**, vérifiez la fréquence proposée en cas de changement, puis confirmez. Surveillez le premier échange. Si la régulation ALC est active, attendez le retour en réception pour vérifier la correction. Cliquez sur **Désarmer** pour reprendre la main.
+6. **Pour commencer**, vérifiez l’antenne, la puissance et le niveau audio TX. Cliquez sur **Armer**, vérifiez la fréquence proposée en cas de changement, puis confirmez. Surveillez le premier échange et comparez les deux fréquences affichées au changement de bande. Si la régulation ALC est active, attendez le retour en réception pour vérifier la correction. Cliquez sur **Désarmer** pour reprendre la main.
 
 | Dans WSJT-X AP1 | Réglage |
 | --- | --- |
@@ -50,7 +50,7 @@ Pour découvrir l’interface sans connecter le poste, lancez `FT8-AutoPilot.exe
 | **Réponses** | Applique les filtres aux CQ et aux appels directs, puis suit le QSO. WSJT-X conserve la gestion de la fréquence audio TX. |
 | **Chasse DX** | Donne la priorité aux cibles FT8 décodées localement. Un signalement PSK Reporter peut orienter l’écoute vers une autre bande après le QSO. |
 | **Départ FT8** | Prépare un changement de fréquence à l’armement. Le choix reste indépendant des bandes de rotation. |
-| **Rotation** | Essaie l’autre cycle TX si vous l’autorisez, puis cherche de l’activité sur les bandes choisies ou suit un ordre programmé. |
+| **Rotation** | Essaie l’autre cycle TX si vous l’autorisez, puis cherche de l’activité sur les bandes choisies ou suit un ordre programmé. Avec Hamlib, le poste et WSJT-X doivent confirmer la nouvelle fréquence. |
 | **Radio** | Selon le poste et les mesures fournies par Hamlib, surveille la puissance, régule le niveau audio et protège la station en cas de ROS élevé. En v1.0.21, le profil mémorise un niveau stable pour chaque bande. |
 | **Carnets et QSL** | Transmet les nouveaux QSO aux destinations activées, compare le journal local à Wavelog et regroupe les confirmations en attente. |
 | **DXCC** | Affiche les entités contactées et confirmées par bande et toutes bandes confondues pour le profil Wavelog choisi. |
@@ -104,6 +104,10 @@ Dans **Préférences → Bandes**, cochez les bandes utilisables avec votre ante
 En mode selon l’activité, si l’apprentissage est activé, le classement tient compte du temps d’écoute, y compris des minutes silencieuses. Les sept derniers jours pèsent davantage et les ouvertures très brèves ont moins d’influence. Survolez la prochaine bande pour voir la durée d’écoute et le nombre moyen de stations décodées par minute à cette heure UTC. L’ordre programmé et les exclusions pour ROS restent respectés.
 
 Si vous demandez un QSY au départ, le délai de rotation commence lorsque WSJT-X confirme la fréquence, même si la bande choisie est hors liste. Dans ce cas, la rotation programmée rejoint ensuite la première bande disponible de la liste. Avec **Actuelle**, le délai repart à l’armement. Un changement manuel le relance aussi. Un QSO en cours, un TX activé ou la stabilisation du poste retardent la bascule. Si la fréquence demandée n’est pas confirmée, AutoPilot se désarme. Les bandes exclues pour ROS restent écartées pendant la session.
+
+**Après émission en v1.0.22.** La rotation programmée ou selon l’activité attend au moins deux secondes après le retour en réception. Si Hamlib pilote la fréquence, AutoPilot relit celle du poste quand WSJT-X annonce la destination. Les réponses automatiques restent suspendues jusqu’à concordance des fréquences et validation du profil TX si nécessaire.
+
+Si la confirmation manque à l’expiration du délai (cinq secondes par défaut), **Nouvel essai AP1** signale une relance unique. Elle exige une liaison AP1 récente, un PTT confirmé au repos et des cadrans indiquant chacun la fréquence de départ ou celle demandée. Si la seconde vérification échoue, AutoPilot se désarme. Comparez les fréquences du poste et de WSJT-X et vérifiez la liaison CAT avant de réarmer.
 
 ### Chasse DX et QSL
 
