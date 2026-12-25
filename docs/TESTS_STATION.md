@@ -14,6 +14,8 @@ Les essais automatisés utilisent un poste simulé. Pour l’essai sur l’air, 
 
 ## Sélection et CQ expérimental
 
+- [ ] En réception, sur une fréquence secondaire comme 14,090 MHz, vérifier que le mode CQ refuse l’armement sur **Actuelle**. Sur charge fictive, sélectionner **20 m** et vérifier le passage à **14,074 MHz** avant tout appel. Refaire en alternance. Ne jamais tester en émettant sur la secondaire.
+
 - [ ] En réception, tester séparément chaque exclusion et les trois classements. Observer deux CQ de distances différentes et un CQ sans locator avec un minimum non nul.
 - [ ] Après deux vrais QSO, comparer les reports au journal, vérifier le signe de la médiane et l’ouverture de QRZ uniquement sur clic. Surveiller le délai et la disparition d’un appel en file.
 - [ ] Avant tout essai sur l’air, utiliser une charge fictive adaptée et la puissance minimale. Choisir AP1-CQ1, mode FT8 standard, premier onglet, Tx6 standard. Observer une seule émission, puis le retour en réception et l’arrêt immédiat sur demande.

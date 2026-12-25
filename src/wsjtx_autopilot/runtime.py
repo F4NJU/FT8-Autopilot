@@ -8,7 +8,13 @@ from wsjtx_autopilot.config import AppConfig
 from wsjtx_autopilot.control.base import ControlAdapter, Endpoint
 from wsjtx_autopilot.control.dry_run import DryRunControl
 from wsjtx_autopilot.control.wsjtx_udp import WsjtxUdpControl
-from wsjtx_autopilot.engine.adaptive import AdaptiveState, AttemptOutcome, BandOpportunityTracker, StagnationTracker
+from wsjtx_autopilot.engine.adaptive import (
+    PRIMARY_FT8_DIALS,
+    AdaptiveState,
+    AttemptOutcome,
+    BandOpportunityTracker,
+    StagnationTracker,
+)
 from wsjtx_autopilot.engine.band_activity import BandActivityTracker
 from wsjtx_autopilot.engine.cq import CqEligibility
 from wsjtx_autopilot.engine.cq_cycle import CqCycle
@@ -196,6 +202,8 @@ class AutopilotRuntime(
             )
         self.engine = engine
         self.control = control or DryRunControl()
+        if isinstance(self.control, WsjtxUdpControl):
+            self.control.primary_only = config.autocq_enabled
         self.status = WsjtxStatus()
         self.station_locator_cache = StationLocatorCache()
         self._last_reported_band: str | None = None
@@ -471,6 +479,9 @@ class AutopilotRuntime(
         self.arm_failure = ""
         if not isinstance(self.control, WsjtxUdpControl):
             LOGGER.error("[RUNTIME] ARM request rejected: control is not WsjtxUdpControl")
+            return False
+        if self.config.autocq_enabled and not start_band and not self._primary_ft8():
+            self.arm_failure = "CQ limité aux fréquences principales FT8. Choisis une bande de départ avant de réarmer."
             return False
         if self.config.autocq_enabled and not self.control.supports_cq(self.status.instance_id):
             self.arm_failure = "CQ indisponible. Ouvre AP1-CQ1 sur ce PC ou choisis Réponses uniquement."
@@ -766,6 +777,12 @@ class AutopilotRuntime(
                 period=period,
                 local_grid=packet.de_grid,
             )
+            if self.config.autocq_enabled and getattr(self.control, "armed", False) and not self._primary_ft8():
+                # Allow RX on the old dial only while the explicit start QSY is being confirmed.
+                starting = dial and dial.source == "arm" and not packet.tx_enabled and not packet.transmitting
+                if not starting:
+                    self._stop_off_primary()
+                    return None
             self.station_locator_cache.note(packet.dx_call, packet.dx_grid)
             band = BandResolver().resolve(packet.dial_frequency) or "unknown"
             self.history_event("visit", band, self.config.allowed_auto_hop_bands)
@@ -969,6 +986,15 @@ class AutopilotRuntime(
         LOGGER.debug("[ENGINE] state=%s remote=%s", session.state.name, session.remote_callsign or "-")
         return action or handled_action
 
+    def _primary_ft8(self) -> bool:
+        return self.status.mode == "FT8" and self.status.dial_frequency in PRIMARY_FT8_DIALS.values()
+
+    def _stop_off_primary(self) -> None:
+        self.arm_failure = "CQ limité aux fréquences principales FT8. Choisis une bande de départ avant de réarmer."
+        self.engine.clear_candidates()
+        self.engine.invalidate_instance_decodes(self.status.instance_id)
+        self.fail_safe_disarm("cq_not_primary_ft8", "cq_frequency_guard")
+
     def _cq_turn(self, now: datetime) -> bool:
         if (not self.config.autocq_enabled or self.config.cq_mode not in ("cq", "alternate")
                 or self._hunt_active or self.engine.dx.active or self.status.mode != "FT8"):
@@ -1003,6 +1029,10 @@ class AutopilotRuntime(
             return
         audio = self.cq.channel(stamp, self.config.cq_free_audio)
         if audio is None:
+            return
+        read_dial = getattr(getattr(self.ftx1_band_drive, "cat", None), "read_frequency", None)
+        if callable(read_dial) and read_dial() != status.dial_frequency:
+            self._stop_off_primary()
             return
         if not self.control.send_cq_once(self.status.instance_id, status.dial_frequency, audio, slot, now):
             self.arm_failure = "CQ non confirmé par AP1. Vérifie le poste avant de réarmer."

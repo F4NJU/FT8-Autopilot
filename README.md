@@ -18,7 +18,7 @@ En FT8, choisissez la bande de départ dès l’écran principal. Vous pouvez en
 
 **Nouveautés de la [v1.0.20](https://github.com/F4NJU/FT8-Autopilot/releases/tag/v1.0.20)** · Assistant de station, reconnexion automatique et bilan DXCC par bande. Après une coupure, vérifiez la station avant de réarmer manuellement.
 
-**En développement · v1.0.24** · Choisissez les stations par score, signal ou distance. Filtrez séparément les appels entrants et sortants. Le CQ automatique est expérimental et nécessite le compagnon AP1-CQ1.
+**En développement · v1.0.24** · Choisissez les stations par score, signal ou distance. Filtrez séparément les appels entrants et sortants. Le CQ automatique expérimental nécessite AP1-CQ1 et reste sur les fréquences principales FT8.
 
 > **AutoPilot démarre désarmé.** Une fois armé, il peut enchaîner plusieurs émissions. Vous restez responsable des émissions et du respect de la réglementation. Un spot Internet seul ne déclenche jamais d’appel.
 
@@ -105,6 +105,8 @@ Dans les détails de session, consultez la dernière paire de reports et la méd
 ### CQ automatique expérimental
 
 Sous **Préférences → Réponses → Appel CQ automatique**, choisissez **CQ et appels directs** pour lancer un CQ au plus toutes les 30 s ou **Alterner CQ et réponses** pour réserver le début de minute au CQ et laisser l’autre cycle aux réponses ordinaires. Un appel direct admissible passe d’abord. Après trois tentatives, AutoPilot laisse passer deux minutes supplémentaires. Une chasse active suspend les CQ.
+
+**Fréquences principales uniquement.** En CQ et en alternance, les réponses, la rotation et la chasse restent aussi sur les fréquences principales FT8. Les fréquences personnalisées sont ignorées dans ces deux modes. Sur 20 m, par exemple, AutoPilot utilise **14,074 MHz** et exclut 14,090 MHz. Si le cadran est sur une secondaire, choisissez la bande de départ pour rejoindre sa principale avant le premier appel. Avec **Actuelle**, l’armement est refusé. Un passage manuel sur une secondaire désarme AutoPilot. Le mode **Réponses uniquement** conserve son fonctionnement habituel.
 
 Il faut le [compagnon AP1-CQ1](docs/AP1-CQ1.md) sur ce PC, en FT8 standard, avec le bon indicatif, le locator, le premier onglet des messages et le Tx6 standard « CQ INDICATIF LOCATOR ». Vérifiez la fréquence, l’antenne et la puissance avant d’armer. Si le compagnon ne convient pas, revenez à **Réponses uniquement**.
 

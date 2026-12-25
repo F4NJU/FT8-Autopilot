@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
-from wsjtx_autopilot.engine.adaptive import DEFAULT_BAND_PROFILES
+from wsjtx_autopilot.engine.adaptive import DEFAULT_BAND_PROFILES, PRIMARY_FT8_DIALS
 from wsjtx_autopilot.engine.band_policy import split_bands_by_propagation
 from wsjtx_autopilot.worked.bands import BandResolver
 
@@ -119,6 +119,8 @@ class FrequencyPlanMixin:
         primary = self._band_frequency(band, mode)
         if primary is None:
             return ()
+        if self.config.autocq_enabled:
+            return (primary,)
         frequencies = [primary]
         secondary = _SECONDARY_FT8_DIAL_FREQUENCIES.get(band.lower()) if mode.upper() == "FT8" else None
         if secondary is not None and secondary != primary and BandResolver().resolve(secondary) == band.lower():
@@ -126,6 +128,8 @@ class FrequencyPlanMixin:
         return tuple(frequencies)
 
     def _band_frequency(self, band: str, mode: str) -> int | None:
+        if self.config.autocq_enabled:
+            return PRIMARY_FT8_DIALS.get(band.lower()) if mode.upper() == "FT8" else None
         override = self.config.auto_hop_band_frequencies.get(band.lower(), {}).get(mode.upper())
         if override is not None:
             return override if isinstance(override, int) and BandResolver().resolve(override) == band.lower() else None

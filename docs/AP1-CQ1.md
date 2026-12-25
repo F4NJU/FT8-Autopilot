@@ -10,6 +10,18 @@ AP1-CQ1 accepte une demande pour le seul créneau FT8 courant. Le premier onglet
 
 Use normal FT8, the first message tab, Monitor on and a standard Tx6 with callsign and grid. Disable competing CQ automation. Check power and use a suitable dummy load first. UDP tests cannot establish actual RF output or PTT release.
 
+## Fréquences principales / Primary dials
+
+Les modes CQ et alternance excluent toutes les fréquences secondaires. AP1 contrôle séparément cette liste pour la commande 26. Both CQ modes restrict operation to these primary FT8 dials. AP1 independently checks the same list for type 26.
+
+| Bande / Band | MHz | Bande / Band | MHz |
+| --- | ---: | --- | ---: |
+| 160 m | 1.840 | 17 m | 18.100 |
+| 80 m | 3.573 | 15 m | 21.074 |
+| 40 m | 7.074 | 12 m | 24.915 |
+| 30 m | 10.136 | 10 m | 28.074 |
+| 20 m | 14.074 | 6 m | 50.313 |
+
 ## UDP
 
 The heartbeat revision ends in `AP1-CQ1`. Standard WSJT-X header, schema 2 or 3, type 26, exact instance ID. Payload in network byte order.

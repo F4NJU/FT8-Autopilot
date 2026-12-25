@@ -24,7 +24,7 @@
  {
    try
      {
-@@ -476,6 +476,38 @@
+@@ -476,6 +476,46 @@
                      else
                        {
                          TRACE_UDP ("ignoring QueryTxAudioAttenuation for id:" << in.id ());
@@ -41,6 +41,14 @@
 +                QByteArray call;
 +                if (!loopback || in.id () != id_ || msg.size () > 256) break;
 +                in >> dial >> audio >> slot >> call;
++                // AutoPilot primary FT8 dials only. Never general-call on a secondary channel.
++                switch (dial) {
++                  case 1840000: case 3573000: case 7074000: case 10136000: case 14074000:
++                  case 18100000: case 21074000: case 24915000: case 28074000: case 50313000:
++                    break;
++                  default:
++                    return;
++                }
 +                if (OK == check_status (in) && in.atEnd () && call.size () <= 11)
 +                  Q_EMIT self_->cq_once (dial, audio, slot, call);
 +              }
@@ -63,7 +71,7 @@
                        }
                    }
                }
-@@ -721,6 +753,18 @@
+@@ -721,6 +761,18 @@
      }
  }
 

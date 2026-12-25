@@ -4,6 +4,8 @@
 
 ### Sélection, bilan et CQ expérimental
 
+- En CQ et en alternance, émission et rotation limitées aux fréquences principales FT8, même avec une fréquence personnalisée. AP1 vérifie indépendamment chaque demande de CQ. Un passage manuel sur une secondaire désarme AutoPilot.
+
 - Classement par score, meilleur signal ou distance entre locators. Seuil minimal facultatif pour les CQ.
 - Exclusions indépendantes pour les initiatives et les appels reçus. L’ancienne liste noire reste valable dans les deux sens.
 - Âge et motif de retrait des appels en attente, fiche QRZ sur clic, derniers reports et médiane des écarts reçu − envoyé.

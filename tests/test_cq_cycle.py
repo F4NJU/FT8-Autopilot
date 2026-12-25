@@ -300,3 +300,71 @@ def test_preview_features_are_translated_and_qrz_is_click_only(tmp_path, monkeyp
         prefs.close()
         ui.close()
         qt.processEvents()
+
+
+@pytest.mark.parametrize("mode", ["cq", "alternate"])
+@pytest.mark.parametrize("band,dial", [
+    ("80m", 3567000), ("40m", 7056000), ("30m", 10131000), ("20m", 14090000),
+    ("17m", 18095000), ("15m", 21091000), ("12m", 24911000), ("10m", 28091000), ("6m", 50323000),
+])
+def test_secondary_dials_never_become_cq_primaries(mode, band, dial):
+    from wsjtx_autopilot.engine.adaptive import PRIMARY_FT8_DIALS
+
+    app, wire = radio(mode=mode)
+    app.config = replace(app.config, auto_hop_band_frequencies={band: {"FT8": dial}})
+    assert app._scan_frequencies(band, "FT8") == (PRIMARY_FT8_DIALS[band],)
+    assert app._band_frequency(band, "FT8") != dial
+    app.handle(replace(status(""), dial_frequency=dial), NOW - timedelta(seconds=2), ENDPOINT)
+    assert not app.arm_control()
+    assert not app.control.armed and "principales" in app.arm_failure
+    assert not app._request_band_change(band, dial, NOW, "dx")
+    assert not set(commands(wire)) & {4, 20, 24, 26}
+
+
+@pytest.mark.parametrize("mode", ["cq", "alternate"])
+def test_secondary_manual_qsy_disarms_and_blocks_direct_reply(mode):
+    app, wire = radio(mode=mode)
+    populate(app)
+    app.handle(replace(status(""), dial_frequency=14090000), NOW, ENDPOINT)
+    app.handle(decode("F4NJU ON4ABC -04", -2, 1000), NOW, ENDPOINT)
+    app.handle(None, NOW + timedelta(seconds=1))
+    assert not app.control.armed
+    assert not set(commands(wire)) & {4, 24, 26}
+
+
+def test_cq_start_qsy_uses_actual_primary_even_with_override():
+    app, wire = radio()
+    app.config = replace(app.config, auto_hop_band_frequencies={"20m": {"FT8": 14090000}})
+    secondary = replace(status(""), dial_frequency=14090000, decoding=False)
+    app.handle(secondary, NOW - timedelta(seconds=2), ENDPOINT)
+    assert app.arm_control("20m")
+    assert app._pending_dial_frequency.frequency_hz == 14074000
+    app.handle(secondary, NOW - timedelta(seconds=1), ENDPOINT)
+    assert app.control.armed and app.control.profile_pending
+    app.handle(replace(secondary, dial_frequency=14074000), NOW, ENDPOINT)
+    assert app.control.armed and not app.control.profile_pending
+    assert not set(commands(wire)) & {4, 24, 26}
+
+
+def test_cq_adapter_rejects_non_primary_even_when_armed():
+    app, wire = radio()
+    assert app.arm_control()
+    assert not app.control.send_cq_once("WSJT-X", 14090000, 1200, int(NOW.timestamp()), NOW)
+    app.control.observe(replace(status(""), dial_frequency=14090000), ENDPOINT)
+    assert not app.control.send_cq_once("WSJT-X", 14074000, 1200, int(NOW.timestamp()), NOW)
+    assert not app.control.set_tune("WSJT-X", True)
+    assert 26 not in commands(wire)
+
+
+def test_reply_only_keeps_existing_scan_channels():
+    app, _ = radio(mode="off")
+    assert app._scan_frequencies("20m", "FT8") == (14074000, 14090000)
+
+
+def test_cq_checks_live_cat_dial():
+    from types import SimpleNamespace
+    app, wire = radio()
+    populate(app)
+    app.ftx1_band_drive = SimpleNamespace(cat=SimpleNamespace(read_frequency=lambda: 14090000))
+    app._try_cq(NOW)
+    assert not app.control.armed and 26 not in commands(wire)

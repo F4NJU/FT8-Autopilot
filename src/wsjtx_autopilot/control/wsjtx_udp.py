@@ -5,9 +5,10 @@ from pathlib import Path
 from typing import Callable, Mapping
 
 from wsjtx_autopilot.control.base import DatagramTransport, Endpoint
+from wsjtx_autopilot.engine.adaptive import PRIMARY_FT8_DIALS
 from wsjtx_autopilot.engine.models import ActionKind, ActionOutcome, IntendedAction, MessageKind, OriginalDecode
 from wsjtx_autopilot.engine.parser import parse_ft8_message
-from wsjtx_autopilot.wsjtx.models import ClearPacket, HeartbeatPacket, WsjtxPacket
+from wsjtx_autopilot.wsjtx.models import ClearPacket, HeartbeatPacket, StatusPacket, WsjtxPacket
 from wsjtx_autopilot.wsjtx.protocol import (
     SUPPORTED_SCHEMAS,
     ProtocolError,
@@ -29,6 +30,7 @@ class WsjtxSession:
     clear_epoch: int = 0
     ap1_controls_available: bool = False
     cq_available: bool = False
+    primary_dial: int | None = None
 
 
 class WsjtxUdpControl:
@@ -50,6 +52,7 @@ class WsjtxUdpControl:
         self._direct_reply_patched = direct_reply_patched
         self._armed = armed
         self.profile_pending = False
+        self.primary_only = False
         self._actions_used = 0
         self._sessions: dict[str, WsjtxSession] = {}
         self._used_decodes: set[tuple[object, ...]] = set()
@@ -98,6 +101,9 @@ class WsjtxUdpControl:
             return
         else:
             session.schema = packet.header.schema
+        if isinstance(packet, StatusPacket):
+            session.primary_dial = (packet.dial_frequency if packet.mode == "FT8"
+                                    and packet.dial_frequency in PRIMARY_FT8_DIALS.values() else None)
         if isinstance(packet, HeartbeatPacket):
             session.ap1_controls_available = "AP1" in packet.revision.upper()
             session.cq_available = (packet.revision.upper().endswith("AP1-CQ1")
@@ -297,7 +303,8 @@ class WsjtxUdpControl:
     def send_cq_once(self, instance_id: str, dial: int, audio: int, slot: int, now: datetime) -> bool:
         self.poll()
         session = self._ap1_session(instance_id)
-        if not session or not session.cq_available or not 0 <= now.timestamp() - slot < 0.8:
+        if (not session or not session.cq_available or session.primary_dial != dial
+                or dial not in PRIMARY_FT8_DIALS.values() or not 0 <= now.timestamp() - slot < 0.8):
             return False
         try:
             request = serialize_cq_once(session.schema, instance_id, dial, audio, slot, self._local_callsign)
@@ -315,6 +322,8 @@ class WsjtxUdpControl:
         if session is None:
             return False
         try:
+            if active and self.primary_only and session.primary_dial is None:
+                return False
             datagram = serialize_set_tune(session.schema, instance_id, active)
             sent = self._transport.sendto(datagram, session.endpoint)
         except (OSError, ProtocolError) as exc:
@@ -368,6 +377,8 @@ class WsjtxUdpControl:
         """Retry a terminal response from its exact Decode without consuming an action."""
         self.poll()
         session = self._sessions.get(decode.instance_id)
+        if self.primary_only and (session is None or session.primary_dial is None):
+            return False
         direct_reply_available = bool(
             self._direct_reply_patched or (session is not None and session.ap1_controls_available)
         )
@@ -444,6 +455,8 @@ class WsjtxUdpControl:
         if parsed is None:
             return "ambiguous source Decode"
         session = self._sessions.get(decode.instance_id)
+        if self.primary_only and (session is None or session.primary_dial is None):
+            return "CQ requires primary FT8 dial"
         if action.kind is ActionKind.CQ_REPLY:
             if parsed.kind not in {MessageKind.CQ, MessageKind.QRZ}:
                 return "CQ Reply is restricted to CQ/QRZ Decodes"

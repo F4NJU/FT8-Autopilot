@@ -51,6 +51,9 @@ DEFAULT_BAND_PROFILES = (
 )
 
 
+PRIMARY_FT8_DIALS = {p.band: p.ft8_frequency_hz for p in DEFAULT_BAND_PROFILES if p.ft8_frequency_hz}
+
+
 class StagnationTracker:
     def __init__(self, window: int, minimum_failed: int, maximum_unique_calls: int) -> None:
         self.window = max(1, window)

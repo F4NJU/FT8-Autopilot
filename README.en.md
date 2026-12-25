@@ -18,7 +18,7 @@ In FT8, you can select a starting band from the main window. Stay on that band, 
 
 **New in [v1.0.20](https://github.com/F4NJU/FT8-Autopilot/releases/tag/v1.0.20)** · Station setup, automatic reconnection and DXCC progress by band. After a disconnect, check the station before rearming manually.
 
-**In development · v1.0.24** · Choose stations by score, signal or distance. Filter inbound and outbound calls separately. Experimental automatic CQ requires the AP1-CQ1 companion.
+**In development · v1.0.24** · Choose stations by score, signal or distance. Filter inbound and outbound calls separately. Experimental automatic CQ requires AP1-CQ1 and uses primary FT8 frequencies only.
 
 > **AutoPilot starts disarmed.** Once armed, it can initiate multiple transmissions in succession. You remain responsible for your transmissions and for complying with local regulations. An online spot alone never triggers a call.
 
@@ -105,6 +105,8 @@ Session details show the last pair of reports and the median **received − sent
 ### Experimental automatic CQ
 
 In **Preferences → Replies → Automatic CQ**, select **CQ and direct callers** to call at most once every 30 seconds or **Alternate CQ and replies** to reserve the start of each minute for CQ and leave the other cycle for ordinary replies. Eligible direct callers take precedence. After three attempts, AutoPilot waits an extra two minutes. Active hunting suspends CQ.
+
+**Primary frequencies only.** In both CQ modes, replies, rotation and hunting also stay on primary FT8 frequencies. Custom frequencies are ignored in these modes. On 20 m, for example, AutoPilot uses **14.074 MHz** and excludes 14.090 MHz. From a secondary channel, select a starting band to move to its primary before the first call. **Current** refuses to arm. Manually moving to a secondary channel disarms AutoPilot. **Replies only** retains its usual behaviour.
 
 Use [AP1-CQ1](docs/AP1-CQ1.md) locally in standard FT8 mode with the correct callsign and grid, the first message tab and the standard “CQ CALL GRID” Tx6. Check frequency, antenna and power before arming. Select **Replies only** if the companion is incompatible.
 

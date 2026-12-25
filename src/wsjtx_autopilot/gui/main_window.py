@@ -590,7 +590,7 @@ class MainWindow(
         self.start_band.addItem(self.language("Actuelle"), "")
         frequencies = {p.band: p.ft8_frequency_hz for p in DEFAULT_BAND_PROFILES}
         for band, modes in self._settings.auto_hop_band_frequencies.items():
-            if "FT8" in modes:
+            if self._settings.cq_mode == "off" and "FT8" in modes:
                 frequencies[band] = modes["FT8"]
         for band, frequency in sorted(frequencies.items(), key=lambda item: item[1] or 0):
             if frequency and BandResolver().resolve(frequency) == band:
@@ -615,7 +615,7 @@ class MainWindow(
         target = f"{band} · {frequency}"
         prefix = self.language("QSY FT8 sur {} avant le premier appel.", target) + "\n\n" if band else ""
         if self._settings.cq_mode != "off":
-            prefix += self.language("CQ automatique actif. AutoPilot pourra appeler CQ sans correspondant sélectionné.") + "\n\n"
+            prefix += self.language("CQ automatique actif sur les fréquences principales FT8 uniquement. AutoPilot pourra appeler CQ sans correspondant sélectionné.") + "\n\n"
         answer = Prompt.warning(
             self,
             "Armer AutoPilot ?",

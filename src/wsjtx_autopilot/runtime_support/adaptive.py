@@ -148,6 +148,8 @@ class AdaptiveMixin:
             self._disarm_control("band_change_unconfirmed", "band_rotation")
 
     def _request_band_change(self, target: str, frequency: int, now: datetime, source: str) -> bool:
+        if self.config.autocq_enabled and self._band_frequency(target, "FT8") != frequency:
+            return False
         if target in self._swr_excluded_bands or not frequency or BandResolver().resolve(frequency) != target:
             return False
         cat = self.ftx1_band_drive.cat if self.ftx1_band_drive is not None else None

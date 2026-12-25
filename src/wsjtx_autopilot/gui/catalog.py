@@ -1,8 +1,9 @@
 """English translations for the French UI. Values and protocol tokens are never translated."""
 
 ENGLISH = {
+    "CQ limité aux fréquences principales FT8. Choisis une bande de départ avant de réarmer.": "CQ requires a primary FT8 frequency. Select a starting band before arming again.",
     "CQ unique et accord facultatif · F4NJU, 25 décembre 2026.": "Single CQ and optional tuning · F4NJU, 25 December 2026.",
-    "CQ automatique actif. AutoPilot pourra appeler CQ sans correspondant sélectionné.": "Automatic CQ is on. AutoPilot can call CQ without a selected station.",
+    "CQ automatique actif sur les fréquences principales FT8 uniquement. AutoPilot pourra appeler CQ sans correspondant sélectionné.": "Automatic CQ is on for primary FT8 frequencies only. AutoPilot can call CQ without a selected station.",
     "Appel CQ automatique": "Automatic CQ",
     "Réponses uniquement": "Replies only",
     "CQ et appels directs": "CQ and direct callers",
