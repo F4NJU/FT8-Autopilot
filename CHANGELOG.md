@@ -2,6 +2,14 @@
 
 ## À paraître
 
+### Trafic et chasse DX
+
+- Un clic droit sur un décodage permet de donner la priorité à une station jusqu’à son enregistrement, au retrait manuel ou au désarmement. Les appels directs et les filtres restent prioritaires.
+- **Arrêter après ce QSO** laisse finir le contact et la séquence finale avant de désarmer. L’arrêt immédiat reste accessible.
+- La rotation programmée accepte un créneau quotidien par bande en UTC, y compris à cheval sur minuit. En dehors des horaires disponibles, AutoPilot attend en réception.
+- La liste personnelle accepte les champs et carrés Maidenhead, par exemple `@JN` et `@JN29`. Un spot distant peut guider l’écoute, seul un décodage local permet d’appeler.
+- À tester en station, le dernier 73, la fin de créneau pendant un QSO, le retrait de la priorité après enregistrement et le locator de la station émettrice.
+
 ### Rotation après émission
 
 - La rotation programmée et la rotation selon l’activité attendent deux secondes après le retour en réception. Avec Hamlib, AutoPilot relit la fréquence du poste à la confirmation de WSJT-X.

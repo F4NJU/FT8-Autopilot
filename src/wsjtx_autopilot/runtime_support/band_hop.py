@@ -6,6 +6,7 @@ import logging
 from datetime import datetime, timedelta, timezone
 from math import ceil
 
+from wsjtx_autopilot.config.windows import in_window, valid_window
 from wsjtx_autopilot.engine.state import QsoState
 from wsjtx_autopilot.worked.bands import BandResolver
 
@@ -13,7 +14,48 @@ LOGGER = logging.getLogger(__name__)
 
 
 class BandHopMixin:
-    def _forced_band_hop_bands(self) -> tuple[str, ...]:
+    def _windows_active(self) -> bool:
+        return self.config.forced_band_hopping_enabled and bool(self.config.rotation_windows)
+
+    def _scheduled_band_allowed(self, band: str, now: datetime) -> bool:
+        if not self._windows_active():
+            return True
+        if band not in self.config.forced_band_hop_bands or band in self._swr_excluded_bands:
+            return False
+        window = self.config.rotation_windows.get(band)
+        return window is None or in_window(window, now)
+
+    def _window_profile_ready(self, band: str) -> bool:
+        if not self._windows_active() or self.ftx1_band_drive is None:
+            return True
+        return self.config.ftx1_auto_apply_band_profiles and band in self.ftx1_band_drive.profiles
+
+    def _outside_rotation_window(self, now: datetime) -> bool:
+        if not self._windows_active():
+            return False
+        band = BandResolver().resolve(self.status.dial_frequency) if self.status.dial_frequency else None
+        return not band or not self._scheduled_band_allowed(band, now) or not self._window_profile_ready(band)
+
+    def _next_opening(self, now: datetime, current: str | None):
+        clock = now.astimezone(timezone.utc).strftime("%H:%M")
+        choices = []
+        for order, band in enumerate(self.config.forced_band_hop_bands):
+            window = self.config.rotation_windows.get(band)
+            if (band == current or band in self._swr_excluded_bands or not valid_window(window)
+                    or not self._window_profile_ready(band)):
+                continue
+            frequency = self._band_frequency(band, self.status.mode or "FT8")
+            if frequency and not in_window(window, now):
+                choices.append((window[:5] <= clock, window[:5], order, band, frequency))
+        if not choices:
+            if current is not None:
+                return None, ("Aucune autre fréquence disponible", "")
+            return None, ("Hors créneau · réception seule", "")
+        _, start, _, band, frequency = min(choices)
+        return (band, frequency), ("Prochain créneau · {} UTC", start)
+
+    def _forced_band_hop_bands(self, now: datetime | None = None) -> tuple[str, ...]:
+        now = now or self._last_runtime_at or datetime.now(timezone.utc)
         mode = self.status.mode or "FT8"
         configured = (
             self.config.forced_band_hop_bands
@@ -27,6 +69,8 @@ class BandHopMixin:
                 if isinstance(band, str)
                 and band.strip()
                 and band.strip().lower() not in self._swr_excluded_bands
+                and self._scheduled_band_allowed(band.strip().lower(), now)
+                and self._window_profile_ready(band.strip().lower())
                 and self._band_frequency(band.strip(), mode) is not None
             )
         )
@@ -60,6 +104,8 @@ class BandHopMixin:
             return
         bands = self._forced_band_hop_bands()
         if not bands:
+            if self._windows_active():
+                return
             self._warn_forced_band_hop_configuration()
             return
         current_band = BandResolver().resolve(self.status.dial_frequency) if self.status.dial_frequency else None
@@ -87,8 +133,12 @@ class BandHopMixin:
         if self._forced_band_hop_pending_band and self._forced_band_hop_pending_band not in bands:
             self._forced_band_hop_pending_band = None
         if not bands:
+            if self._windows_active():
+                return
             self._warn_forced_band_hop_configuration()
             return
+        if self._outside_rotation_window(now):
+            self._forced_band_hop_pending_band = bands[0]
         if self._forced_band_hop_pending_band is None:
             started_at = self._forced_band_hop_dwell_started_at
             current_band = BandResolver().resolve(self.status.dial_frequency) if self.status.dial_frequency else None
@@ -126,8 +176,8 @@ class BandHopMixin:
             self._timed_band_hop_interval_minutes(),
         )
 
-    def _next_forced_band_hop_band(self) -> str | None:
-        bands = self._forced_band_hop_bands()
+    def _next_forced_band_hop_band(self, now: datetime | None = None) -> str | None:
+        bands = self._forced_band_hop_bands(now)
         current_band = BandResolver().resolve(self.status.dial_frequency) if self.status.dial_frequency else None
         if current_band not in bands:
             return bands[0] if bands else None
@@ -183,6 +233,10 @@ class BandHopMixin:
             return None, ("Rotation en pause · désarmé", "")
         if self._band_transition_pending() or self.pending_tx_audio_attenuation is not None:
             return None, ("Réglage du poste en cours", "")
+        if self.stop_after_qso:
+            return None, ("Arrêt après le QSO", "")
+        if self._windows_active() and not self._forced_band_hop_bands(now):
+            return self._next_opening(now, None)
         if self._hunt_active:
             return None, ("Rotation suspendue · Hunt", "")
         dx = self.engine.dx
@@ -206,8 +260,10 @@ class BandHopMixin:
         if self._pending_watchdog_halt is not None or self.engine.pending_direct_snapshot(now):
             return None, ("Rotation en attente", "")
         target = self._forced_band_hop_pending_band
+        if target and not self._scheduled_band_allowed(target, now):
+            target = None
         if timed and not target:
-            target = self._next_forced_band_hop_band()
+            target = self._next_forced_band_hop_band(now)
         scheduled = (target, self._band_frequency(target, self.status.mode)) if target else None
         destination = scheduled
         manual_hold = (timed and self._forced_band_hop_dwell_band is not None
@@ -215,7 +271,11 @@ class BandHopMixin:
         if activity and not self._forced_band_hop_pending_band and not manual_hold:
             destination = self._next_auto_hop_destination() or scheduled
         if destination is None:
+            if self._windows_active():
+                return self._next_opening(now, BandResolver().resolve(self.status.dial_frequency))
             return None, ("Aucune autre fréquence disponible", "")
+        if self._outside_rotation_window(now):
+            return scheduled, ("Rotation en attente", "")
         if scheduled and self._forced_band_hop_dwell_started_at:
             end = self._forced_band_hop_dwell_started_at + timedelta(minutes=self._timed_band_hop_interval_minutes())
             minutes, seconds = divmod(max(0, ceil((end - now).total_seconds())), 60)

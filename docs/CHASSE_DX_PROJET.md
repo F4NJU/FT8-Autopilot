@@ -1,8 +1,14 @@
-# Chasse DX et suivi QSL · v1.0.17 WIP
+# Chasse DX et suivi QSL
 
 ## Démarrer
 
 Dans **Chasse DX → Priorités**, saisir des cibles séparées par des virgules. Par exemple, `3Y0K, TM*, EA8, Japan` suit un indicatif, un préfixe, une entité par son préfixe principal et un pays par son nom CTY. La liste peut rester vide. L’ordre des trois catégories est réglable.
+
+Les cibles Maidenhead portent un signe @. Par exemple, `@JN` sélectionne les locators JN00 à JN99 et `@JN29` vise ce seul carré. Un préfixe ou un pays sans @ garde son sens habituel. Le locator doit venir du décodage ou de l’émetteur signalé par PSK Reporter. Un spot peut orienter l’écoute, mais seul un décodage local autorise une réponse. Si des créneaux UTC sont actifs, la chasse respecte les bandes ouvertes de la rotation programmée.
+
+Un clic droit sur une ligne de **Décodages** donne une priorité temporaire à l’émetteur, même quand la chasse est arrêtée. Un clic sur × la retire. Cette priorité laisse passer les appels directs admissibles et disparaît dès l’enregistrement du QSO ou le désarmement.
+
+Ordre initial des catégories de chasse
 
 1. Liste personnelle.
 2. DXCC jamais contactés dans le profil Wavelog, puis contactés sans confirmation.

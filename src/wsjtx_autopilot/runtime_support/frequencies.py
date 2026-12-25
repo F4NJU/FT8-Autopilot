@@ -82,6 +82,8 @@ class FrequencyPlanMixin:
         allowed = tuple(
             band for band in dict.fromkeys(band.lower() for band in self.config.allowed_auto_hop_bands)
             if band not in self._swr_excluded_bands
+            and self._scheduled_band_allowed(band, self._last_runtime_at or datetime.now(timezone.utc))
+            and self._window_profile_ready(band)
         )
         if not allowed or self.status.dial_frequency is None:
             return None

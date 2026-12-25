@@ -53,6 +53,7 @@ class AppConfig:
     dial_change_confirmation_timeout_seconds: float = 5.0
     forced_band_hopping_enabled: bool = False
     forced_band_hop_bands: tuple[str, ...] = ()
+    rotation_windows: dict[str, str] = field(default_factory=dict)
     forced_band_hop_interval_minutes: float = 30.0
     forced_band_hop_settle_seconds: float = 30.0
     pending_direct_ttl_seconds: float = 30.0

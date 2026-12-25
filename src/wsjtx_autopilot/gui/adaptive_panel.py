@@ -6,6 +6,7 @@ from __future__ import annotations
 class AdaptivePanelMixin:
     def _show_adaptive(self, snapshot: dict[str, object]) -> None:
         self._last_adaptive = snapshot
+        self._show_session_actions(snapshot.get("session_priority", ""), snapshot.get("stop_after_qso", False))
         t = self.language
         available = bool(snapshot["ap1_available"])
         self._ap1_available = available

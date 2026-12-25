@@ -80,6 +80,8 @@ class AdaptiveMixin:
             sample = getattr(history, "observations", {}).get(destination[0])
         snapshot = {
             "rotation": rotation,
+            "session_priority": self.engine.session_priority,
+            "stop_after_qso": self.stop_after_qso,
             "listening_sample": sample,
             "ap1_available": self.ap1_controls_available,
             "state": self.adaptive_state.name,
@@ -151,6 +153,10 @@ class AdaptiveMixin:
         cat = self.ftx1_band_drive.cat if self.ftx1_band_drive is not None else None
         set_frequency = getattr(cat, "set_frequency", None)
         read_frequency = getattr(cat, "read_frequency", None)
+        if source not in ("arm", "swr_recovery") and (
+            not self._scheduled_band_allowed(target, now) or not self._window_profile_ready(target)
+        ):
+            return False
         rotation = source in ("forced", "adaptive")
         if rotation and self._rotation_settling(now):
             return False

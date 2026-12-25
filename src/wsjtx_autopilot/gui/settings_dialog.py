@@ -21,6 +21,7 @@ from PySide6.QtWidgets import (
 )
 
 from wsjtx_autopilot.config import ActivityPolicy, DirectCallPolicy, UserSettings
+from wsjtx_autopilot.config.windows import valid_window
 from wsjtx_autopilot.logbooks import validate as validate_logbooks
 
 from .instruments import symbol
@@ -141,6 +142,8 @@ class SettingsDialog(QDialog, SettingsTabsMixin):
 
     def _translate(self):
         self.language.apply(self)
+        self.rotation_windows.start.setAccessibleName(self.language("Début UTC"))
+        self.rotation_windows.end.setAccessibleName(self.language("Fin UTC"))
         self._logbook_status()
         # An unknown Hamlib ID uses a generated caption. Preserve any model search in progress.
         index = self.hamlib_radio.findData(self._settings.hamlib_rig_model)
@@ -266,6 +269,7 @@ class SettingsDialog(QDialog, SettingsTabsMixin):
             maximum_band_dwell_minutes=float(self.maximum_band_dwell.value()),
             forced_band_hopping_enabled=self.band_mode.currentData() in ("timed", "both"),
             forced_band_hop_bands=[value.strip().lower() for value in self.forced_band_bands.text().split(",") if value.strip()],
+            rotation_windows=self.rotation_windows.values(),
             forced_band_hop_interval_minutes=float(self.forced_band_interval.value()),
             forced_band_hop_settle_seconds=float(self.forced_band_settle.value()),
             ftx1_cat2_enabled=self.ftx1_cat2_enabled.isChecked(),
@@ -346,6 +350,10 @@ class SettingsDialog(QDialog, SettingsTabsMixin):
             return self._invalid("bands", self.forced_band_interval, "Choisis un intervalle de rotation supérieur à zéro.")
         if settings.forced_band_hopping_enabled and not settings.forced_band_hop_bands:
             return self._invalid("bands", self.forced_band_bands, "Indique les bandes dans l’ordre de rotation.")
+        for band, window in settings.rotation_windows.items():
+            if settings.forced_band_hopping_enabled and not valid_window(window):
+                self.rotation_windows.band.setCurrentText(band)
+                return self._invalid("bands", self.rotation_windows.start, "Choisis des heures de début et de fin différentes.")
         if settings.ftx1_cat2_enabled and not settings.ftx1_cat2_port.strip():
             return self._invalid("radio", self.ftx1_cat2_port, "Indique le port CAT du poste, par exemple COM5.")
         if issue := validate_logbooks(settings):

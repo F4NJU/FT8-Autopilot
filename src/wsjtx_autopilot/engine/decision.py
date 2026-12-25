@@ -79,6 +79,7 @@ class DecisionEngine:
         self._candidate_window: CandidateWindow | None = None
         self._stations_busy_in_period: dict[str, BusyStation] = {}
         self._worked_lookup = worked_lookup
+        self.session_priority = ""
         self.dx = DxHunt(scorer.dxcc_resolver if scorer else None)
         self._scorer = scorer
         self._event_listeners: list[Callable[[EngineEvent], None]] = []
@@ -99,17 +100,18 @@ class DecisionEngine:
         return True
 
     def dx_local_priority(self, now):
-        if not self.dx.running:
+        if not self.dx.running and not self.session_priority:
             return False
         return any(
             now - item.event.observed_at <= timedelta(seconds=self.config.stale_decode_seconds)
-            and (item.kind is CandidateKind.DIRECT_CALLER or self.dx.priority(item.station)[0])
+            and (item.kind is CandidateKind.DIRECT_CALLER or item.station == self.session_priority
+                 or self.dx.priority(item.station, item.event.parsed.grid)[0])
             for item in self._candidates.values()
         )
 
     def _selection_key(self, candidate):
-        rank = self.dx.priority(candidate.station)[0] if candidate.event.mode == "FT8" else 0
-        return rank, candidate.score, -candidate.event.observed_at.timestamp()
+        rank = self.dx.priority(candidate.station, candidate.event.parsed.grid)[0] if candidate.event.mode == "FT8" else 0
+        return candidate.station == self.session_priority, rank, candidate.score, -candidate.event.observed_at.timestamp()
 
     def observe(
         self,
@@ -475,7 +477,7 @@ class DecisionEngine:
             )
             return None
         forced_direct = [candidate for candidate in direct if candidate.force_priority]
-        if forced_direct or (direct and self.dx.running):
+        if forced_direct or (direct and (self.dx.running or self.session_priority)):
             pool = forced_direct or direct
             reason = "direct caller"
         elif direct:
@@ -485,8 +487,8 @@ class DecisionEngine:
             pool = viable
             reason = "CQ candidate"
         selected = max(pool, key=self._selection_key)
-        if selected.event.mode == "FT8" and self.dx.priority(selected.station)[0]:
-            self.dx.local(selected.station, now)
+        if selected.event.mode == "FT8" and self.dx.priority(selected.station, selected.event.parsed.grid)[0]:
+            self.dx.local(selected.station, now, selected.event.parsed.grid)
         selected_was_pending = selected.station in self._pending_candidate_stations
         reason = (
             "PENDING_DIRECT_CALL"

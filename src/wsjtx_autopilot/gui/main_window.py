@@ -69,6 +69,8 @@ class MainWindow(
     arm_requested = Signal()
     arm_band_requested = Signal(str)
     disarm_requested = Signal(str)
+    stop_after_requested = Signal(bool)
+    priority_requested = Signal(str)
     ignore_requested = Signal(str)
     reset_adaptive_requested = Signal()
     reset_swr_safety_requested = Signal()
@@ -141,6 +143,8 @@ class MainWindow(
         self.arm_requested.connect(self._worker.arm)
         self.arm_band_requested.connect(self._worker.arm)
         self.disarm_requested.connect(self._worker.disarm)
+        self.stop_after_requested.connect(self._worker.stop_after_contact)
+        self.priority_requested.connect(self._worker.set_priority)
         self.ignore_requested.connect(self._worker.ignore_station)
         self.reset_adaptive_requested.connect(self._worker.reset_adaptive_strategy)
         self.reset_swr_safety_requested.connect(self._worker.reset_swr_safety)
@@ -310,7 +314,18 @@ class MainWindow(
         start.addWidget(self.start_band, 1)
         controls = QVBoxLayout()
         controls.setSpacing(4)
-        controls.addLayout(start)
+        self.start_row = QWidget()
+        start.setContentsMargins(0, 0, 0, 0)
+        self.start_row.setLayout(start)
+        controls.addWidget(self.start_row)
+        self.stop_after_button = QPushButton("Arrêter après ce QSO")
+        self.stop_after_button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.stop_after_button.setAutoDefault(False)
+        self.stop_after_button.installEventFilter(self)
+        self.stop_after_button.setCheckable(True)
+        self.stop_after_button.clicked.connect(lambda checked: self.stop_after_requested.emit(checked))
+        self.stop_after_button.hide()
+        controls.addWidget(self.stop_after_button)
         controls.addWidget(self.arm_button)
         instruments.addLayout(controls)
         layout.addWidget(console)
@@ -549,7 +564,7 @@ class MainWindow(
         if watched is getattr(self, "start_band", None) and event.type() == QEvent.Type.Wheel:
             event.ignore()
             return True
-        if watched is getattr(self, "arm_button", None) and event.type() in (
+        if watched in (getattr(self, "arm_button", None), getattr(self, "stop_after_button", None)) and event.type() in (
             QEvent.Type.ShortcutOverride, QEvent.Type.KeyPress, QEvent.Type.KeyRelease
         ) and event.key() in (Qt.Key.Key_Space, Qt.Key.Key_Enter, Qt.Key.Key_Return, Qt.Key.Key_Select):
             if event.type() == QEvent.Type.KeyPress and not event.isAutoRepeat():

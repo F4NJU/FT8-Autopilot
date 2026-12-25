@@ -18,7 +18,7 @@ In FT8, you can select a starting band from the main window. Stay on that band, 
 
 **New in [v1.0.20](https://github.com/F4NJU/FT8-Autopilot/releases/tag/v1.0.20)** · Station setup, automatic reconnection and DXCC progress by band. After a disconnect, check the station before rearming manually.
 
-**In development · v1.0.22** · ALC control keeps a stable audio level per band and distinguishes a brief peak from sustained saturation. Band rotation now checks that the radio and WSJT-X agree after a transmission.
+**In development · v1.0.23** · Prioritize a decoded station, finish your last QSO before disarming, set UTC windows per band and hunt Maidenhead grids.
 
 > **AutoPilot starts disarmed.** Once armed, it can initiate multiple transmissions in succession. You remain responsible for your transmissions and for complying with local regulations. An online spot alone never triggers a call.
 
@@ -31,7 +31,7 @@ For your first QSO, use one band and leave DX hunting and automatic log uploads 
 3. **In AutoPilot**, open **Preferences → Station**. Enter your own callsign and the same UDP port you use in WSJT-X. Under **Bands**, select **Manual**, then click **Save**.
 4. **Stay in receive mode.** Wait for **AP1 available** in the top panel. Check the frequency and incoming decodes. Open **Preferences → Log and tools → Diagnostics → Test station**. This check does not transmit or start an antenna tuning cycle.
 5. **Choose a starting band** using **Start** above **Arm**. Leave it on **Current** if the radio is already on the right frequency or you are using FT4. In FT8, you can select a band to switch to when you arm AutoPilot.
-6. **Before you start**, check the antenna, power and TX audio level. Click **Arm**, check the proposed frequency if switching bands, then confirm. Watch the first exchange and compare both frequency displays when changing bands. With ALC control enabled, wait for the return to receive mode before checking the correction. Click **Disarm** to take back control.
+6. **Before you start**, check the antenna, power and TX audio level. Click **Arm**, check the proposed frequency if switching bands, then confirm. Watch the first exchange and compare both frequency displays when changing bands. With ALC control enabled, wait for the return to receive mode before checking the correction. Click **Disarm** to take back control. To finish the current contact first, click **Stop after this QSO**.
 
 | WSJT-X AP1 tab | Setting |
 | --- | --- |
@@ -48,9 +48,9 @@ To explore the interface without connecting the radio, run `FT8-AutoPilot.exe --
 | Feature | What it does |
 | --- | --- |
 | **Replies** | Filters CQs and direct calls, then follows the QSO. WSJT-X controls the TX audio frequency. |
-| **DX Hunt** | Gives priority to FT8 targets decoded locally. A PSK Reporter spot can direct the radio to another band once the current QSO ends. |
+| **DX Hunt** | Gives priority to FT8 targets decoded locally. A PSK Reporter spot can direct the radio to another band once the current QSO ends. The watchlist also accepts grid squares. |
 | **FT8 starting band** | Sets up a frequency change for the next time you arm AutoPilot. You can choose a band independently of the rotation list. |
-| **Band rotation** | Tries the other TX period if allowed, then looks for activity on your selected bands or follows a schedule. With Hamlib, both the radio and WSJT-X must confirm the new frequency. |
+| **Band rotation** | Tries the other TX period if allowed, then looks for activity on your selected bands or follows a schedule. With Hamlib, both the radio and WSJT-X must confirm the new frequency. Scheduled bands can have individual UTC windows. |
 | **Radio** | Monitors power, adjusts the audio level and protects against high SWR, depending on the radio and the readings Hamlib provides. In v1.0.21, the profile stores a stable level for each band. |
 | **Logbooks and QSLs** | Sends new QSOs to enabled destinations, compares the local log with Wavelog and groups pending confirmations by callsign. |
 | **DXCC** | Shows worked and confirmed entities by band and across all bands for the selected Wavelog profile. |
@@ -86,6 +86,10 @@ In **Preferences → Replies**, set the receive threshold, blocklist, geographic
 - **Favor good propagation paths (SFI / Kp)** — AutoPilot uses SFI, Kp, time and distance to rank ordinary CQs.
 - **Rare stations only** — filters out ordinary stations. To keep making regular QSOs while giving priority to selected targets, use **DX Hunt → Priorities**.
 
+**One temporary priority.** Right-click a message in **Decodes** and select **Prioritize for this session**. The next eligible local CQ from that station takes priority over other CQs, even with DX Hunt off. Direct callers and filters still apply. Selecting another station replaces the first. Click × to clear it. Logging that station or disarming clears it too. The watchlist stays unchanged.
+
+**Stopping.** When armed, the starting band selector gives way to **Stop after this QSO**. AutoPilot finishes the current exchange, including the final transmission, then disarms even if the attempt fails. While waiting it accepts no new QSO and suspends normal rotation. If idle, it disarms immediately. **Cancel stop** resumes normal operation. **Disarm** remains available throughout.
+
 ### Band rotation
 
 Set **Start** while AutoPilot is disarmed. **Current** keeps the displayed frequency. Selecting a band leaves the radio untouched until you confirm arming. If the radio is outside the usual FT8 frequencies, keep WSJT-X in FT8 mode and the radio in receive mode. Select **20m**, for example, then click **Arm** and confirm. AutoPilot requests 14.074 MHz (or your configured frequency) and waits for WSJT-X to confirm the frequency and, when required, the TX profile. If confirmation fails, AutoPilot disarms.
@@ -101,6 +105,10 @@ In **Preferences → Bands**, select the bands your antenna supports for adaptiv
 | **Scheduled rotation** | AutoPilot follows the list in the order and at the interval you set. |
 | **Activity and rotation** | Adaptive scanning stays active. The scheduled interval replaces the maximum time on a band. |
 
+**UTC windows.** In **Preferences → Bands**, select scheduled rotation or the combined mode and fill in the band order. Under **UTC windows**, choose a band, check **Limit** and set its start and end. For example, use 08:00–18:00 for 20 m and 18:00–08:00 for 40 m. The end time is excluded. Unchecked bands in the list are available all day. With no limits the previous behavior is unchanged.
+
+With any limit enabled, automatic band changes including DX Hunt stay within the open bands on this list. Overlapping windows keep the programmed rotation order. AutoPilot finishes an ongoing QSO before leaving a closed band. If all windows are closed it waits in receive mode and shows the next opening when available. SWR exclusions still apply. When using radio profiles, enable automatic restoration and save a TX profile for each scheduled band. A missing profile keeps that band out of the rotation.
+
 With learning enabled in activity-based mode, listening time matters. Silent minutes count, the last seven days carry more weight and brief openings have less influence. Hover over the next band to see the sample duration and stations decoded per minute at this UTC hour. Scheduled order and SWR exclusions still apply.
 
 If you request a frequency change on arming, the rotation timer starts when WSJT-X confirms the frequency. If the starting band is outside the list, scheduled rotation then moves to the first available band on the list. With **Current**, the timer starts on arming. A manual band change also restarts it. An ongoing QSO, enabled TX or a radio that is still settling delays the switch. If the requested frequency is not confirmed, AutoPilot disarms. Bands excluded for high SWR stay out of rotation for the session.
@@ -113,7 +121,7 @@ If confirmation is missing after the timeout (five seconds by default), **Retryi
 
 **DX Hunt → DXCC → Refresh Wavelog** reads the selected profile. Each entity counts once per band and once overall. A confirmation applies to the band of the matching QSO. Select a row to see which entities still need confirmation. Identification uses the local CTY file or prefix rules. Unclassified QSOs are counted separately. This view does not send anything.
 
-1. Under **DX Hunt → Priorities**, enter targets such as `3Y0K, TM*, EA8, Japan` to track a callsign, a prefix, a DXCC entity and a country. You can leave the list empty.
+1. Under **DX Hunt → Priorities**, enter targets such as `3Y0K, TM*, EA8, Japan` to track a callsign, a prefix, a DXCC entity and a country. You can leave the list empty. Add `@JN` for the whole field or `@JN29` for a single square. The @ distinguishes a grid from a prefix. A remote spot uses the transmitting station’s locator. A local decode is still required to call.
 2. Set the priority order. By default, **Watchlist** comes first, followed by **Missing DXCCs** and **Special callsigns**. Among DXCC entities, those you have never worked take priority over those you have worked but have yet to confirm.
 3. Click **Start hunting**. Arming is a separate step. Click **Pause** to edit the list or **Stop** to restore your usual reply settings.
 

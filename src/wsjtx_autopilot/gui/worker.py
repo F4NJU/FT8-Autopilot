@@ -193,6 +193,16 @@ class BackendWorker(QObject):
         self._last_reported_armed = False
         self.armed_changed.emit(False)
 
+    @Slot(str)
+    def set_priority(self, call: str) -> None:
+        if self._runtime is not None:
+            self._runtime.engine.session_priority = call.strip().upper()
+
+    @Slot(bool)
+    def stop_after_contact(self, enabled: bool) -> None:
+        if self._runtime is not None:
+            self._runtime.request_stop_after_qso(enabled)
+
     @Slot()
     def reset_swr_safety(self) -> None:
         if self._runtime is None:
@@ -839,6 +849,8 @@ class BackendWorker(QObject):
     def _disarm_control(self, reason: str, source: str) -> None:
         if self._runtime is None:
             return
+        if hasattr(self._runtime, "_clear_session_actions"):
+            self._runtime._clear_session_actions()
         control = self._runtime.control
         if isinstance(control, WsjtxUdpControl):
             control.disarm(reason, source=source)

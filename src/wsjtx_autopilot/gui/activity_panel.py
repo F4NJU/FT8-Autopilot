@@ -10,8 +10,11 @@ from PySide6.QtGui import QAction, QColor
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QFrame,
+    QHBoxLayout,
     QHeaderView,
     QLabel,
+    QMenu,
+    QPushButton,
     QTableWidget,
     QTableWidgetItem,
     QVBoxLayout,
@@ -50,9 +53,43 @@ class ActivityPanelMixin:
         activity_header.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
         activity_header.setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
         activity_header.setSectionResizeMode(3, QHeaderView.ResizeMode.Stretch)
-        layout.addWidget(label)
+        self.activity.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.activity.customContextMenuRequested.connect(self._activity_priority_menu)
+        heading = QHBoxLayout()
+        heading.addWidget(label)
+        heading.addStretch()
+        self.priority_chip = QPushButton()
+        self.priority_chip.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.priority_chip.clicked.connect(lambda: self.priority_requested.emit(""))
+        self.priority_chip.hide()
+        heading.addWidget(self.priority_chip)
+        layout.addLayout(heading)
         layout.addWidget(self.activity)
         return panel
+
+    def _activity_priority_menu(self, point):
+        # Resolve the row before opening the menu. New decodes insert rows at the top.
+        item = self.activity.item(self.activity.rowAt(point.y()), 3)
+        parsed = parse_ft8_message(item.text()) if item else None
+        if not parsed or not parsed.sender or parsed.sender == self._settings.local_callsign.upper():
+            return
+        station = parsed.sender
+        menu = QMenu(self.activity)
+        menu.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        action = menu.addAction(self.language("Priorité temporaire · {}", station))
+        action.triggered.connect(lambda: self.priority_requested.emit(station))
+        menu.popup(self.activity.viewport().mapToGlobal(point))
+
+    def _show_session_actions(self, priority, stopping):
+        self.priority_chip.setVisible(bool(priority))
+        self.priority_chip.setText(self.language("Priorité · {}  ×", priority))
+        self.priority_chip.setToolTip(self.language("Retirer la priorité temporaire"))
+        self.stop_after_button.setChecked(bool(stopping))
+        self.stop_after_button.setText(self.language("Annuler l’arrêt" if stopping else "Arrêter après ce QSO"))
+        self.stop_after_button.setToolTip(self.language(
+            "Finir le contact puis désarmer. Sans QSO, désarmer maintenant." if not stopping
+            else "Arrêt prévu après le QSO. Cliquer pour continuer le trafic."
+        ))
 
     def _rare_worked_panel(self) -> QWidget:
         panel = QFrame()
@@ -325,6 +362,10 @@ class ActivityPanelMixin:
             LOGGER.warning("[GUI] ARM state divergence backend_armed=%s ui_armed=%s; resynchronizing", armed, self._armed)
         self._armed = armed
         self.start_band.setEnabled(not armed)
+        self.start_row.setVisible(not armed)
+        self.stop_after_button.setVisible(armed)
+        if not armed:
+            self.stop_after_button.setChecked(False)
         self.arm_button.setText(self.language("DÉSARMER" if armed else "ARMER"))
         self.arm_button.setToolTip(self.language("Désarmer immédiatement" if armed else "Autoriser le contrôle de WSJT-X après confirmation"))
         self.arm_button.setProperty("armed", armed)

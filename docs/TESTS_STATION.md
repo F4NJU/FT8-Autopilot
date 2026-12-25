@@ -9,7 +9,14 @@ Les essais automatisés utilisent un poste simulé. Pour l’essai sur l’air, 
 - [ ] **Accordeur interne.** Sur le FTX-1 Optima, vérifier le choix Interne dans les préférences et la cohérence du diagnostic avec le poste. Si les indications divergent, noter l’heure UTC et exporter le diagnostic. Ce contrôle ne teste pas l’accord en émission.
 - [ ] **DXCC.** Comparer deux bandes du même profil Wavelog avec un indicatif confirmé sur une seule bande. Le total toutes bandes doit compter l’entité une fois. Vérifier les QSO non classés.
 
+- [ ] **Créneaux UTC.** Programmer deux bandes adaptées à la station, avec un créneau traversant minuit. Vérifier la réouverture des préférences, la traduction et l’ordre. Dans une période sans bande ouverte, vérifier l’attente en réception et la prochaine ouverture.
+- [ ] **Carrés.** Saisir un champ et un carré dans la liste personnelle, par exemple `@JN` et `@IO91`. Vérifier que le locator de l’émetteur est utilisé et qu’aucun spot distant ne déclenche seul un appel.
+
 ## Pendant une session surveillée
+
+- [ ] **Priorité.** Clic droit sur une station décodée, vérifier le bandeau, remplacer la cible puis la retirer avec ×. Vérifier la disparition après un vrai QSO enregistré et après désarmement, sans modification de la liste DX.
+- [ ] **Arrêt après QSO.** Essayer une demande puis son annulation. Sur un autre QSO, laisser le dernier 73 se terminer et vérifier le désarmement sans nouvelle réponse ni rotation. Sans QSO, l’arrêt doit être immédiat.
+- [ ] **Fin de créneau.** Si un QSO est actif à la fermeture, contrôler sa fin puis la fréquence et le profil de la prochaine bande ouverte. Ne pas provoquer d’incident de ROS pour le test.
 
 - [ ] **Départ et rotation.** En mode FT8 et en réception, partir d’une fréquence hors FT8, choisir une bande adaptée à l’antenne puis armer. Vérifier la fréquence demandée sur le poste et dans WSJT-X. Le délai démarre sur la bande confirmée. Attendre la bascule suivante sans accord automatique ni interruption de QSO.
 - [ ] **Rotation après émission.** Si une rotation arrive à échéance pendant un QSO, surveiller le retour en réception puis la bascule sur une bande adaptée à l’antenne. Vérifier les deux secondes d’attente, la même fréquence sur le poste et dans WSJT-X puis le profil de destination avant tout nouvel appel. Si « Nouvel essai AP1 » apparaît, relever l’heure, les deux fréquences et le résultat. Ne pas provoquer de défaut ni de coupure pendant le trafic.

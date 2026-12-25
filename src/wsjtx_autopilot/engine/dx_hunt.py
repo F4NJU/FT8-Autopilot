@@ -24,6 +24,8 @@ class DxHunt:
         self.paused = False
         self.order = order.split(",")
         self.targets = {t.strip().upper() for t in re.split(r"[,;\n]", targets) if t.strip()}
+        self.grids = tuple(t[1:] for t in self.targets if re.fullmatch(r"@[A-R]{2}(?:[0-9]{2})?", t))
+        self.targets = {t for t in self.targets if not t.startswith("@")}
         self.prefixes = tuple(t[:-1] for t in self.targets if len(t) > 1 and t.endswith("*"))
         self.clear_watch()
 
@@ -49,7 +51,7 @@ class DxHunt:
             self.spots = {call: spot for call, spot in self.spots.items()
                           if 0 <= (now - spot.observed_at).total_seconds() <= max_age and call not in self.cooldown}
 
-    def priority(self, call):
+    def priority(self, call, grid=None):
         if not self.running:
             return 0, ""
         info = self._resolve(call)
@@ -57,10 +59,15 @@ class DxHunt:
         known = entity not in ("", "UNKNOWN")
         personal = (call in self.targets or call.startswith(self.prefixes)
                     or (known and (entity in self.targets or info.country_name.upper() in self.targets)))
+        locator = (grid or "").strip().upper()
+        grid_match = bool(self.grids and re.fullmatch(r"[A-R]{2}[0-9]{2}(?:[A-X]{2})?", locator)
+                          and locator.startswith(self.grids))
         for index, group in enumerate(self.order):
             rank = (3 - index) * 2
             if group == "personal" and personal:
                 return rank, "personal"
+            if group == "personal" and grid_match:
+                return rank, "grid"
             if group == "dxcc" and known and self.worked is not None and entity not in self.confirmed:
                 return (rank, "new") if entity not in self.worked else (rank - 1, "unconfirmed")
             if group == "special" and call in self.special:
@@ -73,9 +80,9 @@ class DxHunt:
         self.spots.pop(call, None)
         self.listening = self.started = None
 
-    def local(self, call, now):
+    def local(self, call, now, grid=None):
         self.spots.pop(call, None)
         if self.listening and self.listening.callsign == call:
             self.finish(now)
         if not self.listening:
-            self.notice = ("local", call, self.priority(call)[1], now)
+            self.notice = ("local", call, self.priority(call, grid)[1], now)

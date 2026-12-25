@@ -27,7 +27,7 @@ from PySide6.QtWidgets import (
 
 from wsjtx_autopilot.wavelog.dx import read_dx_log
 
-REASONS = {"personal": "Liste personnelle", "dxcc": "DXCC manquants", "special": "Indicatifs spéciaux",
+REASONS = {"grid": "Carré Maidenhead", "personal": "Liste personnelle", "dxcc": "DXCC manquants", "special": "Indicatifs spéciaux",
            "new": "DXCC jamais contacté", "unconfirmed": "DXCC non confirmé"}
 
 
@@ -98,11 +98,11 @@ class DxPanel(QTabWidget):
         layout.addLayout(bar)
         self.targets = QLineEdit()
         self.targets.setMaxLength(4096)
-        self.targets.setPlaceholderText("Ex. 3Y0K, TM*, EA8, Japan")
+        self.targets.setPlaceholderText("Ex. 3Y0K, TM*, EA8, Japan, @JN, @JN29")
         self.targets.setClearButtonEnabled(True)
         self.order = QComboBox()
         self.order.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
-        layout.addWidget(QLabel("Liste personnelle · indicatifs, préfixes avec * ou pays (nom CTY ou code DXCC)"))
+        layout.addWidget(QLabel("Liste personnelle · indicatif, préfixe*, pays, DXCC ou carré @JN29"))
         layout.addWidget(self.targets)
         row = QHBoxLayout()
         row.addWidget(QLabel("Ordre de priorité"))

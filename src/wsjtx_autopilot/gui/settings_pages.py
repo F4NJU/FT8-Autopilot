@@ -124,7 +124,7 @@ QListWidget#navigation::item:hover { background: #232e3f; }
 QListWidget#navigation::item:selected { background: #303d28; color: #ccf866; }
 QListWidget#navigation:focus::item:selected { border: 1px solid #ccf866; }
 QDialog#preferences QLineEdit, QDialog#preferences QComboBox,
-QDialog#preferences QSpinBox, QDialog#preferences QDoubleSpinBox {
+QDialog#preferences QSpinBox, QDialog#preferences QDoubleSpinBox, QDialog#preferences QTimeEdit {
     background: #111721; border: 1px solid #3e4c60; padding: 5px 7px; border-radius: 4px;
     selection-background-color: #324c65;
 }

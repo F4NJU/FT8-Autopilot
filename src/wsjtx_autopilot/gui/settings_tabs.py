@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (
     QStyle,
     QStyleOptionButton,
     QStyleOptionSpinBox,
+    QTimeEdit,
     QWidget,
 )
 
@@ -32,6 +33,7 @@ from wsjtx_autopilot.logbooks import tqsl_default
 from wsjtx_autopilot.logging_setup import current_logging_session, export_diagnostic
 
 from .operating_tools import CatchUpDialog
+from .rotation_windows import RotationWindows
 from .settings_pages import SettingsPage, hint
 from .settings_widgets import _activity_policy_combo, _path_picker
 from .station_tools import DiagnosticDialog, HistoryDialog
@@ -87,6 +89,10 @@ class StepButtons:
             super().wheelEvent(event)
         else:
             event.ignore()
+
+
+class UtcField(StepButtons, QTimeEdit):
+    pass
 
 
 class IntegerField(StepButtons, QSpinBox):
@@ -318,6 +324,9 @@ class SettingsTabsMixin:
         self.forced_band_interval = _number(s.forced_band_hop_interval_minutes, 0, 1440, " min", digits=1)
         self.forced_band_settle = _number(s.forced_band_hop_settle_seconds, 0, 600, " s", digits=1)
         form.addRow("Ordre des bandes", self.forced_band_bands)
+        self.rotation_windows = RotationWindows(self.forced_band_bands, s.rotation_windows, _check("Limiter", False),
+                                                ChoiceField(), UtcField(), UtcField())
+        form.addRow(self.rotation_windows)
         form.addRow("Intervalle de rotation", self.forced_band_interval)
         form.addRow("Stabilisation", self.forced_band_settle)
         self.band_hint = hint("")
@@ -327,7 +336,7 @@ class SettingsTabsMixin:
             mode = self.band_mode.currentData()
             timed = mode in ("timed", "both")
             automatic = mode in ("auto", "both")
-            for field in (self.forced_band_bands, self.forced_band_interval, self.forced_band_settle):
+            for field in (self.forced_band_bands, self.rotation_windows, self.forced_band_interval, self.forced_band_settle):
                 form.setRowVisible(field, timed)
             form.setRowVisible(self.band_dwell, automatic and self.adaptive_enabled.isChecked())
             form.setRowVisible(self.maximum_band_dwell, automatic and not timed)

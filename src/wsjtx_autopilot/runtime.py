@@ -183,6 +183,9 @@ class AutopilotRuntime(
         self._last_runtime_at: datetime | None = None
         self._last_heartbeat_at: datetime | None = None
         self._rotation_rx_ready_at: datetime | None = None
+        self.stop_after_qso = False
+        self._session_was_armed = bool(getattr(self.control, "armed", False))
+        self._waiting_window = False
         self.current_tx_audio_attenuation: int | None = None
         self.pending_tx_audio_attenuation: int | None = None
         self._pending_ftx1_profile_save_band: str | None = None
@@ -384,6 +387,7 @@ class AutopilotRuntime(
         self.invalidate_tx_audio_attenuation_state("WSJT-X connection lost")
         self._last_heartbeat_at = None
         self._rotation_rx_ready_at = None
+        self._clear_session_actions()
         self.ap1_controls_available = False
         self.wsjtx_revision = ""
         self.status = WsjtxStatus()
@@ -407,6 +411,36 @@ class AutopilotRuntime(
         self.last_tx_zero_watts = False
         self._hamlib_drive_samples.clear()
         self._hamlib_high_swr_samples = 0
+
+    def _clear_session_actions(self) -> None:
+        self.stop_after_qso = False
+        self._waiting_window = False
+        self.engine.session_priority = ""
+        self._session_was_armed = False
+
+    def _qso_in_progress(self) -> bool:
+        return self.engine.state.session.state is not QsoState.IDLE or self.finalization.active
+
+    def request_stop_after_qso(self, enabled: bool = True) -> None:
+        self.stop_after_qso = bool(enabled and getattr(self.control, "armed", False))
+        if self.stop_after_qso:
+            self.engine.clear_candidates()
+            self._finish_requested_stop()
+
+    def _finish_requested_stop(self) -> bool:
+        if not self.stop_after_qso:
+            return False
+        if not self._qso_in_progress() and not self._pending_watchdog_halt:
+            # Finalization already waits for the terminal transmission and grace.
+            # Do not let an enabled WSJT-X scheduler initiate another cycle.
+            if self.status.tx_enabled or self.status.transmitting:
+                self.fail_safe_disarm("after_qso", "request_stop_after_qso")
+            else:
+                self._disarm_control("after_qso", "request_stop_after_qso")
+            self.engine.clear_candidates()
+            if self.status.instance_id:
+                self.engine.invalidate_instance_decodes(self.status.instance_id)
+        return True
 
     def arm_control(self, start_band: str = "") -> bool:
         """Arm the live UDP control adapter on an explicit GUI request."""
@@ -487,6 +521,7 @@ class AutopilotRuntime(
         if not armed:
             self.arm_failure = "Arrêt de sécurité actif. Vérifie la cause avant de retirer le fichier DISARM_AUTOPILOT."
         if armed:
+            self._session_was_armed = True
             if not was_armed:
                 self.profile_arm_error = False
                 self._clear_rotation_clock()
@@ -602,6 +637,10 @@ class AutopilotRuntime(
     ) -> IntendedAction | None:
         self._last_runtime_at = now
         self.control.poll()
+        if getattr(self.control, "armed", False):
+            self._session_was_armed = True
+        elif self._session_was_armed:
+            self._clear_session_actions()
         if not getattr(self.control, "armed", False):
             self._alc_low_run = (None, 0)
             self._clear_rotation_clock()
@@ -744,6 +783,8 @@ class AutopilotRuntime(
             )
             if not self.status.instance_id or packet.header.instance_id == self.status.instance_id:
                 self.history_event("logged", packet)
+                if self.engine.session_priority == packet.dx_call.strip().upper():
+                    self.engine.session_priority = ""
             if self.worked_service is not None:
                 self.worked_service.record_qso_logged(packet)
             if BandResolver().resolve(packet.tx_frequency) == self.opportunities.band:
@@ -809,6 +850,9 @@ class AutopilotRuntime(
             ):
                 self.note_qso_completed(final_state.remote_callsign)
                 self._log_ready_for_next_qso()
+        if self._finish_requested_stop():
+            self._expire_tx_audio_attenuation_request(now)
+            return None
         self._expire_dial_frequency_request(now)
         self._expire_tx_audio_attenuation_request(now)
         self._query_tx_audio_attenuation_if_needed(self._attenuation_query_instance_id, now)
@@ -816,6 +860,16 @@ class AutopilotRuntime(
         if getattr(self.control, "profile_pending", False) or self.ptt_unconfirmed:
             return None
         self._run_pending_atu100_tune(now)
+        if self._outside_rotation_window(now):
+            if not self._qso_in_progress():
+                if not self._waiting_window:
+                    self._waiting_window = True
+                    self.engine.clear_candidates()
+                    if self.status.instance_id:
+                        self.engine.invalidate_instance_decodes(self.status.instance_id)
+                self._run_forced_band_hop(now)
+            return None
+        self._waiting_window = False
         if self._hunt_active:
             self._run_hunt(now)
         elif not self._run_dx_watch(now):
@@ -1059,7 +1113,8 @@ class AutopilotRuntime(
             if not terminal_progress and session.state is not QsoState.IDLE and session.remote_callsign == parsed.sender:
                 if self.finalization.begin(event, now):
                     self.last_qso_notice = f"QSO complete - final confirmation {parsed.sender}"
-        if not self.engine.dx.active and self._try_rare_reply_from_decode(event, now):
+        accepting = not self.stop_after_qso and not self._outside_rotation_window(now)
+        if accepting and not self.engine.dx.active and self._try_rare_reply_from_decode(event, now):
             return None
         remote_cq = self.engine.remote_cq_during_attempt(event, now)
         if remote_cq is not None:
@@ -1135,7 +1190,10 @@ class AutopilotRuntime(
         if self.finalization.active and direct_to_local:
             self.engine.queue_pending_direct(event, now, "finalization hold")
             return None
-        if direct_to_local and self._can_preempt_unanswered_cq_attempt(event):
+        if not accepting and (self.engine.state.session.state is QsoState.IDLE
+                              or parsed.sender != self.engine.state.session.remote_callsign):
+            return None
+        if accepting and direct_to_local and self._can_preempt_unanswered_cq_attempt(event):
             candidate = self.engine.observe(event, now, allow_direct_during_attempt=True)
             if candidate is None:
                 return None
@@ -1164,8 +1222,8 @@ class AutopilotRuntime(
             LOGGER.info("[HUNT] CQ ignored station=%s reason=not selected special target", parsed.sender)
             return None
         candidate = self.engine.observe(event, now)
-        if candidate and mode == "FT8" and dx.priority(parsed.sender)[0]:
-            dx.local(parsed.sender, now)
+        if candidate and mode == "FT8" and dx.priority(parsed.sender, parsed.grid)[0]:
+            dx.local(parsed.sender, now, parsed.grid)
         if parsed.kind in {MessageKind.CQ, MessageKind.QRZ} and packet.header.instance_id == self.status.instance_id:
             worked = bool(
                 self.worked_service is not None
@@ -1329,6 +1387,7 @@ class AutopilotRuntime(
         return True
 
     def _disarm_control(self, reason: str, source: str) -> None:
+        self._clear_session_actions()
         if isinstance(self.control, WsjtxUdpControl):
             self.control.disarm(reason, source=source)
         else:

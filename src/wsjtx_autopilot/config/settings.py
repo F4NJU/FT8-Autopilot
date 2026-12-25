@@ -85,6 +85,7 @@ class UserSettings:
     dial_change_confirmation_timeout_seconds: float = 5.0
     forced_band_hopping_enabled: bool = False
     forced_band_hop_bands: list[str] = field(default_factory=list)
+    rotation_windows: dict[str, str] = field(default_factory=dict)
     forced_band_hop_interval_minutes: float = 30.0
     forced_band_hop_settle_seconds: float = 30.0
     pending_direct_ttl_seconds: float = 30.0
@@ -202,6 +203,13 @@ class UserSettings:
         self.dial_change_confirmation_timeout_seconds = max(1.0, float(self.dial_change_confirmation_timeout_seconds))
         self.forced_band_hopping_enabled = self.forced_band_hopping_enabled is True
         self.forced_band_hop_bands = [value.strip().lower() for value in self.forced_band_hop_bands if value.strip()]
+        # A corrupt time range must never silently open a band all day.
+        if not isinstance(self.rotation_windows, dict):
+            self.rotation_windows = dict.fromkeys(self.forced_band_hop_bands, "")
+        self.rotation_windows = {
+            band: value if isinstance(value, str) else ""
+            for band, value in self.rotation_windows.items() if band in self.forced_band_hop_bands
+        }
         self.forced_band_hop_interval_minutes = max(0.0, float(self.forced_band_hop_interval_minutes))
         self.forced_band_hop_settle_seconds = max(0.0, float(self.forced_band_hop_settle_seconds))
         self.pending_direct_ttl_seconds = max(1.0, float(self.pending_direct_ttl_seconds))
@@ -289,6 +297,7 @@ class UserSettings:
             dial_change_confirmation_timeout_seconds=self.dial_change_confirmation_timeout_seconds,
             forced_band_hopping_enabled=self.forced_band_hopping_enabled,
             forced_band_hop_bands=tuple(self.forced_band_hop_bands),
+            rotation_windows=dict(self.rotation_windows),
             forced_band_hop_interval_minutes=self.forced_band_hop_interval_minutes,
             forced_band_hop_settle_seconds=self.forced_band_hop_settle_seconds,
             pending_direct_ttl_seconds=self.pending_direct_ttl_seconds,

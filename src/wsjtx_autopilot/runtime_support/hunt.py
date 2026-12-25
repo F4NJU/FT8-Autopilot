@@ -27,7 +27,7 @@ class HuntMixin:
                 or not 0 <= age <= self.config.pskreporter_mqtt_spot_max_age_seconds
                 or band not in self.config.allowed_auto_hop_bands or band in self._swr_excluded_bands
                 or (spot.frequency_hz is not None and BandResolver().resolve(spot.frequency_hz) != band)
-                or dx.cooldown.get(call, now) > now or not dx.priority(call)[0]):
+                or dx.cooldown.get(call, now) > now or not dx.priority(call, spot.transmitter_grid)[0]):
             return False
         previous = dx.spots.get(call)
         if previous and previous.observed_at >= spot.observed_at:
@@ -49,7 +49,7 @@ class HuntMixin:
             spot = dx.listening
             if self._band_transition_pending():
                 return True
-            if current != spot.band or current in self._swr_excluded_bands or not dx.priority(spot.callsign)[0]:
+            if current != spot.band or current in self._swr_excluded_bands or not dx.priority(spot.callsign, spot.transmitter_grid)[0]:
                 dx.finish(now)
                 dx.notice = None
                 return False
@@ -72,9 +72,9 @@ class HuntMixin:
         for call, spot in dx.spots.items():
             if (not 0 <= (now - spot.observed_at).total_seconds() <= self.config.pskreporter_mqtt_spot_max_age_seconds
                     or spot.band == current or spot.band in self._swr_excluded_bands
-                    or spot.band not in self.config.allowed_auto_hop_bands):
+                    or spot.band not in self.config.allowed_auto_hop_bands or not self._scheduled_band_allowed(spot.band, now)):
                 continue
-            rank, reason = dx.priority(call)
+            rank, reason = dx.priority(call, spot.transmitter_grid)
             if rank:
                 choices.append((rank, spot.observed_at, call, reason))
         for _, _, call, reason in sorted(choices, reverse=True):
