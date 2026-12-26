@@ -1,6 +1,6 @@
 # Changelog de FT8 AutoPilot
 
-## À paraître
+## [v1.0.36](https://github.com/F4NJU/FT8-Autopilot/releases/tag/v1.0.36) — 26 décembre 2026
 
 ### Nouveautés après mise à jour · v1.0.36
 

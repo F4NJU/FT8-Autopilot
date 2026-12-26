@@ -4,9 +4,9 @@
 
 **Windows · FT8 and FT4 · WSJT-X AP1 included · Français / English · WIP**
 
-[**Download the Windows installer**](https://github.com/F4NJU/FT8-Autopilot/releases/latest/download/FT8-AutoPilot-Setup.exe) · [Latest release and SHA-256 checksum](https://github.com/F4NJU/FT8-Autopilot/releases/latest) · [Changelog](CHANGELOG.md)
+[**Download the Windows installer**](https://github.com/F4NJU/FT8-Autopilot/releases/latest/download/FT8-AutoPilot-Setup.exe) · [Latest release and SHA-256 checksum](https://github.com/F4NJU/FT8-Autopilot/releases/latest) · [Changelog](CHANGELOG.en.md)
 
-The bundled engine is an unofficial fork of WSJT-X Improved PLUS. [Download the modified AP1 v1.0 source code](https://github.com/F4NJU/WSJTX-AutoPilot-AP1/releases/download/v1.0/WSJTX-AutoPilot-AP1-v1.0-source.zip) · [Credits and licenses](docs/THIRD_PARTY.md)
+The bundled engine is an unofficial fork of WSJT-X Improved PLUS. [Download the modified AP1-CQ1-R1 source code](https://github.com/F4NJU/FT8-Autopilot/releases/download/v1.0.36/AP1-CQ1-source.zip) · [Credits and licenses](docs/THIRD_PARTY.md)
 
 [Quick overview](#quick-overview) · [Quick start](#quick-start) · [Full overview](#full-overview) · [Full guide](#full-guide)
 
@@ -16,9 +16,9 @@ FT8 AutoPilot selects stations to reply to from the messages WSJT-X decodes and 
 
 In FT8, you can select a starting band from the main window. Stay on that band, let AutoPilot switch bands based on activity, or hunt for specific stations. Online logbooks and DX services are optional.
 
-**New in [v1.0.24 WIP](https://github.com/F4NJU/FT8-Autopilot/releases/tag/v1.0.24)** · Choose stations by score, signal or distance. Filter inbound and outbound calls separately. Band rotation waits for RX and ALC control tolerates small power fluctuations.
+**New in [v1.0.36 WIP](https://github.com/F4NJU/FT8-Autopilot/releases/tag/v1.0.36)** · Choose CQ, MIX or alternating mode in the CQ tab. AutoPilot handles direct replies after CQ, waits for the starting frequency and offers offline release notes after an in-app update.
 
-**Experimental automatic CQ** · Off by default. CQ, MIX and alternate modes use primary FT8 frequencies only. The upcoming v1.0.36 includes WSJT-X AP1-CQ1-R1.
+**Experimental automatic CQ** · Off by default. CQ, MIX and alternate modes use primary FT8 frequencies only. Version 1.0.36 includes WSJT-X AP1-CQ1-R1.
 
 **FTX-1** · AutoPilot can learn the audio level on a band without a profile during normal transmissions. It does not generate a test carrier.
 
@@ -129,7 +129,7 @@ A direct reply in the receive period following a confirmed CQ overrides an earli
 
 Use [AP1-CQ1](docs/AP1-CQ1.md) locally in standard FT8 mode with the correct callsign and grid, the first message tab and the standard “CQ CALL GRID” Tx6. Check frequency, antenna and power before arming. Disable automatic CQ if the companion is incompatible.
 
-**Choosing the TX DF (upcoming v1.0.36).** Allow at least a minute of listening after arming or changing bands. Before each CQ, AutoPilot requires reliable decodes in at least two even and two odd periods, including the most recently completed period. A period already in progress on arrival does not count. The two-minute history can include one extra 15 s period during the switch because the radio cannot listen while transmitting.
+**Choosing the TX DF (v1.0.36).** Allow at least a minute of listening after arming or changing bands. Before each CQ, AutoPilot requires reliable decodes in at least two even and two odd periods, including the most recently completed period. A period already in progress on arrival does not count. The two-minute history can include one extra 15 s period during the switch because the radio cannot listen while transmitting.
 
 The TX DF stays between 500 and 2,500 Hz. For the first CQ, AutoPilot keeps the current setting if it is **at least 150 Hz** from every decoded signal. A fixed TX DF always requires this clearance. If clearance is insufficient and **Find a clear audio frequency for CQ** is enabled, AutoPilot picks the point farthest from the signals, with **at least 90 Hz** of clearance. It then keeps the previous CQ tone as long as those 90 Hz remain available, even across a parity change. Uncertain or late decodes can rule out a frequency.
 
@@ -141,7 +141,7 @@ If no suitable tone is available, CQ waits. The display indicates whether the fi
 
 Set **Start** while AutoPilot is disarmed. **Current** keeps the displayed frequency. Selecting a band leaves the radio untouched until you confirm arming. If the radio is outside the usual FT8 frequencies, keep WSJT-X in FT8 mode and the radio in receive mode. Select **20m**, for example, then click **Arm** and confirm. AutoPilot requests 14.074 MHz (or your configured frequency) and waits for WSJT-X to confirm the frequency and, when required, the TX profile. If confirmation fails, AutoPilot disarms.
 
-**After startup or a settings change (upcoming v1.0.36).** If the dial frequency is missing, AutoPilot asks WSJT-X for it on the first heartbeat and ignores replayed decodes. With a starting band selected, click **Arm** once. AutoPilot stays disarmed and waits up to 15 seconds before showing the confirmation prompt. You can click **Cancel**. If the wait times out, check the UDP connection and the WSJT-X dial, then try again. No frequency change is sent without confirmation.
+**After startup or a settings change (v1.0.36).** If the dial frequency is missing, AutoPilot asks WSJT-X for it on the first heartbeat and ignores replayed decodes. With a starting band selected, click **Arm** once. AutoPilot stays disarmed and waits up to 15 seconds before showing the confirmation prompt. You can click **Cancel**. If the wait times out, check the UDP connection and the WSJT-X dial, then try again. No frequency change is sent without confirmation.
 
 The selection stays in place for the next time you arm AutoPilot during the same session. It leaves the rotation list and mode unchanged. Bands excluded for high SWR remain blocked. Selecting a starting band does not trigger automatic antenna tuning.
 
@@ -213,7 +213,7 @@ Set the radio, CAT port and baud rate under **Preferences → Radio**. Audio con
 - **Audio adjustments.** Raising the audio level requires three consecutive low transmissions at the same frequency, mode, power setting and attenuation. Near the target (75–110%), ordinary corrections use 0.1 dB steps. A higher audio level is saved only after a stable transmission confirms it.
 - **ALC peaks.** A single peak is reported for information. Intermittent peaks trigger a warning. Both prevent a gain increase. Sustained high ALC takes priority over power and reduces drive at the first return to receive mode. Sustained saturation causes a larger cut. AutoPilot avoids retrying an overloaded setting on the same band, mode and power setting during the session.
 - **High SWR.** When protection is enabled, AutoPilot requests a TX halt. On the FTX-1, select the tuner installed at your station, for example **Internal (Optima)**. Once the radio is back in receive mode, the recovery process may start a controlled tuning cycle. If SWR stays too high, AutoPilot excludes the band. A normal band change does not start a Hamlib tuning cycle.
-- **After tuning on the FTX-1 (upcoming v1.0.36).** If the carrier drops before the tuner reports ready, AutoPilot retains the readings for up to one second after the last RF sample. If the carrier returns, it starts a fresh set of readings. AutoPilot waits for the tuner to stay ready with the carrier off for at least 0.5 s, then checks PTT and the power setting. If the last two consecutive readings under RF are both below the limit, operation can resume. If both reach or exceed the limit, the band is excluded for the session. If they disagree or are missing, AutoPilot disarms and keeps the band available. Check the antenna system and match before rearming. An SWR reading at 0 W never confirms a match.
+- **After tuning on the FTX-1 (v1.0.36).** If the carrier drops before the tuner reports ready, AutoPilot retains the readings for up to one second after the last RF sample. If the carrier returns, it starts a fresh set of readings. AutoPilot waits for the tuner to stay ready with the carrier off for at least 0.5 s, then checks PTT and the power setting. If the last two consecutive readings under RF are both below the limit, operation can resume. If both reach or exceed the limit, the band is excluded for the session. If they disagree or are missing, AutoPilot disarms and keeps the band available. Check the antenna system and match before rearming. An SWR reading at 0 W never confirms a match.
 
 ### Troubleshooting
 

@@ -2,7 +2,12 @@
 
 Les essais automatisés utilisent un poste simulé. Pour l’essai sur l’air, restez devant le poste, vérifiez l’antenne et la puissance, et gardez la commande de désarmement accessible. Arrêtez à la première anomalie. Ne débranchez rien en émission et ne provoquez pas de ROS élevé.
 
-## Priorité · Bande de départ · v1.0.33 en préparation
+## Mise à jour intégrée · v1.0.36
+
+- [ ] Poste désarmé et en réception, lancer la mise à jour depuis AutoPilot. Vérifier la version au redémarrage, lire les nouveautés, puis les rouvrir dans **ⓘ** en français et en anglais, même hors ligne.
+- [ ] Redémarrer normalement et vérifier que la proposition ne revient pas. Sur une autre installation, choisir **Fermer** dès le premier affichage et vérifier le même comportement.
+
+## Priorité · Bande de départ · v1.0.36
 
 - [ ] En réception, émission matériellement inhibée, partir de 21,074 MHz. Après la réouverture de la liaison, choisir **Départ → 20m**, cliquer une fois sur **Armer** et laisser WSJT-X renvoyer sa fréquence. Vérifier la cible 14,074 MHz dans la confirmation avec les réglages standard. Avant confirmation, aucun QSY ni armement.
 - [ ] Confirmer uniquement si la station est prête. Vérifier le cadran du poste et WSJT-X à 14,074 MHz puis le profil 20 m, sans accord automatique. Vérifier que le délai de rotation commence après la confirmation de fréquence, puis désarmer.
@@ -53,6 +58,9 @@ Les essais de la v1.0.24 ci-dessous restent à faire. Si un ROS élevé apparaî
 - [ ] Contrôler la fréquence audio avec le waterfall. Vérifier la priorité d’un appel direct, la pause après trois essais, l’alternance, puis désactiver le CQ automatique. L’absence de décodage ne garantit pas une fréquence libre.
 
 ## Pendant une session surveillée
+
+- [ ] **Profils FTX-1.** Passer du 15 m à une bande sans profil, par exemple le 10 m. Contrôler le niveau provisoire, la puissance, l’ALC, le ROS et le retour en réception pendant le trafic normal. Vérifier le profil appris au prochain passage. Ne pas effacer de profil pour cet essai.
+- [ ] **CQ et MIX.** Avec AP1-CQ1-R1 et Quick Call, vérifier la réponse au premier appel direct après un CQ, le retour RX et la reprise après le QSO. En MIX sur bande chargée, contrôler la priorité aux CQ admissibles. Tester le retrait individuel des priorités temporaires.
 
 - [ ] **Priorité.** Clic droit sur une station décodée, vérifier le bandeau, remplacer la cible puis la retirer avec ×. Vérifier la disparition après un vrai QSO enregistré et après désarmement, sans modification de la liste DX.
 - [ ] **Arrêt après QSO.** Essayer une demande puis son annulation. Sur un autre QSO, laisser le dernier 73 se terminer et vérifier le désarmement sans nouvelle réponse ni rotation. Sans QSO, l’arrêt doit être immédiat.
