@@ -71,11 +71,6 @@ from wsjtx_autopilot.wsjtx.models import (
 )
 
 LOGGER = logging.getLogger(__name__)
-_SWR_TUNE_TIMEOUT = timedelta(seconds=15)
-_SWR_TUNE_RF_START_TIMEOUT = timedelta(seconds=3)
-_SWR_TUNE_POLL_INTERVAL = timedelta(seconds=0.5)
-_SWR_TUNE_MIN_ACTIVE_TIME = timedelta(seconds=2)
-_SWR_TUNE_MIN_SAMPLES = 2
 _SWR_RX_CONFIRM_TIMEOUT = timedelta(seconds=5)
 _SWR_AUTOMATIC_RECOVERY_ENABLED = True
 _MINIMUM_DXCC_MQTT_PATH_PROBABILITY = 55

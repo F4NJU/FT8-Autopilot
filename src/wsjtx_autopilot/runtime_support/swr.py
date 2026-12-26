@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
 from wsjtx_autopilot.worked.bands import BandResolver
@@ -17,7 +17,9 @@ _SWR_TUNE_TIMEOUT = timedelta(seconds=15)
 _SWR_TUNE_RF_START_TIMEOUT = timedelta(seconds=3)
 _SWR_TUNE_POLL_INTERVAL = timedelta(seconds=0.5)
 _SWR_TUNE_MIN_ACTIVE_TIME = timedelta(seconds=2)
-_SWR_TUNE_MIN_SAMPLES = 2
+_FTX1_SWEEP_INTERVAL = timedelta(milliseconds=250)
+_FTX1_READY_CONFIRMATION = timedelta(milliseconds=500)
+_MAX_RF_SAMPLE_GAP = timedelta(seconds=1)
 
 
 @dataclass(slots=True)
@@ -33,13 +35,10 @@ class SwrRecovery:
     tuner_prefix: str | None = None
     tuner_state_supported: bool = False
     seen_tuning_state: bool = False
-    swr_samples: list[float] | None = None
+    swr_samples: list[float] = field(default_factory=list)
+    last_rf_at: datetime | None = None
+    ready_since: datetime | None = None
     tune_attempts: int = 0
-
-    def __post_init__(self) -> None:
-        if self.swr_samples is None:
-            self.swr_samples = []
-
 
 
 class SwrRecoveryMixin:
@@ -84,7 +83,8 @@ class SwrRecoveryMixin:
             if recovery.original_power_fraction is None or not 0 < recovery.original_power_fraction <= 1:
                 self._finish_swr_recovery_fault(now, "puissance RF initiale illisible")
                 return
-            recovery.swr_samples = []
+            recovery.swr_samples.clear()
+            recovery.last_rf_at = recovery.ready_since = None
             recovery.seen_rf = False
             recovery.tuner_state_supported = bool(getattr(cat, "tuner_reports_active_state", False))
             recovery.seen_tuning_state = False
@@ -119,7 +119,8 @@ class SwrRecoveryMixin:
             return
         if recovery.next_poll_at is not None and now < recovery.next_poll_at:
             return
-        recovery.next_poll_at = now + _SWR_TUNE_POLL_INTERVAL
+        interval = _FTX1_SWEEP_INTERVAL if recovery.tuner_state_supported else _SWR_TUNE_POLL_INTERVAL
+        recovery.next_poll_at = now + interval
         read_power_meter = getattr(cat, "read_power", None)
         read_swr = getattr(cat, "read_swr", None)
         read_tuner_state = getattr(cat, "read_tuner_state", None)
@@ -132,14 +133,26 @@ class SwrRecoveryMixin:
         self.last_hamlib_power_watts = float(power) if power is not None else None
         self.last_hamlib_swr = float(swr) if swr is not None else None
         elapsed = now - recovery.tune_started_at
-        if power is not None and float(power) >= _SWR_TUNE_MIN_RF_WATTS:
+        valid_power = power is not None and math.isfinite(power) and power >= 0
+        rf_stopped = valid_power and power < _SWR_TUNE_MIN_RF_WATTS
+        if valid_power and not rf_stopped:
             recovery.seen_rf = True
-            if swr is not None and math.isfinite(swr) and swr >= 1:
+            if recovery.last_rf_at is None or now - recovery.last_rf_at > _MAX_RF_SAMPLE_GAP:
+                recovery.swr_samples.clear()
+            recovery.last_rf_at = now
+            active = not recovery.tuner_state_supported or tuner_state == 3
+            if active and swr is not None and math.isfinite(swr) and swr >= 1:
                 recovery.swr_samples.append(float(swr))
             else:
-                # A missing terminal measurement invalidates earlier sweep samples.
                 recovery.swr_samples.clear()
             LOGGER.info("[HAMLIB] tune meters band=%s SWR=%s PWR_W=%s", recovery.current_band, swr, power)
+        else:
+            # Never combine readings across a carrier interruption or use RX's default 1.0.
+            waiting_for_ready = recovery.tuner_state_supported and tuner_state != 1
+            if (not valid_power or waiting_for_ready
+                    or (recovery.last_rf_at and now - recovery.last_rf_at > _MAX_RF_SAMPLE_GAP)):
+                recovery.swr_samples.clear()
+            recovery.last_rf_at = None
         if tuner_state == 3:
             recovery.seen_tuning_state = True
         LOGGER.info(
@@ -152,24 +165,24 @@ class SwrRecoveryMixin:
             swr,
             recovery.seen_tuning_state,
             recovery.seen_rf,
-            len(recovery.swr_samples or []),
+            len(recovery.swr_samples),
         )
-        rf_stopped = power is not None and 0 <= float(power) < _SWR_TUNE_MIN_RF_WATTS
-        tuner_finished = (
-            rf_stopped
-            and recovery.tuner_state_supported
-            and recovery.seen_tuning_state
-            and recovery.seen_rf
-            and elapsed >= _SWR_TUNE_MIN_ACTIVE_TIME
-            and tuner_state == 1
-        )
-        generic_tune_finished = (
-            not recovery.tuner_state_supported
-            and recovery.seen_rf
-            and rf_stopped
-        )
-        if tuner_finished or generic_tune_finished:
+        if recovery.seen_rf and rf_stopped and not recovery.tuner_state_supported:
             self._evaluate_swr_tune(now)
+            return
+        ready = (
+            rf_stopped and recovery.tuner_state_supported and recovery.seen_tuning_state
+            and recovery.seen_rf and tuner_state == 1 and not self.status.transmitting
+        )
+        if not ready:
+            recovery.ready_since = None
+        elif recovery.ready_since is None:
+            recovery.ready_since = now
+        elif elapsed >= _SWR_TUNE_MIN_ACTIVE_TIME and now - recovery.ready_since >= _FTX1_READY_CONFIRMATION:
+            if self._read_stop_ptt() is False:
+                self._evaluate_swr_tune(now)
+            else:
+                recovery.ready_since = None
             return
         # AC..3 alone is not sufficient proof that the FTX-1 really emitted a
         # tuning carrier: rigctld can briefly return a stale state immediately
@@ -191,47 +204,30 @@ class SwrRecoveryMixin:
         recovery = self._swr_recovery
         if recovery is None:
             return
-        samples = recovery.swr_samples or []
-        # The FTX-1 reports AC..3 for the whole tuner sweep and returns to
-        # AC..1 when it is finished.  Ignore the expected high SWR at the
-        # beginning and require the last two RF-valid samples to be good.
-        terminal_samples = samples[-_SWR_TUNE_MIN_SAMPLES:]
-        measured = max(terminal_samples) if terminal_samples else None
-        if (
-            len(terminal_samples) >= _SWR_TUNE_MIN_SAMPLES
-            and measured is not None
-            and measured < self.config.ftx1_swr_limit
-        ):
-            self._complete_swr_tune(now, success=True, detail=f"SWR final {measured:.2f}")
-            return
-        # A completed tuner cycle with even one RF-valid sample above the
-        # safety limit is enough to reject this band.  Requiring two samples
-        # here used to turn a clear SWR 5.0 failure into a global disarm before
-        # the recovery loop could exclude the band and try the next one.
-        if measured is not None and measured >= self.config.ftx1_swr_limit:
-            count = len(terminal_samples)
+        # A peak during the sweep is not a final SWR. Both readings must agree
+        # on which side of the limit the match ended, in chronological order.
+        pair = recovery.swr_samples[-2:]
+        limit = self.config.ftx1_swr_limit
+        LOGGER.info("[HAMLIB] tune end band=%s RF SWR=%s limit=%s", recovery.current_band, pair, limit)
+        if len(pair) < 2:
+            self._complete_swr_tune(now, success=None, detail="mesures SWR insuffisantes après accord, bande conservée")
+        elif (pair[0] < limit) != (pair[1] < limit):
+            self._complete_swr_tune(now, success=None, detail="mesures SWR contradictoires après accord, bande conservée")
+        else:
             self._complete_swr_tune(
-                now,
-                success=False,
-                detail=f"SWR final {measured:.2f} ({count} mesure{'s' if count > 1 else ''} RF)",
+                now, success=pair[1] < limit, detail=f"SWR RF {pair[0]:.2f} → {pair[1]:.2f}",
             )
-            return
-        if len(samples) < _SWR_TUNE_MIN_SAMPLES:
-            self._finish_swr_recovery_fault(now, "mesures SWR insuffisantes après accord, bande conservée")
-            return
-        detail = f"SWR final {measured:.2f}"
-        self._complete_swr_tune(
-            now,
-            success=False,
-            detail=detail,
-        )
 
-    def _complete_swr_tune(self, now: datetime, *, success: bool, detail: str) -> None:
+    def _complete_swr_tune(self, now: datetime, *, success: bool | None, detail: str) -> None:
         recovery = self._swr_recovery
         controller = self.ftx1_band_drive
         if recovery is None or controller is None:
             return
         cat = controller.cat
+        # A confirmed, idle FTX-1 needs no abort command on an ambiguous result.
+        # AC..0 would bypass the tuner and discard the operator's active match.
+        if success is None and recovery.tuner_state_supported:
+            recovery.phase = "stopped"
         restored = True
         if recovery.original_power_fraction is not None:
             read_power = getattr(cat, "read_rf_power_fraction", None)
@@ -252,6 +248,9 @@ class SwrRecoveryMixin:
             )
         if not restored:
             self._finish_swr_recovery_fault(now, "puissance RF non restaurée")
+            return
+        if success is None:
+            self._finish_swr_recovery_fault(now, detail)
             return
         if success:
             band = recovery.current_band
@@ -295,7 +294,8 @@ class SwrRecoveryMixin:
         recovery.seen_rf = False
         recovery.tuner_state_supported = False
         recovery.seen_tuning_state = False
-        recovery.swr_samples = []
+        recovery.swr_samples.clear()
+        recovery.last_rf_at = recovery.ready_since = None
         recovery.tune_attempts = 0
         self._antenna_event(now, f"Essai de la bande {target}")
 
@@ -334,9 +334,9 @@ class SwrRecoveryMixin:
             return
         stopped = self._stop_swr_tune()
         self._swr_recovery = None
-        for field in ("_pending_dial_frequency", "_pending_ftx1_band_change", "_pending_ftx1_profile_apply"):
-            if getattr(getattr(self, field), "source", None) == "swr_recovery":
-                setattr(self, field, None)
+        for pending_field in ("_pending_dial_frequency", "_pending_ftx1_band_change", "_pending_ftx1_profile_apply"):
+            if getattr(getattr(self, pending_field), "source", None) == "swr_recovery":
+                setattr(self, pending_field, None)
         self._band_resume_at = self._band_resume_band = None
         now = self._last_runtime_at or datetime.now().astimezone()
         detail = "accord interrompu par désarmement" if stopped else "accord automatique impossible à arrêter"

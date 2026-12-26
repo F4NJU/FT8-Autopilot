@@ -2,6 +2,15 @@
 
 Les essais automatisés utilisent un poste simulé. Pour l’essai sur l’air, restez devant le poste, vérifiez l’antenne et la puissance, et gardez la commande de désarmement accessible. Arrêtez à la première anomalie. Ne débranchez rien en émission et ne provoquez pas de ROS élevé.
 
+## Priorité · Accord automatique FTX-1 · v1.0.25 en préparation
+
+Les essais de la v1.0.24 ci-dessous restent à faire. Si un ROS élevé apparaît naturellement, noter l’heure UTC, la bande et le seuil choisi. Ne pas déclencher volontairement la protection.
+
+- [ ] Vérifier que le TX s’arrête avant l’accord et qu’aucun nouvel appel ni QSY ne part pendant la vérification. Contrôler le retour RX, le PTT, l’accordeur et la puissance réglée.
+- [ ] Comparer les deux dernières mesures de ROS sous porteuse dans le journal (ligne `tune end`). Si elles sont toutes deux sous le seuil, vérifier la reprise après la temporisation. Ignorer le ROS à 0 W.
+- [ ] Si les mesures se contredisent ou manquent, vérifier le désarmement sans exclusion supplémentaire, sans changement de bande et sans second accord. Contrôler l’installation avant de réarmer.
+- [ ] En simulation uniquement, vérifier que deux valeurs finales au seuil ou au-dessus excluent encore la bande pour la session. Vérifier la bascule sur une bande autorisée ou le désarmement si aucune ne reste.
+
 ## En réception
 
 - [ ] **Assistant.** Ouvrir Préférences → Station → Assistant de station. Comparer indicatif, port UDP et poste avec le profil WSJT-X utilisé. Fermer sans enregistrer et vérifier que les réglages sont inchangés.
@@ -37,6 +46,8 @@ Les essais automatisés utilisent un poste simulé. Pour l’essai sur l’air, 
 - [ ] **Protection ROS.** Seulement si un incident réel se présente, relever l’état PTT, le retour RX, le comportement de l’accordeur et l’exclusion éventuelle de la bande. Ne pas réarmer avant contrôle de l’installation.
 
 ## Déjà vérifié hors émission
+
+Rejeu des trois séquences du 26 décembre sur 15, 20 et 40 m avec confirmation RX supplémentaire simulée. Les trois paires de mesures contradictoires entraînent un désarmement sans exclusion ni nouvel accord. La cadence de lecture et les confirmations du poste restent à valider en station.
 
 Simulation des rotations de 40 vers 20 m et de 40 vers 15 m après émission. Les tests couvrent un affichage WSJT-X resté sur 40 m, un retour du poste à la fréquence de départ, une seule relance, le refus de déplacer un cadran sur une autre fréquence et le désarmement si le désaccord persiste.
 

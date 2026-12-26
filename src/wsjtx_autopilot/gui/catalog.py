@@ -593,6 +593,7 @@ ENGLISH = {
     "état de réception du poste non confirmé": "radio receive state not confirmed",
     "puissance RF initiale illisible": "cannot read initial RF power",
     "accord automatique non démarré (état tuner/RF non confirmé, bande conservée)": "automatic tuning did not start (tuner/RF state unconfirmed, band unchanged)",
+    "mesures SWR contradictoires après accord, bande conservée": "conflicting SWR readings after tuning, band unchanged",
     "mesures SWR insuffisantes après accord, bande conservée": "insufficient SWR readings after tuning, band unchanged",
     "puissance RF non restaurée": "RF power not restored",
     "accord automatique impossible à arrêter": "cannot stop automatic tuning",

@@ -1,5 +1,13 @@
 # Changelog de FT8 AutoPilot
 
+## À paraître
+
+### Accord automatique et protection ROS
+
+- Le FTX-1 est interrogé plus souvent pendant l’accord. AutoPilot attend au moins une demi-seconde de retour stable en réception et contrôle le PTT avant de décider.
+- Deux mesures finales consécutives sous porteuse doivent atteindre ou dépasser le seuil pour exclure la bande. Deux valeurs sous le seuil permettent la reprise. Si elles manquent ou se contredisent, AutoPilot se désarme sans exclure la bande ni relancer l’accord.
+- Le journal conserve les dernières valeurs dans leur ordre de lecture. Les essais sur le poste restent à faire lors d’un incident naturel, sans provoquer de ROS élevé.
+
 ## [v1.0.24](https://github.com/F4NJU/FT8-Autopilot/releases/tag/v1.0.24) — 26 décembre 2026
 
 ### Sélection, bilan et CQ expérimental
