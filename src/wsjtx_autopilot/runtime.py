@@ -555,6 +555,8 @@ class AutopilotRuntime(
         if armed:
             self._session_was_armed = True
             if not was_armed:
+                if self.config.autocq_enabled:
+                    self.cq.reset_listening(self._last_runtime_at or datetime.now(timezone.utc))
                 self.profile_arm_error = False
                 self._clear_rotation_clock()
                 self._rotation_error = ""
@@ -818,8 +820,7 @@ class AutopilotRuntime(
             if not getattr(self.control, "profile_pending", False) and not self.ptt_unconfirmed:
                 self._handle_decode(packet, now, endpoint)
         elif isinstance(packet, ClearPacket):
-            self.cq.heard.clear()
-            self.cq.periods.clear()
+            self.cq.reset_listening(now)
             instance_id = packet.header.instance_id
             self._clear_epochs[instance_id] = self._clear_epochs.get(instance_id, 0) + 1
             self.engine.invalidate_instance_decodes(instance_id)
@@ -1034,6 +1035,11 @@ class AutopilotRuntime(
             self.fail_safe_disarm("cq_send_failed", "cq_once")
             return
         self.engine.clear_candidates()
+        nearest = min(self.cq.heard, key=lambda tone: abs(tone - audio))
+        LOGGER.info(
+            "[CQ] dial=%d previous=%d selected=%d nearest=%d clearance=%d periods=%d",
+            status.dial_frequency, status.tx_df, audio, nearest, abs(nearest - audio), len(self.cq.periods),
+        )
         self.cq.requested(slot, audio, self.config.cq_mode == "alternate")
 
     def _handle_decode(

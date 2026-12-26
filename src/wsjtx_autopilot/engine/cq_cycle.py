@@ -7,26 +7,30 @@ from datetime import datetime
 
 from wsjtx_autopilot.wsjtx.models import DecodePacket, StatusPacket
 
+_CLEARANCE_HZ = 150
+_HISTORY_SECONDS = 120
+
 
 def audio_channel(occupied: set[int], current: int, search: bool) -> int | None:
-    """Choose a tone with at least 100 Hz clearance from recent FT8 decodes."""
+    """Choose a tone with clearance from recent FT8 decodes."""
     def clearance(tone: int) -> int:
         return min((abs(tone - other) for other in occupied), default=3000)
 
-    if 500 <= current <= 2500 and clearance(current) >= 100:
+    if 500 <= current <= 2500 and clearance(current) >= _CLEARANCE_HZ:
         return current
     if not search:
         return None
     best = max(range(500, 2501, 25), key=lambda hz: (clearance(hz), -abs(1500 - hz)))
-    return best if clearance(best) >= 100 else None
+    return best if clearance(best) >= _CLEARANCE_HZ else None
 
 
 @dataclass
 class CqCycle:
     status: StatusPacket | None = None
     status_at: float = 0
-    heard: dict[int, float] = field(default_factory=dict)
-    periods: dict[int, float] = field(default_factory=dict)
+    listen_since: float = 0
+    heard: dict[int, int] = field(default_factory=dict)
+    periods: set[int] = field(default_factory=set)
     next_at: float = 0
     attempts: int = 0
     pending_slot: int = 0
@@ -34,13 +38,19 @@ class CqCycle:
     tx_seen: bool = False
     notice: str = "CQ · écoute"
 
+    def reset_listening(self, now: datetime) -> None:
+        self.listen_since = now.timestamp()
+        self.heard.clear()
+        self.periods.clear()
+
     def update_status(self, packet: StatusPacket, now: datetime) -> None:
         previous = self.status
         if not previous or (previous.header.instance_id, previous.dial_frequency, previous.mode) != (
             packet.header.instance_id, packet.dial_frequency, packet.mode
         ):
-            self.heard.clear()
-            self.periods.clear()
+            self.reset_listening(now)
+        elif previous.transmitting and not packet.transmitting:
+            self.listen_since = now.timestamp()
         self.status = packet
         self.status_at = now.timestamp()
         if self.pending_slot and packet.transmitting:
@@ -54,18 +64,21 @@ class CqCycle:
         stamp = now.timestamp()
         second = packet.decode_time.hour * 3600 + packet.decode_time.minute * 60 + packet.decode_time.second
         age = (stamp - second) % 86400
-        if age > 20 or second % 15:
+        if age > _HISTORY_SECONDS or second % 15:
             return
-        self.heard[packet.delta_frequency] = stamp
-        if not packet.low_confidence:
-            self.periods[int(stamp - age)] = stamp
+        # A partial, late or uncertain decode can veto a tone, never authorize a call.
+        slot = int(stamp - age)
+        tone = packet.delta_frequency
+        self.heard[tone] = max(slot, self.heard.get(tone, slot))
+        if (slot >= self.listen_since and not self.status.transmitting
+                and age <= 20 and not packet.low_confidence):
+            self.periods.add(slot)
         self.prune(stamp)
 
     def prune(self, stamp: float) -> None:
-        for table in (self.heard, self.periods):
-            for key, seen in list(table.items()):
-                if not 0 <= stamp - seen <= 60:
-                    del table[key]
+        cutoff = int(stamp) - _HISTORY_SECONDS
+        self.heard = {tone: seen for tone, seen in self.heard.items() if cutoff <= seen <= stamp}
+        self.periods = {start for start in self.periods if cutoff <= start <= stamp}
 
     def channel(self, stamp: float, search: bool) -> int | None:
         self.prune(stamp)
@@ -73,8 +86,14 @@ class CqCycle:
             self.notice = "CQ · pause"
             return None
         self.notice = "CQ · écoute"
-        if (not self.status or len(self.periods) < 2 or stamp - max(self.periods.values()) > 18
-                or not 0 <= stamp - self.status_at <= 20):
+        slot = int(stamp // 15) * 15
+        if (not self.status or not self.heard or not 0 <= stamp - self.status_at <= 20
+                or slot - 15 not in self.periods):
+            return None
+        # The same sequence as our CQ is unobservable while we transmit.
+        completed = [start for start in self.periods if start < slot]
+        odd = sum((start // 15) % 2 for start in completed)
+        if min(odd, len(completed) - odd) < 2:
             return None
         audio = audio_channel(set(self.heard), self.status.tx_df, search)
         if audio is None:

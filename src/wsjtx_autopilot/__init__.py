@@ -2,4 +2,4 @@
 
 APP_NAME = "FT8 AutoPilot"
 APP_SLUG = "FT8-AutoPilot"
-__version__ = "1.0.27"
+__version__ = "1.0.28"

@@ -2,6 +2,12 @@
 
 ## À paraître
 
+### CQ et choix du TX DF
+
+- Avant chaque CQ, AutoPilot attend au moins deux périodes paires et deux impaires avec décodage fiable en deux minutes, dont la dernière période terminée. Une arrivée en cours de période ne suffit plus.
+- La mémoire des signaux décodés passe de 60 à 120 secondes et l’écart minimal de 100 à 150 Hz, y compris avec un TX DF fixe. Sans place disponible, AutoPilot attend.
+- Le journal indique le TX DF précédent, le choix effectué, le décodage le plus proche et l’écart. Les signaux visibles uniquement sur le waterfall restent à surveiller en station.
+
 ### Bande de départ
 
 - Après ouverture de la liaison, AutoPilot demande la fréquence à WSJT-X si elle manque. Il ignore les anciens décodages renvoyés avec cette demande.

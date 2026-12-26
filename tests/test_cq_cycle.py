@@ -73,10 +73,100 @@ def test_settings_round_trip(tmp_path):
 
 
 def test_audio_occupied_or_clear():
-    assert audio_channel({900}, 1000, True) == 1000
+    assert audio_channel({850}, 1000, True) == 1000
+    assert audio_channel({851}, 1000, False) is None
+    assert audio_channel({900}, 1000, True) != 1000
     assert audio_channel({901}, 1000, False) is None
     assert audio_channel(set(range(500, 2501, 100)), 1000, True) is None
     assert audio_channel({1000, 2000, 500, 2500}, 1000, True) == 1500
+
+
+def _heard(cycle, seconds_ago, tone, **options):
+    start = NOW - timedelta(seconds=seconds_ago)
+    pkt = replace(decode("CQ ON4ABC JO20", -12, tone), decode_time=start.time(), **options)
+    cycle.listen(pkt, start + timedelta(seconds=12))
+
+
+def test_qsy_mid_period_does_not_authorize_an_early_cq_on_825_hz():
+    cycle = CqCycle()
+    rx = replace(status(""), dial_frequency=21_074_000, tx_df=1628, decoding=False)
+    cycle.update_status(rx, NOW - timedelta(seconds=25.08))
+    for tone in (1556, 2307, 468):
+        _heard(cycle, 30, tone)
+    for tone in (587, 2648, 1085, 1353, 1756, 276, 1445, 1969, 2227):
+        _heard(cycle, 15, tone)
+    cycle.update_status(rx, NOW)
+    assert cycle.channel(NOW.timestamp(), True) is None
+    assert len(cycle.periods) == 1
+    assert 1556 in cycle.heard  # Partial RX can veto a frequency, never authorize CQ.
+
+
+@pytest.mark.parametrize("ages", [(105, 75, 45, 15), (90, 75, 60, 30), (60, 45, 15), (90, 60, 30, 15)])
+def test_cq_needs_both_parities_and_the_immediately_preceding_slot(ages):
+    cycle = CqCycle()
+    cycle.update_status(status(""), NOW - timedelta(seconds=125))
+    for age in ages:
+        _heard(cycle, age, 1600)
+    cycle.update_status(status(""), NOW)
+    assert cycle.channel(NOW.timestamp(), True) is None
+
+
+def test_cq_retains_faint_signals_and_rechecks_before_each_call():
+    cycle = CqCycle()
+    rx = replace(status(""), tx_df=825)
+    cycle.update_status(rx, NOW - timedelta(seconds=135))
+    _heard(cycle, 105, 814, low_confidence=True)
+    for age in (60, 45, 30, 15):
+        _heard(cycle, age, 1756)
+    cycle.update_status(rx, NOW)
+    stamp = NOW.timestamp()
+    assert cycle.channel(stamp, False) is None
+    new = cycle.channel(stamp, True)
+    assert new and abs(new - 814) >= 150
+    cycle.requested(int(stamp), new, False)
+    _heard(cycle, -15, new + 70)
+    cycle.update_status(replace(rx, tx_df=new), NOW + timedelta(seconds=30))
+    assert cycle.channel(stamp + 30, False) is None
+    assert abs(cycle.channel(stamp + 30, True) - new - 70) >= 150
+    assert 814 not in cycle.heard
+
+
+def test_cq_late_old_slot_is_a_veto_only_and_ignores_replays():
+    cycle = CqCycle()
+    cycle.update_status(status(""), NOW - timedelta(seconds=100))
+    old = replace(decode("CQ ON4ABC JO20", -12, 820), decode_time=(NOW - timedelta(seconds=45)).time())
+    cycle.listen(old, NOW)
+    cycle.listen(replace(old, is_new=False, delta_frequency=1500), NOW)
+    assert set(cycle.heard) == {820} and not cycle.periods
+
+
+def test_cq_on_500_hz_avoids_same_sequence_454_hz_heard_90_seconds_ago():
+    cycle = CqCycle()
+    rx = replace(status(""), tx_df=500)
+    cycle.update_status(rx, NOW - timedelta(seconds=125))
+    _heard(cycle, 120, 453)
+    _heard(cycle, 90, 454)
+    for age in (60, 45, 30, 15):
+        _heard(cycle, age, 1900)
+    cycle.update_status(rx, NOW)
+    stamp = NOW.timestamp() + 0.698
+    assert cycle.channel(stamp, False) is None
+    assert abs(cycle.channel(stamp, True) - 454) >= 150
+    assert 453 in cycle.heard
+
+
+def test_rx_after_transmission_cannot_count_a_partial_slot():
+    cycle = CqCycle()
+    rx = status("")
+    cycle.update_status(rx, NOW - timedelta(seconds=65))
+    for age in (60, 45, 30):
+        _heard(cycle, age, 1900)
+    cycle.update_status(replace(rx, transmitting=True), NOW - timedelta(seconds=16))
+    cycle.update_status(rx, NOW - timedelta(seconds=13))
+    _heard(cycle, 15, 454)
+    cycle.update_status(rx, NOW)
+    assert 454 in cycle.heard and len(cycle.periods) == 3
+    assert cycle.channel(NOW.timestamp(), True) is None
 
 
 def test_cq_limit_and_pause():
@@ -98,7 +188,7 @@ def radio(mode="cq", revision="260818-AP1-CQ1", endpoint=ENDPOINT, search=True):
     ctl = WsjtxUdpControl(transport, 15, local_callsign="F4NJU", armed=False)
     app = AutopilotRuntime(AppConfig(autocq_enabled=mode != "off", cq_mode=mode, cq_free_audio=search,
                                      adaptive_operation_enabled=False, candidate_collection_seconds=0.25), control=ctl)
-    at = NOW - timedelta(seconds=20)
+    at = NOW - timedelta(seconds=65)
     app.handle(HeartbeatPacket(PacketHeader(2, 0, "WSJT-X"), 3, "3.2.0", revision), at, endpoint)
     app.handle(replace(status(""), decoding=False), at, endpoint)
     return app, transport
@@ -106,9 +196,12 @@ def radio(mode="cq", revision="260818-AP1-CQ1", endpoint=ENDPOINT, search=True):
 
 def populate(app):
     assert app.arm_control()
-    for i in (30, 15):
+    for i in (60, 45, 30, 15):
         pkt = replace(decode("CQ ON4ABC JO20", -1, 850), decode_time=(NOW - timedelta(seconds=i)).time())
         app.handle(pkt, NOW - timedelta(seconds=i - 12), ENDPOINT)
+    app.handle(HeartbeatPacket(PacketHeader(2, 0, "WSJT-X"), 3, "3.2.0", "260818-AP1-CQ1"),
+               NOW - timedelta(seconds=2), ENDPOINT)
+    app.handle(replace(status(""), decoding=False), NOW - timedelta(seconds=1), ENDPOINT)
 
 
 def commands(transport):
@@ -129,7 +222,7 @@ def test_cq_wire_single_shot_until_return_to_rx():
     assert commands(wire).count(26) == 1
     data = next(raw for raw, _ in wire.sent if int.from_bytes(raw[8:12], "big") == 26)
     audio = app.cq.pending_audio
-    assert 500 <= audio <= 2500 and abs(audio - 850) >= 100
+    assert 500 <= audio <= 2500 and abs(audio - 850) >= 150
     assert data == struct.pack(">IIII6sQHII5s", MAGIC, 2, 26, 6, b"WSJT-X", 14074000, audio,
                                int(NOW.timestamp()), 5, b"F4NJU")
     app.handle(None, NOW + timedelta(milliseconds=200))
@@ -164,7 +257,7 @@ def test_cq_blockers(block):
         app.config = replace(app.config, forced_band_hopping_enabled=True, forced_band_hop_bands=("20m",),
                              rotation_windows={"20m": "13:00-14:00"})
     if block == "incomplete":
-        app.cq.periods.popitem()
+        app.cq.periods.pop()
     if block == "profile":
         app.control.profile_pending = True
     app.handle(None, NOW)
