@@ -10,7 +10,7 @@ ENGLISH = {
     "Alterner CQ et réponses": "Alternate CQ and replies",
     "Trafic FT8": "FT8 operation",
     "Chercher une fréquence audio libre pour le CQ": "Find a clear audio frequency for CQ",
-    "AP1 compatible requis. Un CQ par séquence, trois essais puis deux minutes de pause.": "Requires compatible AP1. One CQ per sequence, three attempts then a two-minute pause.",
+    "AP1 compatible requis. Après trois CQ sans réponse, écoute pendant 30 s puis changement de parité.": "Requires compatible AP1. After three unanswered CQs, listen for 30 s and switch parity.",
     "Score habituel": "Normal score",
     "Plus loin": "Farthest first",
     "Meilleur signal": "Strongest signal",

@@ -235,7 +235,7 @@ class SettingsTabsMixin:
         self.cq_free_audio.setEnabled(s.cq_mode != "off")
         form.addRow("Trafic FT8", self.cq_mode)
         form.addRow(self.cq_free_audio)
-        form.addRow(hint("AP1 compatible requis. Un CQ par séquence, trois essais puis deux minutes de pause."))
+        form.addRow(hint("AP1 compatible requis. Après trois CQ sans réponse, écoute pendant 30 s puis changement de parité."))
         form = page.group("Appels directs, signal et zones", "SNR dB DXCC continents score CQ distance km locator", folded=True)
         self.direct_policy = _choice(
             [

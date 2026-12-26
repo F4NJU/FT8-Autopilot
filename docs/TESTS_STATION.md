@@ -2,7 +2,7 @@
 
 Les essais automatisés utilisent un poste simulé. Pour l’essai sur l’air, restez devant le poste, vérifiez l’antenne et la puissance, et gardez la commande de désarmement accessible. Arrêtez à la première anomalie. Ne débranchez rien en émission et ne provoquez pas de ROS élevé.
 
-## Priorité · Bande de départ · v1.0.29 en préparation
+## Priorité · Bande de départ · v1.0.30 en préparation
 
 - [ ] En réception, émission matériellement inhibée, partir de 21,074 MHz. Après la réouverture de la liaison, choisir **Départ → 20m**, cliquer une fois sur **Armer** et laisser WSJT-X renvoyer sa fréquence. Vérifier la cible 14,074 MHz dans la confirmation avec les réglages standard. Avant confirmation, aucun QSY ni armement.
 - [ ] Confirmer uniquement si la station est prête. Vérifier le cadran du poste et WSJT-X à 14,074 MHz puis le profil 20 m, sans accord automatique. Vérifier que le délai de rotation commence après la confirmation de fréquence, puis désarmer.
@@ -29,6 +29,10 @@ Les essais de la v1.0.24 ci-dessous restent à faire. Si un ROS élevé apparaî
 - [ ] **Carrés.** Saisir un champ et un carré dans la liste personnelle, par exemple `@JN` et `@IO91`. Vérifier que le locator de l’émetteur est utilisé et qu’aucun spot distant ne déclenche seul un appel.
 
 ## Sélection et CQ expérimental
+
+- [ ] **Séries sans réponse**, en simulation ou sur banc avec réception FT8 et charge adaptée, vérifier trois CQ à 00, 30, 00 s puis deux créneaux RX complets. Le CQ suivant peut partir à 45 s, puis à 15 et 45 s, avant retour aux créneaux pairs. Comparer les lignes `[CQ]` du journal (parité et numéro d’essai) à WSJT-X. Vérifier aussi l’alternance avec un cycle supplémentaire de 30 s pour les réponses ordinaires.
+- [ ] **Réponse au troisième CQ**, vérifier qu’un appel direct admissible est traité avant tout nouveau CQ et annule le changement de parité. Après un QSY, attendre une nouvelle écoute et un premier CQ pair.
+- [ ] **Stabilité du TX DF**, en recherche automatique, vérifier que le dernier TX DF est conservé même si un meilleur emplacement apparaît, y compris au changement de parité. À 90 Hz d’écart il reste disponible. À 89 Hz, AutoPilot doit se déplacer ou attendre.
 
 - [ ] **Après un QSY en milieu de période**, vérifier qu’aucun CQ ne part au bout de 25 s. Attendre au moins deux périodes paires et deux impaires décodées intégralement, avec un décodage fiable dans la dernière. Vérifier également après réarmement.
 - [ ] **TX DF avant chaque CQ**, comparer le waterfall et la ligne `[CQ]` du journal. Un signal à 454 Hz entendu 90 s plus tôt doit encore interdire 500 Hz. Recherche désactivée, le TX DF doit rester silencieux sous 150 Hz d’écart.

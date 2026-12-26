@@ -185,12 +185,33 @@ def test_rx_after_transmission_cannot_count_a_partial_slot():
     assert cycle.channel(NOW.timestamp(), True) is None
 
 
-def test_cq_limit_and_pause():
+@pytest.mark.parametrize("alternate, step", [(False, 30), (True, 60)])
+def test_cq_changes_parity_only_after_three_unanswered_calls(alternate, step):
     cq = CqCycle()
-    for i, wait in enumerate([30, 30, 150, 30]):
-        slot = int(NOW.timestamp()) + (i * 30 if i < 3 else 210)
-        cq.requested(slot, 1000, False)
-        assert cq.next_at == slot + wait
+    start = int(NOW.timestamp())
+    for i in range(7):
+        slot = start + i * step + (i // 3) * 15
+        assert cq.on_parity(slot)
+        assert not cq.on_parity(slot + 15)
+        cq.requested(slot, 1000, alternate)
+        assert cq.next_at == slot + step + (15 if i % 3 == 2 else 0)
+    assert cq.attempts == 1
+
+
+def test_cq_keeps_previous_automatic_tone_until_it_is_occupied():
+    cq = CqCycle()
+    rx = replace(status(""), tx_df=1618)
+    cq.update_status(rx, NOW - timedelta(seconds=130))
+    cq.requested(int(NOW.timestamp()) - 90, 1618, False)
+    for age in (60, 45, 30, 15):
+        _heard(cq, age, 1528)
+    cq.update_status(rx, NOW)
+    assert cq.channel(NOW.timestamp(), True) == 1618
+    assert cq.channel(NOW.timestamp(), False) is None
+    _heard(cq, 15, 1529)
+    assert cq.channel(NOW.timestamp(), True) == 500
+    cq.update_status(replace(rx, dial_frequency=21_074_000), NOW)
+    assert cq.attempts == 0 and cq.next_at == 0 and not cq.pending_audio
 
 
 @pytest.mark.parametrize("audio,call", [(499, "F4NJU"), (2501, "F4NJU"), (1500, ""), (1500, "F4NJU/P")])
@@ -319,6 +340,75 @@ def test_alternate_reserves_only_cq_sequence():
     assert app._cq_turn(NOW - timedelta(seconds=3))
     assert not app._cq_turn(NOW + timedelta(seconds=26))
     assert app._cq_turn(NOW + timedelta(seconds=59))
+
+
+def test_alternate_reserves_the_new_parity_and_keeps_a_reply_cycle():
+    app, _ = radio(mode="alternate")
+    for offset in (0, 60, 120):
+        app.cq.requested(int(NOW.timestamp()) + offset, 1500, True)
+    assert not app._cq_turn(NOW + timedelta(seconds=176))
+    assert app._cq_turn(NOW + timedelta(seconds=192))
+    assert not app._cq_turn(NOW + timedelta(seconds=221))
+    assert app._cq_turn(NOW + timedelta(seconds=252))
+
+
+def test_direct_after_third_cq_cancels_the_pending_parity_change():
+    app, wire = radio()
+    populate(app)
+    for offset in (-90, -60, -30):
+        app.cq.requested(int(NOW.timestamp()) + offset, 1500, False)
+        app.cq.pending_slot = 0
+    assert app.cq.on_parity(int(NOW.timestamp()) + 15)
+    pkt = replace(decode("F4NJU S51DD -10", -10, 1700), decode_time=(NOW - timedelta(seconds=15)).time())
+    app.handle(pkt, NOW - timedelta(milliseconds=500), ENDPOINT)
+    app.handle(None, NOW)
+    assert 4 in commands(wire) and 26 not in commands(wire)
+    assert app.cq.attempts == 0 and app.cq.on_parity(int(NOW.timestamp()))
+
+
+@pytest.mark.parametrize("mode, expected", [
+    ("cq", [0, 30, 60, 105, 135, 165, 210]),
+    ("alternate", [0, 60, 120, 195, 255, 315, 390]),
+])
+def test_two_parity_changes_with_only_actual_rx_slots_on_memory_transport(mode, expected):
+    app, wire = radio(mode=mode)
+    populate(app)
+    offsets = []
+    rx = replace(status(""), decoding=False)
+    for offset in range(0, expected[-1] + 15, 15):
+        begin = NOW + timedelta(seconds=offset)
+        app.handle(HeartbeatPacket(PacketHeader(2, 0, "WSJT-X"), 3, "3.2.0", "260818-AP1-CQ1"),
+                   begin, ENDPOINT)
+        app.handle(rx, begin, ENDPOINT)
+        app.handle(None, begin + timedelta(milliseconds=150))
+        if app.cq.pending_slot:
+            offsets.append(offset)
+            assert app.cq.pending_slot == int(begin.timestamp())
+            rx = replace(rx, tx_df=app.cq.pending_audio)
+            tx = replace(rx, transmitting=True, tx_enabled=True, tx_message="CQ F4NJU JN18")
+            app.handle(tx, begin + timedelta(seconds=1), ENDPOINT)
+            app.handle(rx, begin + timedelta(seconds=14), ENDPOINT)
+        else:
+            pkt = replace(decode("ON4ABC S51DD -12", -12, 850), decode_time=begin.time())
+            app.handle(pkt, begin + timedelta(seconds=13), ENDPOINT)
+    assert offsets == expected
+    assert commands(wire).count(26) == 7 and app.control.armed
+    assert [int.from_bytes(raw[-13:-9], "big") - int(NOW.timestamp()) for raw, _ in wire.sent
+            if int.from_bytes(raw[8:12], "big") == 26] == offsets
+
+
+def test_odd_cq_still_needs_a_fresh_decode_and_a_primary_dial():
+    app, wire = radio()
+    populate(app)
+    for offset in (-90, -60, -30):
+        app.cq.requested(int(NOW.timestamp()) + offset, 1500, False)
+        app.cq.pending_slot = 0
+    app.handle(None, NOW)
+    app.handle(None, NOW + timedelta(seconds=15))
+    assert 26 not in commands(wire)
+    app.handle(replace(status(""), dial_frequency=14090000, decoding=False),
+               NOW + timedelta(seconds=15.1), ENDPOINT)
+    assert not app.control.armed and 26 not in commands(wire)
 
 
 def test_disarm_blocks_pending_cq():

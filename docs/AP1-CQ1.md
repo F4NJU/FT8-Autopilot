@@ -33,7 +33,7 @@ The heartbeat revision ends in `AP1-CQ1`. Standard WSJT-X header, schema 2 or 3,
 | UTC slot | quint32 Unix seconds on a 15 s boundary |
 | Local callsign | QByteArray, ASCII |
 
-Loopback only. AutoPilot requests a single Tx6 at the start of an even slot. AP1 rejects an expired or repeated slot. It disables automatic TX at the end of the transmission, with a second timer before the next period. AutoPilot checks TX and RX Status. The patch also carries the optional ATU control messages 24 and 25 from the local AP1 branch. CQ never requests tuning.
+Loopback only. AutoPilot requests a single Tx6 at the start of an even or odd slot. AP1 sets and verifies TX parity from the UTC slot number. AP1 rejects an expired or repeated slot. It disables automatic TX at the end of the transmission, with a second timer before the next period. AutoPilot checks TX and RX Status. The patch also carries the optional ATU control messages 24 and 25 from the local AP1 branch. CQ never requests tuning.
 
 ## Source and build
 

@@ -556,7 +556,7 @@ class AutopilotRuntime(
             self._session_was_armed = True
             if not was_armed:
                 if self.config.autocq_enabled:
-                    self.cq.reset_listening(self._last_runtime_at or datetime.now(timezone.utc))
+                    self.cq.start_band(self._last_runtime_at or datetime.now(timezone.utc))
                 self.profile_arm_error = False
                 self._clear_rotation_clock()
                 self._rotation_error = ""
@@ -999,12 +999,13 @@ class AutopilotRuntime(
             return False
         if self.config.cq_mode == "cq":
             return True
-        # Reserve the decode batch immediately before the even minute slot.
-        return (now.timestamp() + 15) % 60 < 16 and now.timestamp() + 15 >= self.cq.next_at
+        return self.cq.reserves_alternate(now.timestamp())
 
     def _try_cq(self, now: datetime) -> None:
         stamp = now.timestamp()
-        slot = int(stamp // 30) * 30
+        slot = int(stamp // 15) * 15
+        if not self.cq.on_parity(slot):
+            return
         if (stamp - slot >= 0.8 or not self._cq_turn(now) or self._qso_in_progress() or self.stop_after_qso
                 or not isinstance(self.control, WsjtxUdpControl) or not self.control.armed
                 or not self.config.autocall_enabled or self._band_transition_pending() or self._hamlib_tx_active
@@ -1041,12 +1042,13 @@ class AutopilotRuntime(
             self.fail_safe_disarm("cq_send_failed", "cq_once")
             return
         self.engine.clear_candidates()
+        self.cq.requested(slot, audio, self.config.cq_mode == "alternate")
         nearest = min(self.cq.heard, key=lambda tone: abs(tone - audio))
         LOGGER.info(
-            "[CQ] dial=%d previous=%d selected=%d nearest=%d clearance=%d periods=%d",
+            "[CQ] dial=%d previous=%d selected=%d nearest=%d clearance=%d periods=%d parity=%s attempt=%d",
             status.dial_frequency, status.tx_df, audio, nearest, abs(nearest - audio), len(self.cq.periods),
+            "odd" if slot % 30 else "even", self.cq.attempts,
         )
-        self.cq.requested(slot, audio, self.config.cq_mode == "alternate")
 
     def _handle_decode(
         self,
@@ -1354,6 +1356,9 @@ class AutopilotRuntime(
             LOGGER.info("[HUNT] CQ ignored station=%s reason=not selected special target", parsed.sender)
             return None
         candidate = self.engine.observe(event, now)
+        if (candidate and direct_to_local and self.cq.attempts and mode == "FT8"
+                and packet.header.instance_id == self.status.instance_id):
+            self.cq.answered()
         if candidate and mode == "FT8" and dx.priority(parsed.sender, parsed.grid)[0]:
             dx.local(parsed.sender, now, parsed.grid)
         if parsed.kind in {MessageKind.CQ, MessageKind.QRZ} and packet.header.instance_id == self.status.instance_id:

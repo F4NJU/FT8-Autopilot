@@ -4,9 +4,9 @@
 
 ### CQ et choix du TX DF
 
-- Avant chaque CQ, AutoPilot attend au moins deux périodes paires et deux impaires avec décodage fiable en deux minutes, dont la dernière période terminée. Une arrivée en cours de période ne suffit plus.
-- AutoPilot mémorise les signaux pendant 120 secondes et conserve le TX DF à partir de 150 Hz d’écart. Cette marge reste obligatoire en fréquence fixe.
-- En recherche automatique, si cette marge manque, AutoPilot analyse les espaces entre les signaux et les bords de la plage au hertz près. Il prend le meilleur emplacement à partir de 90 Hz d’écart. Sinon, il attend et indique pourquoi à l’écran et dans le journal.
+- Après trois CQ sans réponse, AutoPilot écoute pendant 30 s après la fin du dernier créneau TX et change de parité. Une réponse directe admissible remet le compteur à zéro et annule la bascule. Le mode alterné conserve son cycle réservé aux réponses ordinaires.
+- Avant chaque CQ, il faut au moins deux périodes paires et deux impaires avec décodage fiable, dont la dernière période terminée. Une arrivée en cours de période ne suffit plus. L’historique de 120 s peut s’étendre à 135 s à la bascule.
+- Le TX DF fixe et le réglage initial exigent 150 Hz de marge. En recherche automatique, AutoPilot peut sélectionner le meilleur emplacement à partir de 90 Hz et le conserve tant que cet écart reste disponible, même quand la parité change. Sans place, il indique pourquoi il attend.
 - Le journal indique le TX DF précédent, le choix effectué, le décodage le plus proche et l’écart. Les signaux visibles uniquement sur le waterfall restent à surveiller en station.
 
 ### Bande de départ

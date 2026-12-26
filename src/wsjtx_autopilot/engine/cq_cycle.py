@@ -13,12 +13,13 @@ _MIN_SEARCH_HZ = 90
 _HISTORY_SECONDS = 120
 
 
-def audio_channel(occupied: set[int], current: int, search: bool) -> int | None:
+def audio_channel(occupied: set[int], current: int, search: bool, *, keep: bool = False) -> int | None:
     """Choose a tone with clearance from recent FT8 decodes."""
     def clearance(tone: int) -> int:
         return min((abs(tone - other) for other in occupied), default=3000)
 
-    if 500 <= current <= 2500 and clearance(current) >= _PREFERRED_HZ:
+    minimum = _MIN_SEARCH_HZ if search and keep else _PREFERRED_HZ
+    if 500 <= current <= 2500 and clearance(current) >= minimum:
         return current
     if not search:
         return None
@@ -53,12 +54,17 @@ class CqCycle:
         self.heard.clear()
         self.periods.clear()
 
+    def start_band(self, now: datetime) -> None:
+        self.reset_listening(now)
+        self.attempts = self.next_at = self.pending_audio = self.last_wait_slot = 0
+        self.notice = "CQ · écoute"
+
     def update_status(self, packet: StatusPacket, now: datetime) -> None:
         previous = self.status
         if not previous or (previous.header.instance_id, previous.dial_frequency, previous.mode) != (
             packet.header.instance_id, packet.dial_frequency, packet.mode
         ):
-            self.reset_listening(now)
+            self.start_band(now)
         elif previous.transmitting and not packet.transmitting:
             self.listen_since = now.timestamp()
         self.status = packet
@@ -86,7 +92,10 @@ class CqCycle:
         self.prune(stamp)
 
     def prune(self, stamp: float) -> None:
-        cutoff = int(stamp) - _HISTORY_SECONDS
+        # Three TX slots hide one sequence. Keep one extra RX period through
+        # the changeover so we still require two real decodes on each parity.
+        extra = 15 if self.attempts == 3 and int(stamp) <= self.next_at else 0
+        cutoff = int(stamp) - _HISTORY_SECONDS - extra
         self.heard = {tone: seen for tone, seen in self.heard.items() if cutoff <= seen <= stamp}
         self.periods = {start for start in self.periods if cutoff <= start <= stamp}
 
@@ -105,20 +114,32 @@ class CqCycle:
         odd = sum((start // 15) % 2 for start in completed)
         if min(odd, len(completed) - odd) < 2:
             return None
-        audio = audio_channel(set(self.heard), self.status.tx_df, search)
+        audio = audio_channel(set(self.heard), self.status.tx_df, search,
+                              keep=self.status.tx_df == self.pending_audio)
         if audio is None:
             self.notice = "CQ · aucun écart de 90 Hz" if search else "CQ · TX DF fixe occupé"
         return audio
 
+    def on_parity(self, slot: int) -> bool:
+        return (slot - self.next_at) % 30 == 0
+
+    def reserves_alternate(self, stamp: float) -> bool:
+        # Keep the preceding decode batch for direct callers, including after a switch.
+        phase = stamp + 15 - self.next_at
+        return phase >= 0 and phase % 60 < 16
+
+    def answered(self) -> None:
+        if self.attempts == 3:
+            self.next_at -= 15  # Cancel the scheduled change of parity.
+        self.attempts = 0
+
     def requested(self, slot: int, audio: int, alternate: bool) -> None:
         self.pending_slot, self.pending_audio = slot, audio
         self.tx_seen = False
-        self.attempts += 1
-        interval = 60 if alternate else 30
-        if self.attempts == 3:
-            interval = 150  # two minutes of rest after the final TX/RX pair
-            self.attempts = 0
-        self.next_at = slot + interval
+        self.attempts = self.attempts % 3 + 1
+        # After the third CQ, receive for two full slots instead of one.
+        # Alternate mode also keeps its normal 30 s reply cycle.
+        self.next_at = slot + (60 if alternate else 30) + (15 if self.attempts == 3 else 0)
         self.notice = "CQ · {} Hz"
 
     def check(self, now: datetime, call: str) -> str:
