@@ -2,7 +2,7 @@
 
 Les essais automatisés utilisent un poste simulé. Pour l’essai sur l’air, restez devant le poste, vérifiez l’antenne et la puissance, et gardez la commande de désarmement accessible. Arrêtez à la première anomalie. Ne débranchez rien en émission et ne provoquez pas de ROS élevé.
 
-## Priorité · Bande de départ · v1.0.28 en préparation
+## Priorité · Bande de départ · v1.0.29 en préparation
 
 - [ ] En réception, émission matériellement inhibée, partir de 21,074 MHz. Après la réouverture de la liaison, choisir **Départ → 20m**, cliquer une fois sur **Armer** et laisser WSJT-X renvoyer sa fréquence. Vérifier la cible 14,074 MHz dans la confirmation avec les réglages standard. Avant confirmation, aucun QSY ni armement.
 - [ ] Confirmer uniquement si la station est prête. Vérifier le cadran du poste et WSJT-X à 14,074 MHz puis le profil 20 m, sans accord automatique. Vérifier que le délai de rotation commence après la confirmation de fréquence, puis désarmer.
@@ -31,7 +31,8 @@ Les essais de la v1.0.24 ci-dessous restent à faire. Si un ROS élevé apparaî
 ## Sélection et CQ expérimental
 
 - [ ] **Après un QSY en milieu de période**, vérifier qu’aucun CQ ne part au bout de 25 s. Attendre au moins deux périodes paires et deux impaires décodées intégralement, avec un décodage fiable dans la dernière. Vérifier également après réarmement.
-- [ ] **TX DF avant chaque CQ**, comparer le waterfall et la ligne `[CQ]` du journal. Un signal à 454 Hz entendu 90 s plus tôt doit encore interdire 500 Hz. Vérifier que la recherche automatique respecte 150 Hz d’écart ou attend si la bande est pleine. Recherche désactivée, le TX DF occupé doit rester silencieux.
+- [ ] **TX DF avant chaque CQ**, comparer le waterfall et la ligne `[CQ]` du journal. Un signal à 454 Hz entendu 90 s plus tôt doit encore interdire 500 Hz. Recherche désactivée, le TX DF doit rester silencieux sous 150 Hz d’écart.
+- [ ] **Recherche automatique en bande chargée**, vérifier que le CQ utilise le plus grand espace libre si la marge de 150 Hz manque, avec au moins 90 Hz de chaque côté. En simulation, entre 2 266 et 2 461 Hz, vérifier le choix de 2 363 Hz. Si la meilleure marge est de 89 Hz, contrôler l’attente à l’écran et la ligne `[CQ] wait` dans le journal. Aucun ordre CQ ne doit partir.
 
 - [ ] En réception, sur une fréquence secondaire comme 14,090 MHz, vérifier que le mode CQ refuse l’armement sur **Actuelle**. Sur charge fictive, sélectionner **20 m** et vérifier le passage à **14,074 MHz** avant tout appel. Refaire en alternance. Ne jamais tester en émettant sur la secondaire.
 

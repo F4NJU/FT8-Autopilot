@@ -81,6 +81,22 @@ def test_audio_occupied_or_clear():
     assert audio_channel({1000, 2000, 500, 2500}, 1000, True) == 1500
 
 
+def test_auto_search_centres_in_a_gap_missed_by_the_old_25_hz_grid():
+    occupied = set(range(500, 2201, 100)) | {2266, 2461, 2508}
+    assert audio_channel(occupied, 1628, True) in (2363, 2364)
+    assert audio_channel(occupied, 2363, False) is None
+    assert audio_channel(occupied | {2360}, 1628, True) is None
+
+
+def test_auto_search_clearance_limit_and_passband_edges():
+    tones = set(range(500, 2201, 100)) | {2266, 2446, 2508}
+    assert audio_channel(tones, 1628, True) == 2356
+    assert audio_channel(tones | {2445}, 1628, True) is None
+    assert audio_channel(set(range(590, 2501, 100)), 1000, True) == 500
+    assert audio_channel(set(range(590, 2501, 100)) | {411}, 1000, True) is None
+    assert audio_channel(set(range(500, 2401, 100)), 1000, True) == 2500
+
+
 def _heard(cycle, seconds_ago, tone, **options):
     start = NOW - timedelta(seconds=seconds_ago)
     pkt = replace(decode("CQ ON4ABC JO20", -12, tone), decode_time=start.time(), **options)
@@ -262,6 +278,23 @@ def test_cq_blockers(block):
         app.control.profile_pending = True
     app.handle(None, NOW)
     assert 26 not in commands(wire)
+
+
+def test_busy_band_wait_is_logged_once_then_clear_gap_sends_one_cq(caplog):
+    app, wire = radio()
+    populate(app)
+    stamp = int(NOW.timestamp())
+    app.cq.heard = dict.fromkeys(set(range(500, 2201, 100)) | {2266, 2360, 2461, 2508}, stamp - 15)
+    with caplog.at_level("INFO"):
+        app.handle(None, NOW)
+        app.handle(None, NOW + timedelta(milliseconds=100))
+    assert 26 not in commands(wire)
+    assert caplog.text.count("[CQ] wait") == 1
+    assert "90 Hz" in app.cq.notice
+    del app.cq.heard[2360]
+    app.handle(None, NOW + timedelta(milliseconds=250))
+    assert commands(wire).count(26) == 1
+    assert app.cq.pending_audio in (2363, 2364)
 
 
 def test_missing_cq_confirmation_halts_and_disarms():

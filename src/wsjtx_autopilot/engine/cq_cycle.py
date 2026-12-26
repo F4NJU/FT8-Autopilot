@@ -4,10 +4,12 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import datetime
+from itertools import pairwise
 
 from wsjtx_autopilot.wsjtx.models import DecodePacket, StatusPacket
 
-_CLEARANCE_HZ = 150
+_PREFERRED_HZ = 150
+_MIN_SEARCH_HZ = 90
 _HISTORY_SECONDS = 120
 
 
@@ -16,12 +18,19 @@ def audio_channel(occupied: set[int], current: int, search: bool) -> int | None:
     def clearance(tone: int) -> int:
         return min((abs(tone - other) for other in occupied), default=3000)
 
-    if 500 <= current <= 2500 and clearance(current) >= _CLEARANCE_HZ:
+    if 500 <= current <= 2500 and clearance(current) >= _PREFERRED_HZ:
         return current
     if not search:
         return None
-    best = max(range(500, 2501, 25), key=lambda hz: (clearance(hz), -abs(1500 - hz)))
-    return best if clearance(best) >= _CLEARANCE_HZ else None
+    # A maximum lies at a passband edge or halfway between adjacent decodes.
+    # Include out-of-band tones when evaluating either edge.
+    choices = [(clearance(edge), edge) for edge in (500, 2500)]
+    for left, right in pairwise(sorted(occupied)):
+        middle = (left + right) // 2
+        if 500 <= middle <= 2500:
+            choices.append((middle - left, middle))
+    gap, best = max(choices, key=lambda item: (item[0], -abs(1500 - item[1])))
+    return best if gap >= _MIN_SEARCH_HZ else None
 
 
 @dataclass
@@ -31,6 +40,7 @@ class CqCycle:
     listen_since: float = 0
     heard: dict[int, int] = field(default_factory=dict)
     periods: set[int] = field(default_factory=set)
+    last_wait_slot: int = 0
     next_at: float = 0
     attempts: int = 0
     pending_slot: int = 0
@@ -97,7 +107,7 @@ class CqCycle:
             return None
         audio = audio_channel(set(self.heard), self.status.tx_df, search)
         if audio is None:
-            self.notice = "CQ · audio occupée"
+            self.notice = "CQ · aucun écart de 90 Hz" if search else "CQ · TX DF fixe occupé"
         return audio
 
     def requested(self, slot: int, audio: int, alternate: bool) -> None:

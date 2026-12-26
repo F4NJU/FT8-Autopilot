@@ -1025,6 +1025,12 @@ class AutopilotRuntime(
             return
         audio = self.cq.channel(stamp, self.config.cq_free_audio)
         if audio is None:
+            if self.cq.last_wait_slot != slot:
+                self.cq.last_wait_slot = slot
+                LOGGER.info(
+                    "[CQ] wait dial=%d slot=%d periods=%d tones=%d reason=%s",
+                    status.dial_frequency, slot, len(self.cq.periods), len(self.cq.heard), self.cq.notice,
+                )
             return
         read_dial = getattr(getattr(self.ftx1_band_drive, "cat", None), "read_frequency", None)
         if callable(read_dial) and read_dial() != status.dial_frequency:

@@ -5,7 +5,8 @@
 ### CQ et choix du TX DF
 
 - Avant chaque CQ, AutoPilot attend au moins deux périodes paires et deux impaires avec décodage fiable en deux minutes, dont la dernière période terminée. Une arrivée en cours de période ne suffit plus.
-- La mémoire des signaux décodés passe de 60 à 120 secondes et l’écart minimal de 100 à 150 Hz, y compris avec un TX DF fixe. Sans place disponible, AutoPilot attend.
+- AutoPilot mémorise les signaux pendant 120 secondes et conserve le TX DF à partir de 150 Hz d’écart. Cette marge reste obligatoire en fréquence fixe.
+- En recherche automatique, si cette marge manque, AutoPilot analyse les espaces entre les signaux et les bords de la plage au hertz près. Il prend le meilleur emplacement à partir de 90 Hz d’écart. Sinon, il attend et indique pourquoi à l’écran et dans le journal.
 - Le journal indique le TX DF précédent, le choix effectué, le décodage le plus proche et l’écart. Les signaux visibles uniquement sur le waterfall restent à surveiller en station.
 
 ### Bande de départ
