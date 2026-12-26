@@ -16,9 +16,9 @@ FT8 AutoPilot selects stations to reply to from the messages WSJT-X decodes and 
 
 In FT8, you can select a starting band from the main window. Stay on that band, let AutoPilot switch bands based on activity, or hunt for specific stations. Online logbooks and DX services are optional.
 
-**New in [v1.0.20](https://github.com/F4NJU/FT8-Autopilot/releases/tag/v1.0.20)** · Station setup, automatic reconnection and DXCC progress by band. After a disconnect, check the station before rearming manually.
+**New in [v1.0.24 WIP](https://github.com/F4NJU/FT8-Autopilot/releases/tag/v1.0.24)** · Choose stations by score, signal or distance. Filter inbound and outbound calls separately. Band rotation waits for RX and ALC control tolerates small power fluctuations.
 
-**In development · v1.0.24** · Choose stations by score, signal or distance. Filter inbound and outbound calls separately. Experimental automatic CQ requires AP1-CQ1 and uses primary FT8 frequencies only.
+**Experimental automatic CQ** · Off by default, this feature uses the bundled AP1-CQ1 companion. Both CQ modes restrict transmissions to primary FT8 frequencies.
 
 > **AutoPilot starts disarmed.** Once armed, it can initiate multiple transmissions in succession. You remain responsible for your transmissions and for complying with local regulations. An online spot alone never triggers a call.
 
@@ -26,7 +26,7 @@ In FT8, you can select a starting band from the main window. Stay on that band, 
 
 For your first QSO, use one band. In **Preferences → Replies**, keep **Replies only** selected and leave DX hunting and automatic log uploads off.
 
-1. **Install [FT8 AutoPilot for Windows](https://github.com/F4NJU/FT8-Autopilot/releases/latest)**, then open **FT8 AutoPilot** from the Start menu. Versions before v1.0.19 still use the old shortcut name. The installer includes WSJT-X AP1. On a fresh installation, AP1 starts minimized by default. In v1.0.20, check the suggested callsign and UDP port in **Station setup** before starting.
+1. **Install [FT8 AutoPilot for Windows](https://github.com/F4NJU/FT8-Autopilot/releases/latest)**, then open **FT8 AutoPilot** from the Start menu. Versions before v1.0.19 still use the old shortcut name. The installer includes WSJT-X AP1-CQ1. On a fresh installation, AP1 starts minimized by default. Check the suggested callsign and UDP port in **Station setup** before starting.
 2. **Bring up the WSJT-X AP1 window** and check your callsign, grid locator, radio and audio devices. Configure the three settings in the table below.
 3. **In AutoPilot**, open **Preferences → Station**. Enter your own callsign and the same UDP port you use in WSJT-X. Under **Bands**, select **Manual**, then click **Save**.
 4. **Stay in receive mode.** Wait for **AP1 available** in the top panel. Check the frequency and incoming decodes. Open **Preferences → Log and tools → Diagnostics → Test station**. This check does not transmit or start an antenna tuning cycle.
@@ -51,7 +51,7 @@ To explore the interface without connecting the radio, run `FT8-AutoPilot.exe --
 | **DX Hunt** | Gives priority to FT8 targets decoded locally. A PSK Reporter spot can direct the radio to another band once the current QSO ends. The watchlist also accepts grid squares. |
 | **FT8 starting band** | Sets up a frequency change for the next time you arm AutoPilot. You can choose a band independently of the rotation list. |
 | **Band rotation** | Tries the other TX period if allowed, then looks for activity on your selected bands or follows a schedule. With Hamlib, both the radio and WSJT-X must confirm the new frequency. Scheduled bands can have individual UTC windows. |
-| **Radio** | Monitors power, adjusts the audio level and protects against high SWR, depending on the radio and the readings Hamlib provides. In v1.0.21, the profile stores a stable level for each band. |
+| **Radio** | Monitors power, adjusts the audio level and protects against high SWR, depending on the radio and the readings Hamlib provides. The profile stores a stable level for each band. |
 | **Logbooks and QSLs** | Sends new QSOs to enabled destinations, compares the local log with Wavelog and groups pending confirmations by callsign. |
 | **DXCC** | Shows worked and confirmed entities by band and across all bands for the selected Wavelog profile. |
 | **Report** | Compares QSO counts, unique callsigns and reply success rates by band, mode and UTC hour. |
@@ -135,7 +135,7 @@ With learning enabled in activity-based mode, listening time matters. Silent min
 
 If you request a frequency change on arming, the rotation timer starts when WSJT-X confirms the frequency. If the starting band is outside the list, scheduled rotation then moves to the first available band on the list. With **Current**, the timer starts on arming. A manual band change also restarts it. An ongoing QSO, enabled TX or a radio that is still settling delays the switch. If the requested frequency is not confirmed, AutoPilot disarms. Bands excluded for high SWR stay out of rotation for the session.
 
-**After TX in v1.0.22.** Scheduled and activity-based rotation wait at least two seconds after the return to receive mode. When Hamlib controls the dial, AutoPilot checks the radio again when WSJT-X reports the target. Automatic replies stay on hold until both agree and any required TX profile is ready.
+**After TX.** Scheduled and activity-based rotation wait at least two seconds after the return to receive mode. When Hamlib controls the dial, AutoPilot checks the radio again when WSJT-X reports the target. Automatic replies stay on hold until both agree and any required TX profile is ready.
 
 If confirmation is missing after the timeout (five seconds by default), **Retrying via AP1** indicates a single retry. This requires a recent AP1 heartbeat, confirmed PTT off and both dials on either the original or the requested frequency. If the second check fails, AutoPilot disarms. Check the radio, WSJT-X and the CAT connection before rearming.
 
@@ -179,7 +179,7 @@ Set the radio, CAT port and baud rate under **Preferences → Radio**. Audio con
 
 - **ALC profiles.** Check the attenuation for each band under **Radio details → ALC profiles**. If profile restoration is enabled and a profile exists, AP1 must confirm the level within two seconds of arming. Otherwise, AutoPilot disarms. When radio power management is enabled, DX Hunt skips bands without a profile.
 - **Power.** ALC control adjusts the audio level when the radio returns to receive mode. If Hamlib reports 0 W throughout a transmission sequence (at least three readings), an armed AutoPilot with ALC control enabled requests a TX halt and disarms. Check the power on the radio before arming again. A 0 W reading alone does not rule out an actual transmission.
-- **Power range in v1.0.21.** With normal ALC, the audio level stays put between 85% and 103% of the requested power, or 42.5 to 51.5 W for a 50 W setting. AutoPilot uses the median of valid readings for each transmission.
+- **Power range.** With normal ALC, the audio level stays put between 85% and 103% of the requested power, or 42.5 to 51.5 W for a 50 W setting. AutoPilot uses the median of valid readings for each transmission.
 - **Audio adjustments.** Raising the audio level requires three consecutive low transmissions at the same frequency, mode, power setting and attenuation. Near the target (75–110%), ordinary corrections use 0.1 dB steps. A higher audio level is saved only after a stable transmission confirms it.
 - **ALC peaks.** A single peak is reported for information. Intermittent peaks trigger a warning. Both prevent a gain increase. Sustained high ALC takes priority over power and reduces drive at the first return to receive mode. Sustained saturation causes a larger cut. AutoPilot avoids retrying an overloaded setting on the same band, mode and power setting during the session.
 - **High SWR.** When protection is enabled, AutoPilot requests a TX halt. On the FTX-1, select the tuner installed at your station, for example **Internal (Optima)**. Once the radio is back in receive mode, the recovery process may start a controlled tuning cycle. If SWR stays too high, AutoPilot excludes the band. A normal band change does not start a Hamlib tuning cycle.
