@@ -5,6 +5,7 @@
 ### Accord automatique et protection ROS
 
 - Le FTX-1 est interrogé plus souvent pendant l’accord. AutoPilot attend au moins une demi-seconde de retour stable en réception et contrôle le PTT avant de décider.
+- Si le FTX-1 coupe la porteuse juste avant de signaler la fin de l’accord, AutoPilot conserve les mesures RF pendant une seconde au maximum à compter de la dernière mesure sous porteuse. Une nouvelle porteuse démarre une série distincte. Les valeurs à 0 W ne participent jamais à la décision.
 - Deux mesures finales consécutives sous porteuse doivent atteindre ou dépasser le seuil pour exclure la bande. Deux valeurs sous le seuil permettent la reprise. Si elles manquent ou se contredisent, AutoPilot se désarme sans exclure la bande ni relancer l’accord.
 - Le journal conserve les dernières valeurs dans leur ordre de lecture. Les essais sur le poste restent à faire lors d’un incident naturel, sans provoquer de ROS élevé.
 

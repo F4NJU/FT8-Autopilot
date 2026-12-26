@@ -1103,6 +1103,46 @@ def test_ftx1_no_confirmation_across_a_carrier_gap(gap):
     assert "insuffisantes" in runtime.last_qso_notice
 
 
+@pytest.mark.parametrize("final_pair,expected", [
+    ((1.45962, 1.03889), "resume"),
+    ((3.2549, 5.0), "exclude"),
+    ((5.0, 1.03889), "hold"),
+])
+def test_ftx1_carrier_drops_before_tuner_reports_ready(final_pair, expected):
+    # FTX-1 on 15 m, 2026-12-26. AC still indicated tuning on the first zero-watt poll.
+    cat = FakeFtx1TuneCat(
+        [10.52, 10.52, 10.88, 0.0, 0.0, 0.0, 0.0],
+        [1.46538, *final_pair, 1.0, 1.0, 1.0, 1.0], [3, 3, 3, 3, 1, 1, 1],
+    )
+    runtime = _recovery_runtime(cat, bands=("20m", "10m"))
+    runtime.handle(status(14_074_000), NOW + timedelta(seconds=1), ENDPOINT)
+    for elapsed in (5.68, 5.94, 6.25, 6.56, 6.87, 7.12):
+        runtime.handle(None, NOW + timedelta(seconds=1 + elapsed), ENDPOINT)
+        assert runtime._swr_recovery.phase == "tuning" and not runtime._swr_excluded_bands
+    runtime.handle(None, NOW + timedelta(seconds=8.38), ENDPOINT)
+    assert cat.tune_start_count == 1
+    if expected == "resume":
+        assert runtime.control.armed and runtime._swr_recovery is None
+        assert "1.46 → 1.04" in runtime.last_qso_notice
+        assert not runtime._swr_excluded_bands and runtime._band_resume_at > NOW + timedelta(seconds=8.38)
+    elif expected == "exclude":
+        assert runtime._swr_excluded_bands == {"20m"} and runtime._pending_dial_frequency.band == "10m"
+    else:
+        assert not runtime.control.armed and not runtime._swr_excluded_bands
+        assert "contradictoires" in runtime.last_qso_notice
+
+
+@pytest.mark.parametrize("state,delay", [(3, 1.1), (None, 0.6), (0, 0.6), (2, 0.6)])
+def test_ftx1_stale_or_unknown_tuner_transition_invalidates_rf_pair(state, delay):
+    cat = FakeFtx1TuneCat([5.0, 5.0, 0.0, 0.0], [1.3, 1.4, 1.0, 1.0], [3, 3, state, 1])
+    runtime = _recovery_runtime(cat)
+    runtime.handle(status(14_074_000), NOW + timedelta(seconds=1), ENDPOINT)
+    for seconds in (2.1, 2.4, 2.7, 2.4 + delay, 3.0 + delay):
+        runtime.handle(None, NOW + timedelta(seconds=seconds), ENDPOINT)
+    assert not runtime.control.armed and not runtime._swr_excluded_bands
+    assert "insuffisantes" in runtime.last_qso_notice
+
+
 def test_ftx1_fast_poll_captures_two_good_readings_at_end_of_sweep():
     cat = FakeFtx1TuneCat([5.0, 5.0, 5.0, 0.0], [5.0, 1.3, 1.2, 1.0], [3, 3, 3, 1])
     runtime = _recovery_runtime(cat)

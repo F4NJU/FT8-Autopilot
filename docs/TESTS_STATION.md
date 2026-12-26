@@ -2,11 +2,12 @@
 
 Les essais automatisés utilisent un poste simulé. Pour l’essai sur l’air, restez devant le poste, vérifiez l’antenne et la puissance, et gardez la commande de désarmement accessible. Arrêtez à la première anomalie. Ne débranchez rien en émission et ne provoquez pas de ROS élevé.
 
-## Priorité · Accord automatique FTX-1 · v1.0.25 en préparation
+## Priorité · Accord automatique FTX-1 · v1.0.26 en préparation
 
 Les essais de la v1.0.24 ci-dessous restent à faire. Si un ROS élevé apparaît naturellement, noter l’heure UTC, la bande et le seuil choisi. Ne pas déclencher volontairement la protection.
 
 - [ ] Vérifier que le TX s’arrête avant l’accord et qu’aucun nouvel appel ni QSY ne part pendant la vérification. Contrôler le retour RX, le PTT, l’accordeur et la puissance réglée.
+- [ ] Si la puissance tombe à 0 W avant le passage de l’état 3 à 1, vérifier que les deux dernières mesures RF restent utilisables si l’état 1 arrive dans la seconde suivant la dernière mesure sous porteuse. Vérifier la concordance du choix **Radio → Émission → Accordeur FTX-1 après défaut SWR** avec le poste.
 - [ ] Comparer les deux dernières mesures de ROS sous porteuse dans le journal (ligne `tune end`). Si elles sont toutes deux sous le seuil, vérifier la reprise après la temporisation. Ignorer le ROS à 0 W.
 - [ ] Si les mesures se contredisent ou manquent, vérifier le désarmement sans exclusion supplémentaire, sans changement de bande et sans second accord. Contrôler l’installation avant de réarmer.
 - [ ] En simulation uniquement, vérifier que deux valeurs finales au seuil ou au-dessus excluent encore la bande pour la session. Vérifier la bascule sur une bande autorisée ou le désarmement si aucune ne reste.
@@ -46,6 +47,8 @@ Les essais de la v1.0.24 ci-dessous restent à faire. Si un ROS élevé apparaî
 - [ ] **Protection ROS.** Seulement si un incident réel se présente, relever l’état PTT, le retour RX, le comportement de l’accordeur et l’exclusion éventuelle de la bande. Ne pas réarmer avant contrôle de l’installation.
 
 ## Déjà vérifié hors émission
+
+Rejeu des 52 relevés de deux autres accords du 26 décembre. Sur 15 m, la première lecture à 0 W précède de 0,31 s le signal de fin d’accord. La paire 1,46 puis 1,04 permet la reprise après contrôle du retour en réception. Sur 20 m, la paire 3,25 puis 5,00 maintient l’exclusion au seuil de 2,00. Les contrôles PTT et de puissance ont été simulés.
 
 Rejeu des trois séquences du 26 décembre sur 15, 20 et 40 m avec confirmation RX supplémentaire simulée. Les trois paires de mesures contradictoires entraînent un désarmement sans exclusion ni nouvel accord. La cadence de lecture et les confirmations du poste restent à valider en station.
 

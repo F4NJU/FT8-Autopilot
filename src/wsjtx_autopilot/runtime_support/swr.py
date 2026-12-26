@@ -37,6 +37,7 @@ class SwrRecovery:
     seen_tuning_state: bool = False
     swr_samples: list[float] = field(default_factory=list)
     last_rf_at: datetime | None = None
+    awaiting_tuner_ready: bool = False
     ready_since: datetime | None = None
     tune_attempts: int = 0
 
@@ -85,6 +86,7 @@ class SwrRecoveryMixin:
                 return
             recovery.swr_samples.clear()
             recovery.last_rf_at = recovery.ready_since = None
+            recovery.awaiting_tuner_ready = False
             recovery.seen_rf = False
             recovery.tuner_state_supported = bool(getattr(cat, "tuner_reports_active_state", False))
             recovery.seen_tuning_state = False
@@ -135,10 +137,12 @@ class SwrRecoveryMixin:
         elapsed = now - recovery.tune_started_at
         valid_power = power is not None and math.isfinite(power) and power >= 0
         rf_stopped = valid_power and power < _SWR_TUNE_MIN_RF_WATTS
+        recent_rf = recovery.last_rf_at is not None and now - recovery.last_rf_at <= _MAX_RF_SAMPLE_GAP
         if valid_power and not rf_stopped:
             recovery.seen_rf = True
-            if recovery.last_rf_at is None or now - recovery.last_rf_at > _MAX_RF_SAMPLE_GAP:
+            if recovery.awaiting_tuner_ready or not recent_rf:
                 recovery.swr_samples.clear()
+            recovery.awaiting_tuner_ready = False
             recovery.last_rf_at = now
             active = not recovery.tuner_state_supported or tuner_state == 3
             if active and swr is not None and math.isfinite(swr) and swr >= 1:
@@ -146,12 +150,16 @@ class SwrRecoveryMixin:
             else:
                 recovery.swr_samples.clear()
             LOGGER.info("[HAMLIB] tune meters band=%s SWR=%s PWR_W=%s", recovery.current_band, swr, power)
+        elif rf_stopped and recovery.tuner_state_supported and tuner_state == 3 and recent_rf:
+            # RF can drop one poll before AC changes from tuning to ready. Keep
+            # the last RF pair only until its original deadline. A new burst
+            # starts a new pair, and RX SWR never enters the sample list.
+            recovery.awaiting_tuner_ready = True
         else:
-            # Never combine readings across a carrier interruption or use RX's default 1.0.
-            waiting_for_ready = recovery.tuner_state_supported and tuner_state != 1
-            if (not valid_power or waiting_for_ready
-                    or (recovery.last_rf_at and now - recovery.last_rf_at > _MAX_RF_SAMPLE_GAP)):
+            invalid_state = recovery.tuner_state_supported and tuner_state != 1
+            if not valid_power or invalid_state or (recovery.last_rf_at is not None and not recent_rf):
                 recovery.swr_samples.clear()
+            recovery.awaiting_tuner_ready = False
             recovery.last_rf_at = None
         if tuner_state == 3:
             recovery.seen_tuning_state = True
@@ -296,6 +304,7 @@ class SwrRecoveryMixin:
         recovery.seen_tuning_state = False
         recovery.swr_samples.clear()
         recovery.last_rf_at = recovery.ready_since = None
+        recovery.awaiting_tuner_ready = False
         recovery.tune_attempts = 0
         self._antenna_event(now, f"Essai de la bande {target}")
 
