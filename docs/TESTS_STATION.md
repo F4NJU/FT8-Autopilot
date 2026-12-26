@@ -2,7 +2,7 @@
 
 Les essais automatisés utilisent un poste simulé. Pour l’essai sur l’air, restez devant le poste, vérifiez l’antenne et la puissance, et gardez la commande de désarmement accessible. Arrêtez à la première anomalie. Ne débranchez rien en émission et ne provoquez pas de ROS élevé.
 
-## Priorité · Bande de départ · v1.0.32 en préparation
+## Priorité · Bande de départ · v1.0.33 en préparation
 
 - [ ] En réception, émission matériellement inhibée, partir de 21,074 MHz. Après la réouverture de la liaison, choisir **Départ → 20m**, cliquer une fois sur **Armer** et laisser WSJT-X renvoyer sa fréquence. Vérifier la cible 14,074 MHz dans la confirmation avec les réglages standard. Avant confirmation, aucun QSY ni armement.
 - [ ] Confirmer uniquement si la station est prête. Vérifier le cadran du poste et WSJT-X à 14,074 MHz puis le profil 20 m, sans accord automatique. Vérifier que le délai de rotation commence après la confirmation de fréquence, puis désarmer.
@@ -30,10 +30,12 @@ Les essais de la v1.0.24 ci-dessous restent à faire. Si un ROS élevé apparaî
 
 ## Sélection et CQ expérimental
 
+- [ ] **Activation du CQ**, désarmé, vérifier que la case **Activer le CQ automatique** donne accès aux deux modes. La décocher puis appliquer. Vérifier qu’aucun mode CQ n’est sélectionné, que le choix de recherche audio est conservé et que les réponses ordinaires restent disponibles. Redémarrer et vérifier que le CQ reste désactivé.
+
 - [ ] **Onglet CQ de la fenêtre principale**, vérifier que le mode et la recherche audio précédents sont conservés et absents de Préférences → Réponses. Désarmé, vérifier Annuler, puis Appliquer et la persistance au redémarrage. Vérifier qu’ouvrir l’onglet ou changer de langue ne modifie pas le mode. Une fois armé, les réglages sont verrouillés. Comparer le dernier TX DF, le numéro de l’appel et la prochaine parité au journal.
 
 - [ ] **Spots en CQ et appels directs**, sans chasse active, simuler un spot PSK Reporter sur 15 m pendant l’écoute du 20 m. Tester un indicatif rare et un DXCC non confirmé, y compris quand le TX DF est occupé. Vérifier que le spot reste visible, sans QSY ni réponse à son CQ local, même avec une priorité temporaire. Vérifier qu’un appel direct admissible passe et que la rotation suit la bande prévue à l’échéance.
-- [ ] **Changement de mode**, vérifier que le suivi des spots reste disponible en Réponses uniquement et en alternance. Lancer une chasse manuelle, puis l’arrêter et vérifier le retour au mode CQ sans suivi automatique des spots.
+- [ ] **Changement de mode**, vérifier que le suivi des spots reste disponible avec le CQ automatique désactivé et en alternance. Lancer une chasse manuelle, puis l’arrêter et vérifier le retour au mode CQ sans suivi automatique des spots.
 
 - [ ] **Séries sans réponse**, en simulation ou sur banc avec réception FT8 et charge adaptée, vérifier trois CQ à 00, 30, 00 s puis deux créneaux RX complets. Le CQ suivant peut partir à 45 s, puis à 15 et 45 s, avant retour aux créneaux pairs. Comparer les lignes `[CQ]` du journal (parité et numéro d’essai) à WSJT-X. Vérifier aussi l’alternance avec un cycle supplémentaire de 30 s pour les réponses ordinaires.
 - [ ] **Réponse au troisième CQ**, vérifier qu’un appel direct admissible est traité avant tout nouveau CQ et annule le changement de parité. Après un QSY, attendre une nouvelle écoute et un premier CQ pair.
@@ -48,7 +50,7 @@ Les essais de la v1.0.24 ci-dessous restent à faire. Si un ROS élevé apparaî
 - [ ] En réception, tester séparément chaque exclusion et les trois classements. Observer deux CQ de distances différentes et un CQ sans locator avec un minimum non nul.
 - [ ] Après deux vrais QSO, comparer les reports au journal, vérifier le signe de la médiane et l’ouverture de QRZ uniquement sur clic. Surveiller le délai et la disparition d’un appel en file.
 - [ ] Avant tout essai sur l’air, utiliser une charge fictive adaptée et la puissance minimale. Choisir AP1-CQ1, mode FT8 standard, premier onglet, Tx6 standard. Observer une seule émission, puis le retour en réception et l’arrêt immédiat sur demande.
-- [ ] Contrôler la fréquence audio avec le waterfall. Vérifier la priorité d’un appel direct, la pause après trois essais, l’alternance, puis repasser en Réponses uniquement. L’absence de décodage ne garantit pas une fréquence libre.
+- [ ] Contrôler la fréquence audio avec le waterfall. Vérifier la priorité d’un appel direct, la pause après trois essais, l’alternance, puis désactiver le CQ automatique. L’absence de décodage ne garantit pas une fréquence libre.
 
 ## Pendant une session surveillée
 

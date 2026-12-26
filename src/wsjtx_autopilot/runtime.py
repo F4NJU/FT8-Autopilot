@@ -479,7 +479,7 @@ class AutopilotRuntime(
             self.arm_failure = "CQ limité aux fréquences principales FT8. Choisis une bande de départ avant de réarmer."
             return False
         if self.config.autocq_enabled and not self.control.supports_cq(self.status.instance_id):
-            self.arm_failure = "CQ indisponible. Ouvre AP1-CQ1 sur ce PC ou choisis Réponses uniquement."
+            self.arm_failure = "CQ indisponible. Ouvre AP1-CQ1 sur ce PC ou désactive le CQ automatique."
             return False
         if (
             self.config.ftx1_cat2_enabled

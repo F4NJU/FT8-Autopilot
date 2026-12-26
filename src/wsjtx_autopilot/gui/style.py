@@ -37,15 +37,17 @@ QFrame#console { background: #1b2330; border-color: #364255; }
 #cqStatus { color: #9bd2ff; font-size: 15px; font-weight: 650; }
 QPushButton#cqChoice { padding: 9px 5px; border-radius: 6px; }
 QPushButton#cqChoice:checked { color: #ccf866; border-color: #9abc53; background: #293729; }
+QPushButton#cqChoice:checked:disabled { color: #b1c294; border-color: #617443; background: #222c26; }
 QPushButton#cqApply:enabled { color: #131c0f; background: #ccf866; border-color: #ccf866; }
 QPushButton#cqApply:hover:enabled { background: #dfff9c; }
-QCheckBox#cqAudio { background: transparent; spacing: 8px; }
-QCheckBox#cqAudio:disabled { color: #8998ae; }
-QCheckBox#cqAudio::indicator { width: 14px; height: 14px; border: 1px solid #637c8d; border-radius: 4px; background: #0c151c; }
-QCheckBox#cqAudio::indicator:hover { border-color: #9cebd4; }
-QCheckBox#cqAudio::indicator:checked { background: #ccf866; border-color: #ccf866; }
-QCheckBox#cqAudio::indicator:disabled { border-color: #495c68; }
-QCheckBox#cqAudio::indicator:checked:disabled { background: #597b78; }
+QCheckBox#cqAutomatic { font-weight: 650; }
+CqPanel QCheckBox { background: transparent; spacing: 8px; }
+CqPanel QCheckBox:disabled { color: #8998ae; }
+CqPanel QCheckBox::indicator { width: 14px; height: 14px; border: 1px solid #637c8d; border-radius: 4px; background: #0c151c; }
+CqPanel QCheckBox::indicator:hover { border-color: #9cebd4; }
+CqPanel QCheckBox::indicator:checked { background: #ccf866; border-color: #ccf866; }
+CqPanel QCheckBox::indicator:disabled { border-color: #495c68; }
+CqPanel QCheckBox::indicator:checked:disabled { background: #597b78; }
 QPushButton { background: #222b3b; border: 1px solid #364257; border-radius: 5px; padding: 6px 11px; font-weight: 600; }
 QPushButton:hover { background: #303e52; border-color: #5d7087; }
 QPushButton:focus, QComboBox:focus, QLineEdit:focus { border-color: #ccf866; }

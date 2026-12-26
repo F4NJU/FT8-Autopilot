@@ -16,7 +16,6 @@ from PySide6.QtWidgets import (
 from .instruments import symbol
 
 MODES = {
-    "off": ("Réponses uniquement", "reply", "Répond aux stations décodées sans lancer de CQ."),
     "cq": ("CQ et appels directs", "station", "Un CQ toutes les 30 s au maximum. Seuls les appels directs reçoivent une réponse."),
     "alternate": ("Alterner CQ et réponses", "bands", "Un cycle pour appeler CQ, le suivant pour répondre aux autres stations."),
 }
@@ -29,6 +28,7 @@ class CqPanel(QWidget):
         super().__init__()
         self.lang = language
         self.locked = False
+        self.last_mode = "cq"
         self.group = QButtonGroup(self)
         self.modes = {}
         root = QVBoxLayout(self)
@@ -40,9 +40,9 @@ class CqPanel(QWidget):
         layout.setContentsMargins(16, 10, 16, 10)
         layout.setSpacing(6)
         heading = QHBoxLayout()
-        title = QLabel("Trafic FT8")
-        title.setObjectName("panelTitle")
-        heading.addWidget(title)
+        self.automatic = QCheckBox("Activer le CQ automatique")
+        self.automatic.setObjectName("cqAutomatic")
+        heading.addWidget(self.automatic)
         self.note = QLabel()
         self.note.setObjectName("infoText")
         heading.addStretch()
@@ -93,6 +93,7 @@ class CqPanel(QWidget):
             strip.addLayout(column, weight)
             self.values.append(value)
         root.addWidget(live, 1)
+        self.automatic.toggled.connect(self._toggle_automatic)
         self.group.buttonClicked.connect(self.refresh)
         self.free_audio.toggled.connect(self.refresh)
         self.cancel.clicked.connect(self.revert)
@@ -106,12 +107,27 @@ class CqPanel(QWidget):
 
     def revert(self):
         mode, free = self.saved
-        self.modes[mode].setChecked(True)
+        if mode in self.modes:
+            self.last_mode = mode
+            self.modes[mode].setChecked(True)
+        self.automatic.setChecked(mode in self.modes)
         self.free_audio.setChecked(free)
+        self.refresh()
+
+    def _toggle_automatic(self, enabled):
+        if enabled:
+            self.modes[self.last_mode].setChecked(True)
+        else:
+            self.last_mode = next(key for key, button in self.modes.items() if button.isChecked())
+            self.group.setExclusive(False)
+            self.modes[self.last_mode].setChecked(False)
+            self.group.setExclusive(True)
         self.refresh()
 
     @property
     def selection(self):
+        if not self.automatic.isChecked():
+            return "off", self.free_audio.isChecked()
         mode = next(key for key, button in self.modes.items() if button.isChecked())
         return mode, self.free_audio.isChecked()
 
@@ -130,12 +146,14 @@ class CqPanel(QWidget):
 
     def refresh(self):
         mode, _ = self.selection
+        self.automatic.setEnabled(not self.locked)
         for button in self.modes.values():
-            button.setEnabled(not self.locked)
+            button.setEnabled(not self.locked and mode != "off")
         self.free_audio.setEnabled(not self.locked and mode != "off")
         self.apply.setEnabled(not self.locked and self.dirty)
         self.cancel.setEnabled(not self.locked and self.dirty)
-        self.description.setText(self.lang(MODES[mode][2]))
+        description = MODES[mode][2] if mode != "off" else "Les réponses aux stations décodées restent disponibles."
+        self.description.setText(self.lang(description))
         if self.locked:
             note = "Désarmez pour modifier le mode."
         elif self.dirty:

@@ -572,6 +572,10 @@ def test_preview_features_are_translated_and_qrz_is_click_only(tmp_path, monkeyp
         panel = ui.cq_panel
         ui.operation_tabs.setCurrentWidget(panel)
         assert not panel.free_audio.isEnabled()
+        assert set(panel.modes) == {"cq", "alternate"}
+        assert not panel.automatic.isChecked() and not any(b.isEnabled() for b in panel.modes.values())
+        assert panel.group.checkedButton() is None
+        panel.automatic.click()
         panel.modes["alternate"].click()
         panel.free_audio.click()
         panel.apply.click()
@@ -630,7 +634,7 @@ def test_cq_main_tab_apply_cancel_restore_and_arming(tmp_path, monkeypatch):
         qt.processEvents()
         assert ui.operation_tabs.tabText(ui.operation_tabs.currentIndex()) == "CQ"
         assert not store.path.exists() and not panel.dirty
-        panel.modes["cq"].click()
+        panel.automatic.click()
         panel.free_audio.click()
         assert panel.selection == ("cq", True) and panel.dirty
         ui.operation_tabs.setCurrentIndex(0)
@@ -639,7 +643,7 @@ def test_cq_main_tab_apply_cancel_restore_and_arming(tmp_path, monkeypatch):
         panel.cancel.click()
         assert panel.selection == ("off", False) and not panel.dirty
         ui._preview = False  # Exercise the real save path without a worker or radio.
-        panel.modes["cq"].click()
+        panel.automatic.click()
         panel.free_audio.click()
         panel.apply.click()
         assert not panel.dirty and len(restarts) == 1
@@ -648,7 +652,8 @@ def test_cq_main_tab_apply_cancel_restore_and_arming(tmp_path, monkeypatch):
         ui._show_armed(True)
         ui._show_session_diagnostics({"cq": ("CQ · pause", 2364), "cq_series": (3, True)})
         assert [label.text() for label in panel.values] == ["CQ · pause", "2364 Hz", "3 / 3", "Impaire"]
-        panel.modes["off"].click()
+        assert not panel.automatic.isEnabled()
+        panel.automatic.click()
         assert not panel.free_audio.isEnabled() and not panel.apply.isEnabled()
         assert panel.selection == ("cq", True)
         ui.language.choose("en")
@@ -659,6 +664,20 @@ def test_cq_main_tab_apply_cancel_restore_and_arming(tmp_path, monkeypatch):
         ui._apply_settings(replace(ui._settings, cq_mode="alternate"), restoring=True)
         assert panel.selection == ("alternate", True) and not arms
         assert not ui._armed and len(restarts) == 2
+        assert panel.automatic.text() == "Enable automatic CQ"
+        panel.automatic.click()
+        assert panel.selection == ("off", True) and not panel.free_audio.isEnabled()
+        panel.cancel.click()
+        assert panel.selection == ("alternate", True) and not panel.dirty
+        panel.automatic.click()
+        panel.apply.click()
+        saved = store.load()
+        assert saved.cq_mode == "off" and saved.cq_free_audio
+        assert panel.group.checkedButton() is None
+        assert not saved.to_app_config(tmp_path / "log").autocq_enabled and not arms
+        assert len(restarts) == 3 and not panel.dirty
+        panel.automatic.click()
+        assert panel.selection == ("alternate", True)
     finally:
         ui._preview = True
         ui.close()

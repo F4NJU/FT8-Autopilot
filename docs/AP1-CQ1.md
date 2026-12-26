@@ -1,8 +1,8 @@
 # WSJT-X AP1-CQ1 · 25 décembre 2026
 
-**Version expérimentale.** Le compagnon AP1 v1.0 publié précédemment ne reconnaît pas le CQ automatique. Gardez **Réponses uniquement** avec cette version. La variante CQ1 fournit son propre code source. Le bouton ⓘ du paquet CQ1 ouvre l’archive locale.
+**Version expérimentale.** Le compagnon AP1 v1.0 publié précédemment ne reconnaît pas le CQ automatique. Laissez le CQ automatique désactivé avec cette version. La variante CQ1 fournit son propre code source. Le bouton ⓘ du paquet CQ1 ouvre l’archive locale.
 
-**Experimental version.** Earlier AP1 v1.0 builds work with **Replies only**. Automatic CQ requires the CQ1 build. The ⓘ dialog in this build links to the locally bundled source archive.
+**Experimental version.** Keep automatic CQ disabled with earlier AP1 v1.0 builds. Automatic CQ requires the CQ1 build. The ⓘ dialog in this build links to the locally bundled source archive.
 
 ## Fonctionnement / Operation
 
