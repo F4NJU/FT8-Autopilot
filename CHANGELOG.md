@@ -2,6 +2,12 @@
 
 ## À paraître
 
+### Bande de départ
+
+- Après ouverture de la liaison, AutoPilot demande la fréquence à WSJT-X si elle manque. Il ignore les anciens décodages renvoyés avec cette demande.
+- Avec une bande de départ sélectionnée, le bouton **Armer** attend la fréquence jusqu’à 15 secondes avant de demander confirmation. L’attente est annulable et ne déclenche aucun armement automatique.
+- À vérifier en réception après un changement de réglages, en particulier le départ du 15 m vers le 20 m et le chargement du profil de destination.
+
 ### Accord automatique et protection ROS
 
 - Le FTX-1 est interrogé plus souvent pendant l’accord. AutoPilot attend au moins une demi-seconde de retour stable en réception et contrôle le PTT avant de décider.

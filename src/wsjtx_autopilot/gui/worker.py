@@ -23,6 +23,7 @@ from wsjtx_autopilot.worked.store import WorkedQsoStore
 from wsjtx_autopilot.worked.sync import synchronize_adif
 from wsjtx_autopilot.wsjtx.listener import UdpListener
 from wsjtx_autopilot.wsjtx.models import DecodePacket, HeartbeatPacket, QsoLoggedPacket, StatusPacket
+from wsjtx_autopilot.wsjtx.protocol import ProtocolError, serialize_replay
 from wsjtx_autopilot.wsjtx_process import WsjtxProcessManager
 
 from .viewmodels import ActivityRow, SessionQsoMapPoint, StatusView
@@ -150,7 +151,8 @@ class BackendWorker(QObject):
     @Slot()
     @Slot(str)
     def arm(self, start_band: str = "") -> None:
-        LOGGER.info("[WORKER] ARM request received")
+        LOGGER.info("[WORKER] ARM request received start=%s dial=%s", start_band or "current",
+                    self._runtime.status.dial_frequency if self._runtime else None)
         if self._runtime is None or self._listener is None:
             self.error.emit("Backend is not running")
             return
@@ -161,6 +163,9 @@ class BackendWorker(QObject):
             self.error.emit("WSJT-X est en cours de démarrage : attends sa connexion avant d’armer AutoPilot")
             return
         if not self._check_link():
+            LOGGER.warning("[WORKER] ARM blocked start=%s connected=%s recovering=%s cat_down=%s dial=%s",
+                           start_band or "current", self._connected, self._recovering, self._cat_down,
+                           self._runtime.status.dial_frequency)
             return
         control = self._runtime.control
         if not isinstance(control, WsjtxUdpControl):
@@ -420,6 +425,7 @@ class BackendWorker(QObject):
         self._cat_down = False
         self._recovering = False
         self._fresh = {}
+        self._status_requested = False
 
     def _check_link(self):
         if (self._connected and not self._recovering and self._runtime.config.ftx1_cat2_enabled
@@ -457,6 +463,22 @@ class BackendWorker(QObject):
             self._retry_udp_at = now + timedelta(seconds=5)
         else:
             self._retry_udp_at = None
+
+    def _request_initial_status(self, received):
+        # A settings reload creates a new runtime while WSJT-X may already be
+        # running. Its heartbeat contains no dial. Replay is read-only.
+        packet = received.packet
+        if (self._status_requested or not isinstance(packet, HeartbeatPacket)
+                or self._runtime.status.dial_frequency or self._runtime.control.armed):
+            return
+        try:
+            request = serialize_replay(packet.header.schema, packet.header.instance_id)
+            self._listener.sendto(request, received.endpoint)
+        except (OSError, ProtocolError):
+            LOGGER.warning("[WSJTX] Initial Status request failed", exc_info=True)
+            return
+        self._status_requested = True
+        LOGGER.info("[WSJTX] Requested initial Status via Replay")
 
     def _observe_link(self, received, now):
         if not self._recovering:
@@ -531,7 +553,14 @@ class BackendWorker(QObject):
             if self._last_packet_at is not None and (now - self._last_packet_at).total_seconds() > CONNECTION_TIMEOUT_SECONDS:
                 self._set_connected(False)
             try:
-                received = self._listener.receive()
+                # The nonblocking GUI socket can have hundreds of old decodes
+                # ahead of the requested Status. Bound each batch for timers.
+                for _ in range(64):
+                    received = self._listener.receive()
+                    if not received or not isinstance(received.packet, DecodePacket) or received.packet.is_new:
+                        break
+                else:
+                    received = None
             except OSError:
                 self._recover_udp(now)
                 return
@@ -550,6 +579,7 @@ class BackendWorker(QObject):
                 self._set_connected(True)
                 self._runtime.handle(received.packet, now, received.endpoint)
                 self._observe_link(received, now)
+                self._request_initial_status(received)
         except Exception as exc:
             self._handle_runtime_exception(exc)
             return
@@ -828,6 +858,8 @@ class BackendWorker(QObject):
         self.engine_event.emit(event)
 
     def _set_connected(self, connected: bool) -> None:
+        if not connected:
+            self._status_requested = False
         if not connected and self._runtime is not None and (self._connected or self._runtime.control.armed):
             self._recovering = True
             self._fresh.clear()

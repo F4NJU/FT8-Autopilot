@@ -340,6 +340,14 @@ def serialize_reply(
     )
 
 
+def serialize_replay(schema: int, instance_id: str) -> bytes:
+    """Ask WSJT-X to replay its old decodes followed by a fresh Status (type 7)."""
+    if schema not in SUPPORTED_SCHEMAS or not instance_id:
+        raise ProtocolError("invalid Replay request")
+    target = instance_id.encode("utf-8")
+    return struct.pack(">IIII", MAGIC, schema, 7, len(target)) + target
+
+
 def serialize_halt_tx(schema: int, instance_id: str, auto_tx_only: bool = False) -> bytes:
     """Serialize documented NetworkMessage Halt Tx (type 8)."""
     if schema not in SUPPORTED_SCHEMAS:

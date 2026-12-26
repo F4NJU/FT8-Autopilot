@@ -82,12 +82,13 @@ class StatusView:
     dx_call: str
     tx_state: str
     local_grid: str = ""
+    dial_known: bool = True
 
     @classmethod
     def from_status(cls, status: WsjtxStatus) -> "StatusView":
         frequency = "-" if status.dial_frequency is None else f"{status.dial_frequency / 1_000_000:.6f} MHz"
         tx_state = "TX" if status.transmitting else "TX ENABLED" if status.tx_enabled else "RX"
-        return cls(frequency, status.mode or "-", status.dx_call or "-", tx_state, status.local_grid)
+        return cls(frequency, status.mode or "-", status.dx_call or "-", tx_state, status.local_grid, bool(status.dial_frequency))
 
 
 @dataclass(frozen=True, slots=True)

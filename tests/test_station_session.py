@@ -219,3 +219,113 @@ def test_refusal_explains_band_or_mode(station):
     runtime._swr_excluded_bands.add("20m")
     assert not runtime.arm_control("20m") and "ROS" in runtime.arm_failure
     assert not link.sent
+
+
+def test_start_band_after_reopening_settings_waits_for_status_then_qsy(station, monkeypatch):
+    from PySide6.QtWidgets import QMessageBox
+
+    from wsjtx_autopilot.gui.main_window import MainWindow
+    from wsjtx_autopilot.gui.window_frame import Prompt
+    from wsjtx_autopilot.wsjtx.protocol import parse_datagram
+
+    backend, link, poll = station
+    sent, prompts, activity = [], [], []
+    monkeypatch.setattr(link, "sendto", lambda data, endpoint: sent.append((parse_datagram(data), endpoint)) or len(data))
+    backend.activity_received.connect(activity.append)
+    window = MainWindow(preview=True)
+    window._show_connection(False)
+    backend.status_changed.connect(window._show_status)
+    backend.armed_changed.connect(window._show_armed)
+    window.arm_band_requested.connect(backend.arm)
+    target = ("127.0.0.1", 2201)
+
+    def confirm(*args):
+        prompts.append(args[2])
+        assert not backend._runtime.control.armed
+        assert not any(packet.header.packet_type == 20 for packet, _ in sent)
+        return QMessageBox.StandardButton.Yes
+
+    monkeypatch.setattr(Prompt, "warning", confirm)
+    try:
+        window.start_band.setCurrentIndex(window.start_band.findData("20m"))
+        poll(0, HEART)
+        poll(1, HEART)
+        assert [(p.header, ep) for p, ep in sent if p.header.packet_type == 7] == [(PacketHeader(3, 7, "WSJT-X"), target)]
+        window._toggle_arm()
+        poll(2, replace(STATUS, dial_frequency=0))
+        assert not prompts and not backend._runtime.control.armed
+        poll(3, DecodePacket(PacketHeader(3, 2, "WSJT-X"), False, clock_time(3), -8, 0.1, 1500,
+                             "~", "CQ DL1ABC JO30", False, False))
+        assert not activity and not prompts
+        poll(6, replace(STATUS, dial_frequency=21_074_000))
+        assert len(prompts) == 1 and "20m" in prompts[0] and "14.074000" in prompts[0]
+        assert [(p.frequency_hz, ep) for p, ep in sent if p.header.packet_type == 20] == [(14_074_000, target)]
+        assert backend._runtime.control.profile_pending
+        poll(7, STATUS)
+        assert backend._runtime.control.armed and not backend._runtime.control.profile_pending
+        assert backend._runtime._pending_dial_frequency is None
+        assert len(prompts) == 1
+    finally:
+        window.close()
+
+
+@pytest.mark.parametrize("event", ["cancel", "timeout", "disconnect", "tx"])
+def test_wait_for_start_frequency_never_arms_later(station, monkeypatch, event):
+    from wsjtx_autopilot.gui.main_window import MainWindow
+    from wsjtx_autopilot.gui.viewmodels import StatusView
+    from wsjtx_autopilot.gui.window_frame import Prompt
+
+    window = MainWindow(preview=True)
+    prompts = []
+    monkeypatch.setattr(Prompt, "warning", lambda *args: prompts.append(args))
+    try:
+        window._show_connection(False)
+        window.start_band.setCurrentIndex(window.start_band.findData("20m"))
+        window._toggle_arm()
+        assert window._start_wait.isActive() and not window.start_band.isEnabled()
+        if event == "cancel":
+            window._toggle_arm()
+        elif event == "timeout":
+            window._start_wait.timeout.emit()
+        elif event == "tx":
+            window._show_status(StatusView("21.074000 MHz", "FT8", "", "TX"))
+        else:
+            window._show_connection(False)
+        window._show_status(StatusView("21.074000 MHz", "FT8", "", "RX"))
+        assert not prompts and not window._start_wait.isActive()
+        assert window.start_band.currentData() == "20m" and window.start_band.isEnabled()
+    finally:
+        window.close()
+
+
+def test_replay_batch_preserves_live_status_without_arming_or_importing_history(station, monkeypatch):
+    from wsjtx_autopilot.wsjtx.protocol import parse_datagram
+
+    backend, link, poll = station
+    sent, activity = [], []
+    backend.activity_received.connect(activity.append)
+    monkeypatch.setattr(link, "sendto", lambda data, endpoint: sent.append(parse_datagram(data)) or len(data))
+    poll(0, HEART)
+    endpoint = ("127.0.0.1", 2201)
+    old = DecodePacket(PacketHeader(3, 2, "WSJT-X"), False, clock_time(0), -7, 0.1, 1500,
+                       "~", "CQ DL1ABC JO30", False, False)
+    packets = iter([ReceivedPacket(old, endpoint)] * 70 + [ReceivedPacket(STATUS, endpoint)])
+    monkeypatch.setattr(link, "receive", lambda: next(packets, None))
+    poll(1)
+    assert not backend._runtime.status.dial_frequency
+    poll(2)
+    assert backend._runtime.status.dial_frequency == 14_074_000 and not activity
+    assert not backend._runtime.control.armed
+    assert [p.header.packet_type for p in sent if p.header.packet_type != 22] == [7]
+
+
+def test_no_replay_when_dial_already_known(station, monkeypatch):
+    from wsjtx_autopilot.wsjtx.protocol import parse_datagram
+
+    backend, link, poll = station
+    sent = []
+    monkeypatch.setattr(link, "sendto", lambda data, endpoint: sent.append(parse_datagram(data)) or len(data))
+    poll(0, STATUS)
+    poll(1, HEART)
+    assert not any(packet.header.packet_type == 7 for packet in sent)
+    assert not backend._runtime.control.armed

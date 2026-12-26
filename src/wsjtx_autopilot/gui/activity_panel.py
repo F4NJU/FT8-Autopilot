@@ -377,6 +377,9 @@ class ActivityPanelMixin:
     def _show_connection(self, connected: bool) -> None:
         self.connection.setText(self.language("WSJT-X connecté" if connected else "WSJT-X hors ligne"))
         if not connected:
+            self._dial_known = False
+            if self._start_wait.isActive():
+                self._cancel_start_wait()
             self.decode_scale.clear()
             self.frequency.setText("— MHz")
             self.mode.setText("—")
@@ -390,13 +393,19 @@ class ActivityPanelMixin:
         if self._armed != armed:
             LOGGER.warning("[GUI] ARM state divergence backend_armed=%s ui_armed=%s; resynchronizing", armed, self._armed)
         self._armed = armed
-        self.start_band.setEnabled(not armed)
+        if armed:
+            self._start_wait.stop()
+        waiting = self._start_wait.isActive()
+        self.start_band.setEnabled(not armed and not waiting)
         self.start_row.setVisible(not armed)
         self.stop_after_button.setVisible(armed)
         if not armed:
             self.stop_after_button.setChecked(False)
         self.arm_button.setText(self.language("DÉSARMER" if armed else "ARMER"))
         self.arm_button.setToolTip(self.language("Désarmer immédiatement" if armed else "Autoriser le contrôle de WSJT-X après confirmation"))
+        if waiting:
+            self.arm_button.setText(self.language("Annuler"))
+            self.arm_button.setToolTip(self.language("En attente de la fréquence WSJT-X"))
         self.arm_button.setProperty("armed", armed)
         self.arm_button.style().unpolish(self.arm_button)
         self.arm_button.style().polish(self.arm_button)
@@ -429,6 +438,13 @@ class ActivityPanelMixin:
         self._display_tx_state(status.tx_state)
         self._local_grid = status.local_grid
         self._refresh_session_qso_map()
+        self._dial_known = status.dial_known
+        if self._start_wait.isActive() and (self._dial_known or status.tx_state != "RX"):
+            self._cancel_start_wait()
+            if status.tx_state == "RX" and not self._armed:
+                self._toggle_arm()
+            else:
+                self._link_notice("Émission active ou activée. Coupe Enable Tx dans WSJT-X et attends la réception.")
 
     def _add_session_qso_map_point(self, point: object) -> None:
         if not isinstance(point, SessionQsoMapPoint):

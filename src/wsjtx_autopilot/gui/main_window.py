@@ -99,6 +99,10 @@ class MainWindow(
         self.language = Language(None if preview else self._store.path.with_name("interface.ini"))
         self._last_adaptive = self._last_session = self._last_qso = None
         self._armed = False
+        self._dial_known = False
+        self._start_wait = QTimer(self)
+        self._start_wait.setSingleShot(True)
+        self._start_wait.timeout.connect(self._start_wait_expired)
         self._ap1_available = False
         self._antenna_reset_available = False
         self._candidate_rows: dict[str, int] = {}
@@ -605,12 +609,31 @@ class MainWindow(
         self._about_dialog.raise_()
         self._about_dialog.activateWindow()
 
+    def _cancel_start_wait(self):
+        self._start_wait.stop()
+        self._show_armed(self._armed)
+        self.statusBar().clearMessage()
+
+    def _start_wait_expired(self):
+        self._cancel_start_wait()
+        self._link_notice("Fréquence inconnue. Vérifie la liaison CAT et attends la fréquence dans WSJT-X.")
+
     def _toggle_arm(self) -> None:
         LOGGER.info("[GUI] ARM button clicked current_ui_state=%s", self._armed)
         if self._armed:
             self.disarm_requested.emit("user_request")
             return
+        if self._start_wait.isActive():
+            self._cancel_start_wait()
+            return
         band = self.start_band.currentData()
+        if band and not self._dial_known:
+            # Wait for the confirmation dialog, never queue an automatic ARM.
+            LOGGER.info("[GUI] Waiting for WSJT-X Status before confirmation start=%s", band)
+            self._start_wait.start(15000)
+            self._show_armed(False)
+            self.statusBar().showMessage("En attente de la fréquence WSJT-X")
+            return
         frequency = self.start_band.currentData(Qt.ItemDataRole.ToolTipRole)
         target = f"{band} · {frequency}"
         prefix = self.language("QSY FT8 sur {} avant le premier appel.", target) + "\n\n" if band else ""
@@ -626,7 +649,7 @@ class MainWindow(
         )
         LOGGER.info("[GUI] ARM confirmation result=%r", answer)
         if answer == QMessageBox.StandardButton.Yes:
-            LOGGER.info("[GUI] ARM requested by operator")
+            LOGGER.info("[GUI] ARM requested by operator start=%s target=%s", band or "current", frequency)
             if band:
                 self.arm_band_requested.emit(band)
             else:
@@ -702,6 +725,8 @@ class MainWindow(
         if changed & {"local_callsign", "wsjtx_log_path"}:
             if report := self.findChild(ReportDialog):
                 report.close()
+        if self._start_wait.isActive():
+            self._cancel_start_wait()
         self._store.save(settings)
         self._settings = settings
         self._populate_start_bands()
@@ -753,6 +778,7 @@ class MainWindow(
             self.hunt_panel.set_hunting(False)
             self.hunt_stop_requested.emit()
             set_file_log_level(settings.logging_level)
+            self._dial_known = False
             self.apply_settings_requested.emit(settings)
             if self.dx_panel.state == "ready":
                 self.dx_log_received.emit(self.dx_panel.log)
@@ -809,6 +835,7 @@ class MainWindow(
         Prompt.critical(self, "Erreur du moteur AutoPilot", message)
 
     def closeEvent(self, event: QCloseEvent) -> None:
+        self._start_wait.stop()
         if self._preview:
             event.accept()
             return

@@ -2,7 +2,13 @@
 
 Les essais automatisés utilisent un poste simulé. Pour l’essai sur l’air, restez devant le poste, vérifiez l’antenne et la puissance, et gardez la commande de désarmement accessible. Arrêtez à la première anomalie. Ne débranchez rien en émission et ne provoquez pas de ROS élevé.
 
-## Priorité · Accord automatique FTX-1 · v1.0.26 en préparation
+## Priorité · Bande de départ · v1.0.27 en préparation
+
+- [ ] En réception, émission matériellement inhibée, partir de 21,074 MHz. Après la réouverture de la liaison, choisir **Départ → 20m**, cliquer une fois sur **Armer** et laisser WSJT-X renvoyer sa fréquence. Vérifier la cible 14,074 MHz dans la confirmation avec les réglages standard. Avant confirmation, aucun QSY ni armement.
+- [ ] Confirmer uniquement si la station est prête. Vérifier le cadran du poste et WSJT-X à 14,074 MHz puis le profil 20 m, sans accord automatique. Vérifier que le délai de rotation commence après la confirmation de fréquence, puis désarmer.
+- [ ] Pendant une attente, cliquer sur **Annuler**. Vérifier que la bande reste sélectionnée et qu’aucune demande ne repart à la réception tardive de la fréquence. Tester le délai de 15 secondes et les pertes de liaison en simulation.
+
+## Priorité · Accord automatique FTX-1
 
 Les essais de la v1.0.24 ci-dessous restent à faire. Si un ROS élevé apparaît naturellement, noter l’heure UTC, la bande et le seuil choisi. Ne pas déclencher volontairement la protection.
 
