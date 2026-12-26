@@ -2,6 +2,10 @@
 
 FT8 AutoPilot est distribué sous [GPL-3.0-or-later](https://github.com/F4NJU/FT8-Autopilot/blob/main/LICENSE), sans garantie. Les droits et mentions de chaque composant restent applicables. Dans l’installation Windows, les textes sont dans `_internal/licenses` et les notices du moteur dans `_internal/wsjtx-ap1`. Dans le dépôt, voir [les textes des licences](https://github.com/F4NJU/FT8-Autopilot/tree/main/docs/licenses).
 
+## Pilotage Android
+
+Le client Android inclut [ZXing Core 3.5.3](https://github.com/zxing/zxing) pour la lecture du QR code, sous [licence Apache 2.0](licenses/ZXing.txt). L’APK contient cette licence et celle de FT8 AutoPilot dans ses ressources. Le PC utilise [Segno](licenses/segno.txt) pour afficher le QR code et [cryptography](licenses/cryptography.txt) pour le certificat TLS, avec [cffi](licenses/cffi.txt) et [pycparser](licenses/pycparser.txt).
+
 ## Moteur radio
 
 **WSJT-X AP1** est un fork non officiel de [WSJT-X Improved PLUS 3.2.0](https://sourceforge.net/projects/wsjt-x-improved/), distribué sous GNU GPL v3. Merci à Joe Taylor K1JT, Steve Franke K9AN, Bill Somerville G4WJS, à Uwe Risse DG2YCB pour Improved PLUS et à tous les contributeurs. F4NJU a ajouté des commandes UDP pour les réponses, la période TX, la fréquence et l’atténuation audio. Modifications enregistrées le 3 septembre 2026 et publiées dans AP1 v1.0 le 20 octobre 2026.

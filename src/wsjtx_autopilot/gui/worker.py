@@ -1,4 +1,5 @@
 import logging
+import time
 from copy import deepcopy
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -26,6 +27,7 @@ from wsjtx_autopilot.wsjtx.models import DecodePacket, HeartbeatPacket, QsoLogge
 from wsjtx_autopilot.wsjtx.protocol import ProtocolError, serialize_replay
 from wsjtx_autopilot.wsjtx_process import WsjtxProcessManager
 
+from .ap1_version import EXPECTED_REVISION
 from .viewmodels import ActivityRow, SessionQsoMapPoint, StatusView
 
 LOGGER = logging.getLogger(__name__)
@@ -65,6 +67,7 @@ class BackendWorker(QObject):
         self.session_id = uuid4().hex
         self._history = None
         self._paths = AppPaths.from_environment().ensure_directories()
+        self._phone_lease = None
         self._timer: QTimer | None = None
         self._listener: UdpListener | None = None
         self._store: WorkedQsoStore | None = None
@@ -128,6 +131,8 @@ class BackendWorker(QObject):
     def stop(self) -> None:
         if self._timer is not None:
             self._timer.stop()
+        if self._phone_lease:
+            self.stop_from_phone()
         self.disarm("application shutdown")
         if self._runtime is not None:
             self._runtime.clear_finalization("application shutdown")
@@ -147,6 +152,36 @@ class BackendWorker(QObject):
             self._close_backend()
             self._wsjtx_process.stop()
             self.error.emit(str(exc))
+
+    @Slot(object, str, str, float)
+    def arm_from_phone(self, lease, band: str, frequency: str, deadline: float):
+        runtime = self._runtime
+        if (not runtime or runtime.control.armed or not self._connected or not lease.valid()
+                or time.monotonic() >= deadline or not runtime.status.dial_frequency
+                or runtime.status.transmitting or runtime.status.tx_enabled or runtime.ptt_unconfirmed
+                or runtime.antenna_safety_level == "fault"
+                or StatusView.from_status(runtime.status).frequency != frequency
+                or runtime._display_revision(datetime.now(timezone.utc)) != EXPECTED_REVISION):
+            return
+        self.arm(band)
+        if runtime.control.armed:
+            self._phone_lease = lease
+            self._check_phone_lease()
+
+    @Slot()
+    def stop_from_phone(self):
+        self._phone_lease = None
+        if self._runtime:
+            try:
+                self._runtime.fail_safe_disarm("android_stop", "BackendWorker.stop_from_phone")
+            except Exception:
+                LOGGER.exception("[ANDROID] halt not confirmed")
+            self.disarm("android_stop")
+
+    def _check_phone_lease(self):
+        if self._phone_lease is not None and not self._phone_lease.valid():
+            self.stop_from_phone()
+            self.link_notice.emit("Liaison Android perdue ou révoquée. Arrêt TX demandé, vérifiez le poste.")
 
     @Slot()
     @Slot(str)
@@ -194,6 +229,7 @@ class BackendWorker(QObject):
     def disarm(self, reason: str = "user_request") -> None:
         if self._runtime is None:
             return
+        self._phone_lease = None
         self._disarm_control(reason, "BackendWorker.disarm")
         self._last_reported_armed = False
         self.armed_changed.emit(False)
@@ -538,6 +574,7 @@ class BackendWorker(QObject):
             return
         now = datetime.now(timezone.utc)
         try:
+            self._check_phone_lease()
             previous, self._last_poll_at = self._last_poll_at, now
             if (previous and hasattr(self._listener, "reopen")
                     and not 0 <= (now - previous).total_seconds() <= 10):
@@ -666,6 +703,8 @@ class BackendWorker(QObject):
         control = self._runtime.control
         backend_armed = isinstance(control, WsjtxUdpControl) and control.armed
         periodic_state = received is not None and isinstance(received.packet, (StatusPacket, HeartbeatPacket))
+        if not backend_armed:
+            self._phone_lease = None
         if self._last_reported_armed and not backend_armed and self._runtime.arm_failure:
             self.error.emit(self._runtime.arm_failure)
         if periodic_state or backend_armed != self._last_reported_armed:
@@ -861,6 +900,7 @@ class BackendWorker(QObject):
         if not connected:
             self._status_requested = False
         if not connected and self._runtime is not None and (self._connected or self._runtime.control.armed):
+            self._phone_lease = None
             self._recovering = True
             self._fresh.clear()
             self.link_notice.emit("WSJT-X déconnecté. Vérifie son adresse et son port UDP avant de réarmer.")

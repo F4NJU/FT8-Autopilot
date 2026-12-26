@@ -12,7 +12,7 @@ dependencies = ["pyserial>=3.5", "pypresence>=4.6,<5", "pywin32>=306; sys_platfo
 
 [project.optional-dependencies]
 test = ["pytest>=8.0", "pytest-cov>=6.0", "ruff>=0.6"]
-gui = ["PySide6>=6.7"]
+gui = ["PySide6>=6.7", "cryptography>=46", "segno>=1.6.6"]
 build = ["PyInstaller>=6.0"]
 
 [project.scripts]

@@ -12,19 +12,23 @@ Le moteur intégré est un fork non officiel de WSJT-X Improved PLUS. [Télécha
 
 ## Présentation rapide
 
+**Android · v1.0.38 en préparation** · Le téléphone peut surveiller et piloter FT8 AutoPilot sur le PC. Le PC reste connecté au poste. [Configurer la liaison](#pilotage-android).
+
 FT8 AutoPilot choisit à qui répondre parmi les stations décodées par WSJT-X et suit chaque QSO jusqu’au message final. Vous définissez les priorités, les bandes autorisées et le moment où les réponses automatiques peuvent commencer.
 
 En FT8, choisissez la bande de départ dès l’écran principal. Vous pouvez ensuite rester sur cette bande, laisser AutoPilot changer de bande selon l’activité ou rechercher des stations précises. Les carnets en ligne et les services DX sont facultatifs.
 
 **Nouveautés de la [v1.0.36 WIP](https://github.com/F4NJU/FT8-Autopilot/releases/tag/v1.0.36)** · Choisissez CQ, MIX ou alternance dans l’onglet CQ. AutoPilot traite les réponses directes après un CQ, attend la fréquence de départ et propose de lire les nouveautés hors ligne après une mise à jour intégrée.
 
-**CQ automatique expérimental** · Désactivé par défaut. Les modes CQ, MIX et alternance utilisent uniquement les fréquences principales FT8. La v1.0.36 inclut WSJT-X AP1-CQ1-R1. La v1.0.37 en préparation affiche la révision AP1 connectée dans le bandeau.
+**CQ automatique expérimental** · Désactivé par défaut. Les modes CQ, MIX et alternance utilisent uniquement les fréquences principales FT8. La v1.0.36 inclut WSJT-X AP1-CQ1-R1. Depuis la v1.0.37, AutoPilot affiche la révision AP1 connectée dans le bandeau.
 
 **FTX-1** · AutoPilot peut apprendre le niveau audio d’une bande sans profil pendant les émissions normales, sans lancer de porteuse d’essai.
 
 > **AutoPilot démarre désarmé.** Une fois armé, il peut enchaîner plusieurs émissions. Vous restez responsable des émissions et du respect de la réglementation. Un spot Internet seul ne déclenche jamais d’appel.
 
 ## Guide rapide
+
+Pour essayer Android avec une version compatible, commencez en réception. Cliquez sur l’icône du téléphone sur le PC, choisissez son adresse privée puis **Afficher le QR code**. Scannez-le dans FT8 AutoPilot pour Android. Vérifiez la fréquence et les décodages en lecture seule.
 
 Pour le premier QSO, utilisez une seule bande. Dans l’onglet **CQ** de la fenêtre principale, laissez **Activer le CQ automatique** décoché. Laissez la chasse et les envois automatiques désactivés.
 
@@ -48,6 +52,8 @@ Pour apprendre les profils du FTX-1, activez Hamlib et les trois options de la r
 Pour découvrir l’interface sans connecter le poste, lancez `FT8-AutoPilot.exe --preview-ui` (à partir de la v1.0.19) ou [Apercu-AutoPilot.cmd](Apercu-AutoPilot.cmd) depuis les sources. La démonstration utilise des données simulées.
 
 ## Présentation complète
+
+Le tableau de bord Android affiche l’état RX/TX, la bande, AP1, le QSO, les derniers décodages et les mesures disponibles (puissance, ROS et ALC). Le graphique place les signaux décodés sur l’axe des fréquences audio. Avec l’appli ouverte, les notifications peuvent signaler un QSO enregistré, une cible DX, un défaut ROS, un désarmement ou une rupture de liaison.
 
 ### Pendant une session
 
@@ -216,6 +222,18 @@ Configurez le poste, le port CAT et le débit dans **Préférences → Radio**. 
 - **Pics d’ALC.** Un pic isolé est signalé à titre informatif. Des pics intermittents déclenchent un avertissement. Dans les deux cas, la hausse est bloquée. Une ALC durablement élevée prime sur la puissance et fait baisser l’audio dès le premier retour en réception. Une saturation prolongée entraîne une baisse plus forte. Pendant la session, AutoPilot évite de revenir au niveau qui a provoqué la surcharge sur la même bande, dans le même mode et à la même consigne.
 - **ROS élevé (SWR).** Si la protection est active, AutoPilot demande l’arrêt du TX. Sur FTX-1, sélectionnez l’accordeur correspondant à la station, par exemple **Interne (Optima)**. Après retour en réception, la récupération peut lancer un accord contrôlé. Si le ROS reste trop élevé, la bande est exclue. Un changement ordinaire de bande ne lance pas d’accord Hamlib.
 - **Après accord sur FTX-1 (v1.0.36).** Si la porteuse tombe avant le signal de fin d’accord, AutoPilot conserve les dernières mesures jusqu’à une seconde après le dernier relevé sous porteuse. Si la porteuse revient, il repart de zéro. AutoPilot attend que l’accordeur reste prêt et la porteuse coupée pendant au moins 0,5 s, puis vérifie le PTT et la puissance réglée. Les deux dernières mesures consécutives sous porteuse déterminent la suite. Sous le seuil toutes les deux, elles autorisent la reprise. Au seuil ou au-dessus toutes les deux, elles entraînent l’exclusion pour la session. Si elles se contredisent ou manquent, AutoPilot se désarme et conserve la bande. Vérifiez l’installation et l’accord avant de réarmer. Le ROS affiché à 0 W ne valide jamais l’accord.
+
+### Pilotage Android
+
+1. Utilisez FT8 AutoPilot v1.0.38 ou ultérieure sur Windows et Android 8 ou ultérieur. Lorsqu’il sera publié, téléchargez uniquement `FT8-AutoPilot-Android.apk` depuis les [releases du projet](https://github.com/F4NJU/FT8-Autopilot/releases). La démo fonctionne sans station.
+2. Sur le même réseau, choisissez l’IPv4 privée du PC dans la fenêtre **Android**. Pour piloter en 4G ou 5G, configurez d’abord un VPN privé sur les deux appareils et choisissez l’adresse VPN du PC dès l’association. Si nécessaire, autorisez TCP 47836 uniquement sur ce réseau privé. N’ouvrez aucun port public sur la box.
+3. Affichez le QR code et scannez-le directement sur le PC. Le code expire après deux minutes et ne fonctionne qu’une fois. Ne le partagez pas. Le téléphone mémorise la connexion chiffrée avec Android Keystore. Windows protège sa clé et l’empreinte du jeton avec le compte Windows. Aucun identifiant de carnet n’est nécessaire sur Android.
+4. La liaison commence en lecture seule. Pour piloter, cochez **Autoriser les commandes depuis Android** sur le PC. Pour retrouver la liaison et ces droits après redémarrage du PC, cochez **Rétablir la liaison et ces droits au lancement d’AutoPilot**. Sinon, cliquez sur **Reprendre la liaison**. Relancer le téléphone ou mettre à jour l’appli ne demande pas de nouveau QR code.
+5. Avant d’armer, vérifiez AP1-CQ1-R1, la fréquence, le mode de trafic, la bande de départ et les listes de rotation du PC. Confirmez sur le téléphone. Vous pouvez aussi régler la chasse DX, toucher un indicatif pour modifier sa priorité, arrêter après le QSO ou demander l’arrêt TX. Vérifiez le retour en RX sur le poste.
+6. **Gardez l’appli ouverte et le téléphone déverrouillé.** Après un armement depuis le téléphone, huit secondes sans nouvelles entraînent une demande d’arrêt TX et de désarmement sur le PC. Cela ne garantit pas la coupure physique de l’émission. Un armement local reste sous le contrôle du PC. La reconnexion ne réarme jamais le poste.
+7. Si l’adresse change, reprenez la liaison sur la nouvelle adresse privée et modifiez-la aussi dans l’appli. Pour changer de téléphone ou retirer l’accès, cliquez sur **Révoquer le téléphone** sur le PC. Une seule association est conservée. Oubliez ensuite la station sur Android avant de l’associer à nouveau.
+
+L’appli recherche une mise à jour au démarrage et propose aussi un contrôle manuel. Une fois désarmé, confirmez le téléchargement. L’appli vérifie le SHA-256, le nom du paquet, la version et la signature avant de proposer l’installation. Android peut demander d’autoriser cette source et de confirmer l’installation.
 
 ### Dépannage
 

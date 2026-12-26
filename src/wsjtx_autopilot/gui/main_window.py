@@ -1,4 +1,5 @@
 import logging
+from collections import deque
 from copy import deepcopy
 from dataclasses import fields, replace
 from urllib.parse import quote
@@ -46,6 +47,7 @@ from .instruments import DecodeScale, UtcClock, symbol
 from .integrations import IntegrationPanelMixin
 from .language import Language, StationStatusBar
 from .logbook_queue import LogbookQueue
+from .mobile_panel import MobileDialog
 from .operating_tools import ReportDialog
 from .session_map import SessionQsoMapDialog
 from .settings_dialog import SettingsDialog
@@ -69,6 +71,8 @@ class MainWindow(
     QMainWindow,
 ):
     apply_settings_requested = Signal(object)
+    mobile_arm = Signal(object, str, str, float)
+    mobile_stop = Signal()
     arm_requested = Signal()
     arm_band_requested = Signal(str)
     disarm_requested = Signal(str)
@@ -97,6 +101,8 @@ class MainWindow(
         super().__init__()
         self._store = settings_store or SettingsStore()
         self._preview = preview
+        self.mobile_dialog = None
+        self.mobile_decodes = deque(maxlen=32)
         self._settings = UserSettings(local_callsign="F4NJU") if preview else self._store.load()
         self.language = Language(None if preview else self._store.path.with_name("interface.ini"))
         self._last_adaptive = self._last_session = self._last_qso = None
@@ -147,6 +153,8 @@ class MainWindow(
         self._thread.started.connect(self._worker.start)
         self.stop_requested.connect(self._worker.stop)
         self.apply_settings_requested.connect(self._worker.apply_settings)
+        self.mobile_arm.connect(self._worker.arm_from_phone)
+        self.mobile_stop.connect(self._worker.stop_from_phone)
         self.arm_requested.connect(self._worker.arm)
         self.arm_band_requested.connect(self._worker.arm)
         self.disarm_requested.connect(self._worker.disarm)
@@ -194,6 +202,8 @@ class MainWindow(
         # the worker context instead so the event loop can really terminate.
         self._worker.stopped.connect(self._thread.quit, Qt.ConnectionType.DirectConnection)
         self._thread.start()
+        if self._store.path.with_name("android-link.dat").is_file():
+            self._open_mobile(restore=True)
         self._update_reply_mode_summary()
         self._special_refresh_timer = QTimer(self)
         self._special_refresh_timer.timeout.connect(self._refresh_special_calls)
@@ -233,6 +243,12 @@ class MainWindow(
         self.connection.setObjectName("statusPill")
         self.connection.setFixedHeight(28)
         self.title_bar.identity.addWidget(self.connection)
+        self.mobile_button = QToolButton()
+        self.mobile_button.setIcon(symbol("mobile"))
+        self.mobile_button.setToolTip("Android")
+        self.mobile_button.setAccessibleName("Android")
+        self.mobile_button.setEnabled(not self._preview)
+        self.mobile_button.clicked.connect(self._open_mobile)
         self.update_button = QToolButton()
         self.update_button.setIcon(symbol("update"))
         self.update_button.setText("MISES À JOUR")
@@ -257,7 +273,7 @@ class MainWindow(
         self.about_button.setToolTip("À propos")
         self.about_button.clicked.connect(self._show_about)
         self._about_dialog = None
-        for button in (self.about_button, self.feedback_button, self.update_button, self.settings_button):
+        for button in (self.about_button, self.feedback_button, self.mobile_button, self.update_button, self.settings_button):
             self.title_bar.actions.addWidget(button)
 
         console = QFrame()
@@ -613,6 +629,18 @@ class MainWindow(
         dialog.raise_()
         dialog.activateWindow()
 
+    def _open_mobile(self, *, restore=False):
+        if self._preview:
+            return
+        if self.mobile_dialog is None:
+            self.mobile_dialog = MobileDialog(self)
+        if restore:
+            self.mobile_dialog.restore()
+        else:
+            self.mobile_dialog.show()
+            self.mobile_dialog.raise_()
+            self.mobile_dialog.activateWindow()
+
     def _show_about(self):
         if self._about_dialog is None:
             self._about_dialog = AboutDialog(self)
@@ -870,6 +898,8 @@ class MainWindow(
         if self._preview:
             event.accept()
             return
+        if self.mobile_dialog:
+            self.mobile_dialog.shutdown()
         LOGGER.info("[SHUTDOWN] requested")
         self.logbooks.closing = True
         self._special_refresh_timer.stop()

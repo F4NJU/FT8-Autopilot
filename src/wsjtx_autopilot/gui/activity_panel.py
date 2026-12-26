@@ -337,6 +337,9 @@ class ActivityPanelMixin:
         while self.activity.rowCount() > 250:
             self.activity.removeRow(self.activity.rowCount() - 1)
         parsed = parse_ft8_message(row.message)
+        self.mobile_decodes.appendleft([
+            values[0], row.snr, row.delta_frequency, row.message[:100], parsed.sender if parsed else "",
+        ])
         if parsed is not None:
             self.hunt_panel.note_local_decode(parsed.sender, row.observed_at)
 
@@ -407,6 +410,7 @@ class ActivityPanelMixin:
             if self._start_wait.isActive():
                 self._cancel_start_wait()
             self.decode_scale.clear()
+            self.mobile_decodes.clear()
             self.frequency.setText("— MHz")
             self.mode.setText("—")
             self._display_tx_state("—")
@@ -460,6 +464,7 @@ class ActivityPanelMixin:
     def _show_status(self, status: StatusView) -> None:
         if self.frequency.text() != status.frequency or self.mode.text() != status.mode:
             self.decode_scale.clear()
+            self.mobile_decodes.clear()
         self.frequency.setText(status.frequency)
         self.mode.setText(status.mode)
         self._display_tx_state(status.tx_state)

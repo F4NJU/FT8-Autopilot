@@ -2,6 +2,13 @@
 
 ## À paraître
 
+### Pilotage Android · v1.0.38
+
+- Liaison privée en lecture seule par défaut, QR à usage unique et reconnexion chiffrée après redémarrage ou mise à niveau. Autorisation et révocation sur le PC.
+- Tableau de bord, décodages, alertes au premier plan, commandes de trafic, rotation, priorités et chasse DX. Après un armement distant, le PC demande l’arrêt TX et se désarme après huit secondes sans liaison.
+- Recherche automatique des mises à jour Android au lancement. Vérification du téléchargement et de la signature avant confirmation.
+- À tester en station avec surveillance directe du poste. Vérifier la caméra, le VPN en 4G, la reprise après coupure et le retour effectif en réception. Tester la mise à jour intégrée dès la prochaine publication Android.
+
 ### Version AP1 connectée · v1.0.37
 
 - Le bandeau affiche **AP1-CQ1-R1** en vert quand l’instance WSJT-X connectée annonce la révision attendue. Un point d’exclamation orange signale une révision différente ou inconnue. Le survol indique les deux révisions et la marche à suivre.

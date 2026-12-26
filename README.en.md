@@ -12,19 +12,23 @@ The bundled engine is an unofficial fork of WSJT-X Improved PLUS. [Download the 
 
 ## Quick overview
 
+**Android · v1.0.38 in development** · Monitor and control FT8 AutoPilot from your phone. The Windows PC stays connected to the radio. [Set up remote control](#android-remote-control).
+
 FT8 AutoPilot selects stations to reply to from the messages WSJT-X decodes and follows each QSO through the final exchange. You set the priorities, choose the bands and decide when automatic replies can begin.
 
 In FT8, you can select a starting band from the main window. Stay on that band, let AutoPilot switch bands based on activity, or hunt for specific stations. Online logbooks and DX services are optional.
 
 **New in [v1.0.36 WIP](https://github.com/F4NJU/FT8-Autopilot/releases/tag/v1.0.36)** · Choose CQ, MIX or alternating mode in the CQ tab. AutoPilot handles direct replies after CQ, waits for the starting frequency and offers offline release notes after an in-app update.
 
-**Experimental automatic CQ** · Off by default. CQ, MIX and alternate modes use primary FT8 frequencies only. Version 1.0.36 includes WSJT-X AP1-CQ1-R1. The upcoming v1.0.37 shows the connected AP1 revision in the top panel.
+**Experimental automatic CQ** · Off by default. CQ, MIX and alternate modes use primary FT8 frequencies only. Version 1.0.36 includes WSJT-X AP1-CQ1-R1. From v1.0.37, AutoPilot shows the connected AP1 revision in the top panel.
 
 **FTX-1** · AutoPilot can learn the audio level on a band without a profile during normal transmissions. It does not generate a test carrier.
 
 > **AutoPilot starts disarmed.** Once armed, it can initiate multiple transmissions in succession. You remain responsible for your transmissions and for complying with local regulations. An online spot alone never triggers a call.
 
 ## Quick start
+
+To try Android with a compatible build, stay in receive mode. Click the phone icon on the PC, select its private address and display the QR code. Scan it in FT8 AutoPilot on Android. Check the frequency and decodes in read-only mode.
 
 For your first QSO, use one band. In the main window’s **CQ** tab, leave **Enable automatic CQ** unchecked. Leave DX hunting and automatic log uploads off.
 
@@ -48,6 +52,8 @@ To learn FTX-1 profiles, enable Hamlib, SWR protection, automatic ALC control an
 To explore the interface without connecting the radio, run `FT8-AutoPilot.exe --preview-ui` (v1.0.19 and later) or launch [Apercu-AutoPilot.cmd](Apercu-AutoPilot.cmd) from the source tree. The preview uses simulated data.
 
 ## Full overview
+
+The Android dashboard shows RX/TX, band, AP1, the current QSO, recent decodes and available power, SWR and ALC readings. The graph plots decoded signals by audio frequency. While the app is open, notifications can report a logged QSO, DX target, SWR fault, disarm or lost connection.
 
 ### During a session
 
@@ -216,6 +222,18 @@ Set the radio, CAT port and baud rate under **Preferences → Radio**. Audio con
 - **ALC peaks.** A single peak is reported for information. Intermittent peaks trigger a warning. Both prevent a gain increase. Sustained high ALC takes priority over power and reduces drive at the first return to receive mode. Sustained saturation causes a larger cut. AutoPilot avoids retrying an overloaded setting on the same band, mode and power setting during the session.
 - **High SWR.** When protection is enabled, AutoPilot requests a TX halt. On the FTX-1, select the tuner installed at your station, for example **Internal (Optima)**. Once the radio is back in receive mode, the recovery process may start a controlled tuning cycle. If SWR stays too high, AutoPilot excludes the band. A normal band change does not start a Hamlib tuning cycle.
 - **After tuning on the FTX-1 (v1.0.36).** If the carrier drops before the tuner reports ready, AutoPilot retains the readings for up to one second after the last RF sample. If the carrier returns, it starts a fresh set of readings. AutoPilot waits for the tuner to stay ready with the carrier off for at least 0.5 s, then checks PTT and the power setting. If the last two consecutive readings under RF are both below the limit, operation can resume. If both reach or exceed the limit, the band is excluded for the session. If they disagree or are missing, AutoPilot disarms and keeps the band available. Check the antenna system and match before rearming. An SWR reading at 0 W never confirms a match.
+
+### Android remote control
+
+1. Use FT8 AutoPilot v1.0.38 or newer on Windows and Android 8 or later. Once published, download `FT8-AutoPilot-Android.apk` only from the [project releases](https://github.com/F4NJU/FT8-Autopilot/releases). The demo runs without a station.
+2. On the same network, select the PC’s private IPv4 address in the **Android** window. For cellular access, first configure a private VPN on both devices and pair using the PC’s VPN address. If needed, allow TCP 47836 on that private network only. Never forward a public port on the router.
+3. Display the QR code and scan it directly from the PC. The code works once and expires in two minutes. Keep it private. The phone encrypts the saved connection using Android Keystore. Windows protects its key and the token digest under your Windows account. The phone needs no logbook credentials.
+4. Access starts in read-only mode. Allow Android controls on the PC to operate the station. To restore the connection and permissions when AutoPilot starts, enable that option on the PC. Otherwise resume the link manually. Restarting or updating the phone app preserves the pairing.
+5. Before arming, check AP1-CQ1-R1, frequency, traffic mode, starting band and the PC’s rotation lists. Confirm on the phone. You can also control DX Hunt, tap a callsign to change its priority, stop after the QSO or request an immediate TX halt. Verify RX on the rig.
+6. **Keep the app open and the phone unlocked.** After a remote arm, eight seconds without contact triggers a TX halt request and disarm on the PC. Check the rig to confirm RF has stopped. A locally armed session stays under PC control. Reconnecting never rearms the station.
+7. If the address changes, resume the link on the new private address and update it on the phone. To change phones or remove access, revoke the phone on the PC. Only one phone can be paired. Forget the station on Android before pairing again.
+
+The app checks for updates at launch and also offers a manual check. Disarm and confirm the download. The app checks SHA-256, package name, version and signing identity before offering installation. Android may ask you to allow this source and confirm installation.
 
 ### Troubleshooting
 

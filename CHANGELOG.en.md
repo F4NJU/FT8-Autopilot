@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Android remote control · v1.0.38
+
+- Private read-only access by default, single-use QR pairing and encrypted reconnection after restart or upgrade. Grant or revoke access on the PC.
+- Live dashboard, decodes, foreground alerts, traffic controls, rotation, priorities and DX Hunt. After remote arming, the PC requests a TX halt and disarms after eight seconds without contact.
+- Automatic update checks at launch. Android validates the download and signing identity before installation.
+- Test the camera, cellular VPN, reconnect and actual return to RX under direct station supervision. Test in-app updates once a newer Android release is available.
+
 ### Connected AP1 version · v1.0.37
 
 - The top panel shows **AP1-CQ1-R1** in green when the running WSJT-X instance reports the expected revision. An orange exclamation mark flags a different or unknown revision. Hover to compare builds and see how to switch back.

@@ -76,6 +76,12 @@ Joindre les trois fichiers produits ensemble.
 
 Tester la détection et la vérification avec l’ancien client et le client actuel. Pour la première publication sous le nouveau nom, basculer le lien direct des deux README sur `releases/latest/download/FT8-AutoPilot-Setup.exe` dès que cet actif est public.
 
+### Android à partir de la v1.0.38
+
+- Dans PowerShell 7, définir ANDROID_HOME (SDK 35 avec build-tools 35.0.0) et JAVA_HOME (JDK 21), puis lancer `./android/build.ps1` sur le poste de signature. Contrôler la même empreinte publique de signature que sur l’APK précédent. Sauvegarder la clé et son mot de passe séparément, hors Git. Une clé différente empêche la mise à niveau.
+- Joindre `dist-android/FT8-AutoPilot-Android.apk` sous son nom exact à la release normale avec les installateurs Windows. Vérifier le SHA-256 local et le digest GitHub, la version, le paquet fr.f4nju.ft8pilot, la signature, la mise à niveau et la conservation de l’association.
+- Contrôler le contenu des archives et des sources. Exclure les données de station, sauvegardes, journaux, fichiers de signature, QR, jetons et données de l’émulateur. Ne publier que les fichiers construits depuis les sources vérifiées.
+
 ## 4. Points d'attention
 
 - L'extension ATU-100 (`SetTune` / `TuneState`) reste expérimentale et

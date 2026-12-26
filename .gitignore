@@ -27,3 +27,23 @@ work/
 AGENTS.md
 PROMPT.md
 .opencode/
+
+# Local station data, Android credentials and signing files
+android-link.dat
+android-link.tmp
+*.jks
+*.keystore
+*.p12
+*.dpapi
+*.pfx
+*.key
+*.pem
+*.apk
+*.idsig
+*.ft8backup
+*.adi
+*.adif
+settings.json
+station.json
+interface.ini
+local.properties
