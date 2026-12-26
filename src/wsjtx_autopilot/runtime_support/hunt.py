@@ -137,7 +137,7 @@ class HuntMixin:
             best_band = str(getattr(activity, "best_band", "") or "").lower() or None
             if best_band not in bands:
                 best_band = bands[0] if bands else None
-            if callsign and bands:
+            if callsign and bands and not self.engine.outgoing_excluded(callsign):
                 targets.append(HuntTarget(callsign, bands, best_band, int(getattr(activity, "path_score", 0))))
         return targets
 
@@ -322,7 +322,7 @@ class HuntMixin:
         candidates = [
             (spot, targets.get(callsign))
             for callsign, spot in self._hunt_remote_spots.items()
-            if callsign in targets
+            if callsign in targets and not self.engine.outgoing_excluded(callsign)
             and now - spot.observed_at <= timedelta(seconds=self.config.pskreporter_mqtt_spot_max_age_seconds)
             and spot.band not in self._swr_excluded_bands
             and spot.band in self.config.allowed_auto_hop_bands
@@ -353,7 +353,7 @@ class HuntMixin:
         eligible = {
             callsign: spot
             for callsign, spot in self._unconfirmed_dxcc_remote_spots.items()
-            if now - spot.observed_at <= max_age
+            if now - spot.observed_at <= max_age and not self.engine.outgoing_excluded(callsign)
             and spot.band not in self._swr_excluded_bands
             and spot.band in self.config.allowed_auto_hop_bands
             and self._band_frequency(spot.band, "FT8") is not None

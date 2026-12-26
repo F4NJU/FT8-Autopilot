@@ -271,3 +271,18 @@ def test_settings_before_windows_still_restore(tmp_path, monkeypatch):
     path.write_bytes(backup._HEADER + json.dumps(old, sort_keys=True).encode())
     settings, language = backup.read_backup(path)
     assert settings.rotation_windows == {} and settings.dx_targets == "TM*" and language == "en"
+
+
+def test_multiple_session_priorities_order_and_removal():
+    app = station()
+    for call in ("DL1ABC", "EA7CTA", "ON4ABC"):
+        app.engine.toggle_priority(call)
+    app.engine.toggle_priority("ON4ABC")
+    assert app.engine.session_priorities == ["DL1ABC", "EA7CTA"]
+    app.handle(decode("CQ EA7CTA IM66", 9, 1050), NOW)
+    app.handle(decode("CQ DL1ABC JO60", -20, 1000), NOW)
+    assert app.handle(None, NOW + timedelta(seconds=2)).station == "DL1ABC"
+    app.handle(qso_logged("DL1ABC"), NOW + timedelta(seconds=3))
+    assert app.engine.session_priorities == ["EA7CTA"]
+    app._disarm_control("operator", "test")
+    assert app.engine.session_priorities == []

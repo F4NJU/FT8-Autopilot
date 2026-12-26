@@ -80,7 +80,7 @@ class AdaptiveMixin:
             sample = getattr(history, "observations", {}).get(destination[0])
         snapshot = {
             "rotation": rotation,
-            "session_priority": self.engine.session_priority,
+            "session_priority": tuple(self.engine.session_priorities),
             "stop_after_qso": self.stop_after_qso,
             "listening_sample": sample,
             "ap1_available": self.ap1_controls_available,
@@ -352,6 +352,8 @@ class AdaptiveMixin:
                 notice = "CQ suspendu · QSO"
             result["cq"] = (notice, self.cq.pending_audio)
             result["cq_series"] = (self.cq.attempts, bool(self.cq.next_at % 30))
+            if self._last_runtime_at:
+                result["cq_stats"] = self.cq.diagnostics(self._last_runtime_at, self.config.cq_free_audio)
         if self._last_runtime_at:
             result["waiting"] = tuple(
                 (entry["callsign"], int(entry["age_seconds"]), entry["band"], entry["waiting_for_refresh"])

@@ -177,6 +177,7 @@ class StationCooldown:
     until: datetime
     kind: CooldownKind
     reason: str
+    passive: bool = False
 
 
 @dataclass(frozen=True, slots=True)

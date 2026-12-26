@@ -1,0 +1,53 @@
+--- a/widgets/mainwindow.cpp
++++ b/widgets/mainwindow.cpp
+@@ -614,7 +614,7 @@
+       "Please be patient,\n"
+       "this may take a few minutes", QString {}, 0, 1, this},
+   m_messageClient {new MessageClient {QApplication::applicationName (),
+-        version (), revision () + "-CQ1",
++        version (), revision () + "-CQ1-R1",
+         m_config.udp_server_name (), m_config.udp_server_port (),
+         m_config.udp_interface_names (), m_config.udp_TTL (),
+         this}},
+@@ -14744,7 +14744,7 @@
+ // Takes a decoded CQ line and sets it up for reply
+ void MainWindow::replyToCQ (QTime time, qint32 snr, float delta_time, quint32 delta_frequency
+                             , QString const& mode, QString const& message_text
+-                            , bool /*low_confidence*/, quint8 modifiers)
++                            , bool low_confidence, quint8 modifiers)
+ {
+   QString format_string {"%1 %2 %3 %4 %5 %6"};
+   auto const& time_string = time.toString ("~" == mode || "&" == mode || "+" == mode || "*" == mode
+@@ -14792,12 +14792,19 @@
+           showNormal ();
+           raise ();
+         }
+-      if ((text.contains (QRegularExpression {R"(^(CQ |CQDX |QRZ ))"}))
++      DecodedText message {message_line};
++      // A fresh direct answer to our CQ must follow the native Quick Call path
++      // even with Hold Tx Freq off. Never force TX or alter the user's settings.
++      auto const direct = !low_confidence && m_monitoring && !m_diskData && !m_tune
++          && !m_tx_watchdog && !property ("apCqSlot").toUInt ()
++          && ((mode == "~" && m_mode == "FT8") || (mode == "+" && m_mode == "FT4"))
++          && message.isStandardMessage () && message.call () == m_config.my_callsign ()
++          && !m_config.my_callsign ().isEmpty ();
++      if (direct || (text.contains (QRegularExpression {R"(^(CQ |CQDX |QRZ ))"}))
+           || text.contains("73 ") || (ui->cbHoldTxFreq->isChecked ())) {
+         // a message we are willing to accept and auto reply to
+         m_bDoubleClicked = true;
+       }
+-      DecodedText message {message_line};
+       Qt::KeyboardModifiers kbmod {modifiers << 24};
+       processMessage (message, kbmod);
+       tx_watchdog (false);
+--- a/Network/MessageClient.cpp
++++ b/Network/MessageClient.cpp
+@@ -265,7 +265,7 @@
+                            << hex
+ #endif
+                            << modifiers);
+-                if (check_status (in) != Fail)
++                if (loopback && in.id () == id_ && OK == check_status (in) && in.atEnd ())
+                   {
+                     Q_EMIT self_->reply (time, snr, delta_time, delta_frequency
+                                          , QString::fromUtf8 (mode), QString::fromUtf8 (message)

@@ -837,8 +837,9 @@ class AutopilotRuntime(
             if not self.status.instance_id or packet.header.instance_id == self.status.instance_id:
                 self.history_event("logged", packet)
                 self.session_diagnostics.note_reports(packet)
-                if self.engine.session_priority == packet.dx_call.strip().upper():
-                    self.engine.session_priority = ""
+                logged_call = packet.dx_call.strip().upper()
+                if logged_call in self.engine.session_priorities:
+                    self.engine.session_priorities.remove(logged_call)
             if self.worked_service is not None:
                 self.worked_service.record_qso_logged(packet)
             if BandResolver().resolve(packet.tx_frequency) == self.opportunities.band:
@@ -964,9 +965,10 @@ class AutopilotRuntime(
                 LOGGER.info("[BAND-HOP] Resuming Autopilot on %s", self._band_resume_band)
                 self._band_resume_band = None
             self._band_resume_at = None
-            direct_only = self._cq_direct_only or self._cq_turn(now)
+            mix = self.config.autocq_enabled and self.config.cq_mode == "mix"
+            direct_only = self._cq_direct_only or (not mix and self._cq_turn(now))
             action = self.engine.decide(now, direct_only=True) if direct_only else self.engine.decide(now)
-            if action is None and direct_only and packet is None:
+            if action is None and (direct_only or mix) and packet is None:
                 self._try_cq(now)
         if action is not None:
             LOGGER.info(
@@ -998,9 +1000,11 @@ class AutopilotRuntime(
                 and not self._hunt_active and not self.engine.dx.running)
 
     def _cq_turn(self, now: datetime) -> bool:
-        if (not self.config.autocq_enabled or self.config.cq_mode not in ("cq", "alternate")
+        if (not self.config.autocq_enabled or self.config.cq_mode not in ("cq", "alternate", "mix")
                 or self._hunt_active or self.engine.dx.active or self.status.mode != "FT8"):
             return False
+        if self.config.cq_mode == "mix":
+            return not self.engine.mix_waiting(now)
         if self._cq_direct_only:
             return True
         return not self.engine.dx_local_priority(now) and self.cq.reserves_alternate(now.timestamp())
@@ -1008,28 +1012,44 @@ class AutopilotRuntime(
     def _try_cq(self, now: datetime) -> None:
         stamp = now.timestamp()
         slot = int(stamp // 15) * 15
-        if not self.cq.on_parity(slot):
-            return
-        if (stamp - slot >= 0.8 or not self._cq_turn(now) or self._qso_in_progress() or self.stop_after_qso
-                or not isinstance(self.control, WsjtxUdpControl) or not self.control.armed
-                or not self.config.autocall_enabled or self._band_transition_pending() or self._hamlib_tx_active
-                or self._hamlib_swr_fault_latched or self._swr_recovery or self._pending_watchdog_halt
-                or self._last_heartbeat_at is None or not 0 <= (now - self._last_heartbeat_at).total_seconds() <= 35
+        if (not self.cq.on_parity(slot) or slot < self.cq.next_at or self._qso_in_progress()
+                or self.stop_after_qso or not isinstance(self.control, WsjtxUdpControl) or not self.control.armed
+                or not self.config.autocall_enabled or self._band_transition_pending()
                 or self._outside_rotation_window(now) or self.engine.direct_waiting(now)
-                or self._rotation_settling(now)):
+                or self._rotation_settling(now) or self._hunt_active or self.engine.dx.active):
+            return
+        if stamp - slot >= 0.8:
+            if slot not in self.cq.outcomes and stamp - slot < 2 and self._cq_turn(now):
+                self.cq.record(slot, "Décision trop tardive")
+            return
+        if not self._cq_turn(now):
+            if self.config.cq_mode == "mix":
+                self.cq.record(slot, "Collecte des décodages")
+            return
+        if (self._hamlib_tx_active or self._hamlib_swr_fault_latched or self._swr_recovery
+                or self._pending_watchdog_halt or self.ptt_unconfirmed or self.control.profile_pending):
+            self.cq.record(slot, "Protection du poste")
             return
         status = self.cq.status
-        if (not status or status.mode != "FT8" or status.tx_mode != "FT8" or status.special_operation_mode
-                or status.tx_watchdog or status.tx_enabled or status.transmitting or status.decoding
+        if (self._last_heartbeat_at is None or not 0 <= (now - self._last_heartbeat_at).total_seconds() <= 35
+                or not status or status.mode != "FT8" or status.tx_mode != "FT8" or status.special_operation_mode
+                or status.tx_watchdog or status.tx_enabled or status.transmitting
                 or status.de_call.upper() != self.config.local_callsign.upper()
-                or status.header.instance_id != self.status.instance_id or status.dial_frequency != self.status.dial_frequency):
+                or status.header.instance_id != self.status.instance_id or status.dial_frequency != self.status.dial_frequency
+                or not 0 <= stamp - self.cq.status_at <= 20):
+            self.cq.record(slot, "AP1 indisponible ou occupé")
+            return
+        if status.decoding:
+            self.cq.record(slot, "Décodage en cours")
             return
         band = BandResolver().resolve(status.dial_frequency)
         if (not band or band in self._swr_excluded_bands or status.dial_frequency != self._band_frequency(band, "FT8")
-                or self._blocked_alc_band == band or self.ptt_unconfirmed or self.control.profile_pending):
+                or self._blocked_alc_band == band):
+            self.cq.record(slot, "Bande indisponible")
             return
         audio = self.cq.channel(stamp, self.config.cq_free_audio)
         if audio is None:
+            self.cq.record(slot, self.cq.notice)
             if self.cq.last_wait_slot != slot:
                 self.cq.last_wait_slot = slot
                 LOGGER.info(
@@ -1251,7 +1271,7 @@ class AutopilotRuntime(
                 if self.finalization.begin(event, now):
                     self.last_qso_notice = f"QSO complete - final confirmation {parsed.sender}"
         accepting = not self.stop_after_qso and not self._outside_rotation_window(now)
-        if (accepting and not self.engine.dx.active and not self._cq_turn(now)
+        if (accepting and not self.engine.dx.active and self.config.cq_mode != "mix" and not self._cq_turn(now)
                 and not self.cq.pending_slot and self._try_rare_reply_from_decode(event, now)):
             return None
         remote_cq = self.engine.remote_cq_during_attempt(event, now)
@@ -1359,7 +1379,9 @@ class AutopilotRuntime(
         ):
             LOGGER.info("[HUNT] CQ ignored station=%s reason=not selected special target", parsed.sender)
             return None
-        candidate = self.engine.observe(event, now)
+        answering = (direct_to_local and mode == "FT8" and packet.header.instance_id == self.status.instance_id
+                     and self.cq.is_reply_period(packet, now))
+        candidate = self.engine.observe(event, now, answering_cq=answering)
         if (candidate and direct_to_local and self.cq.attempts and mode == "FT8"
                 and packet.header.instance_id == self.status.instance_id):
             self.cq.answered()

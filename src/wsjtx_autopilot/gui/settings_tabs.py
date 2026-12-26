@@ -274,8 +274,9 @@ class SettingsTabsMixin:
         self.max_final_retries = _number(s.max_final_retries, 0, 10)
         self.do_not_call = QLineEdit(", ".join(sorted(s.do_not_call)))
         self.ignore_incoming = QLineEdit(", ".join(sorted(s.ignore_incoming)))
-        for field in (self.do_not_call, self.ignore_incoming):
-            field.setPlaceholderText("Indicatifs séparés par des virgules")
+        for field in (self.do_not_call, self.ignore_incoming, self.blacklist):
+            field.setPlaceholderText("F4ABC, DL*, */R, DXCC:EA8, CONT:NA")
+            field.setToolTip("Indicatif, préfixe*, */suffixe, DXCC:pays ou CONT:continent. Séparer par des virgules.")
         form.addRow("Ne pas appeler", self.do_not_call)
         form.addRow("Ignorer leurs appels directs", self.ignore_incoming)
         form.addRow("Exclure dans les deux sens", self.blacklist)

@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
 
 from wsjtx_autopilot.config import ActivityPolicy, DirectCallPolicy, UserSettings
 from wsjtx_autopilot.config.windows import valid_window
+from wsjtx_autopilot.engine.scoring import valid_exclusion
 from wsjtx_autopilot.logbooks import validate as validate_logbooks
 
 from .instruments import symbol
@@ -348,6 +349,11 @@ class SettingsDialog(QDialog, SettingsTabsMixin):
 
     def _apply(self) -> bool:
         settings = self.settings()
+        for key in ("do_not_call", "ignore_incoming", "blacklist"):
+            for rule in getattr(settings, key):
+                if not valid_exclusion(rule):
+                    return self._invalid("reply", getattr(self, key),
+                                         "Exclusion invalide. Exemples possibles · F4ABC, DL*, */R, DXCC:EA8, CONT:NA")
         if settings.automatic_band_hopping_enabled and not settings.allowed_auto_hop_bands:
             return self._invalid("bands", self.band_mode, "Sélectionne au moins une bande autorisée.")
         if settings.forced_band_hopping_enabled and settings.forced_band_hop_interval_minutes <= 0:

@@ -201,7 +201,7 @@ class BackendWorker(QObject):
     @Slot(str)
     def set_priority(self, call: str) -> None:
         if self._runtime is not None:
-            self._runtime.engine.session_priority = call.strip().upper()
+            self._runtime.engine.toggle_priority(call)
 
     @Slot(bool)
     def stop_after_contact(self, enabled: bool) -> None:

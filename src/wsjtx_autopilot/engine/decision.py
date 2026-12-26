@@ -79,7 +79,7 @@ class DecisionEngine:
         self._candidate_window: CandidateWindow | None = None
         self._stations_busy_in_period: dict[str, BusyStation] = {}
         self._worked_lookup = worked_lookup
-        self.session_priority = ""
+        self.session_priorities: list[str] = []
         self.dx = DxHunt(scorer.dxcc_resolver if scorer else None)
         self._scorer = scorer
         self._event_listeners: list[Callable[[EngineEvent], None]] = []
@@ -89,6 +89,9 @@ class DecisionEngine:
             StationProfile(config.local_callsign),
             respond_to_cq_dx=config.respond_to_cq_dx,
         )
+
+    def outgoing_excluded(self, call: str) -> bool:
+        return bool(self._scorer and self._scorer.excluded(call, incoming=False))
 
     def dx_remote_allowed(self, call, frequency, now):
         if self.cooldown_for(call, now) or call == self.config.local_callsign.upper():
@@ -106,12 +109,34 @@ class DecisionEngine:
             for item in self._candidates.values()
         )
 
+    @property
+    def session_priority(self) -> str:
+        return self.session_priorities[0] if self.session_priorities else ""
+
+    @session_priority.setter
+    def session_priority(self, station: str) -> None:
+        self.session_priorities = [station] if station else []
+
+    def toggle_priority(self, station: str) -> None:
+        station = station.strip().upper()
+        if not station:
+            self.session_priorities.clear()
+        elif station in self.session_priorities:
+            self.session_priorities.remove(station)
+        else:
+            self.session_priorities.append(station)
+
+    def mix_waiting(self, now: datetime) -> bool:
+        window = self._candidate_window
+        return bool(self._candidates or (window and (now - window.last_decode_at).total_seconds()
+                                         < self.config.candidate_collection_seconds))
+
     def dx_local_priority(self, now):
         if not self.dx.running and not self.session_priority:
             return False
         return any(
             now - item.event.observed_at <= timedelta(seconds=self.config.stale_decode_seconds)
-            and (item.kind is CandidateKind.DIRECT_CALLER or item.station == self.session_priority
+            and (item.kind is CandidateKind.DIRECT_CALLER or item.station in self.session_priorities
                  or self.dx.priority(item.station, item.event.parsed.grid)[0])
             for item in self._candidates.values()
         )
@@ -127,7 +152,9 @@ class DecisionEngine:
     def _selection_key(self, candidate):
         rank = self.dx.priority(candidate.station, candidate.event.parsed.grid)[0] if candidate.event.mode == "FT8" else 0
         strategy = self._scorer.strategy_rank(candidate) if self._scorer else 0
-        return candidate.station == self.session_priority, rank, strategy, candidate.score, -candidate.event.observed_at.timestamp()
+        calls = self.session_priorities
+        priority = len(calls) - calls.index(candidate.station) if candidate.station in calls else 0
+        return priority, rank, strategy, candidate.score, -candidate.event.observed_at.timestamp()
 
     def observe(
         self,
@@ -135,6 +162,7 @@ class DecisionEngine:
         now: datetime | None = None,
         *,
         allow_direct_during_attempt: bool = False,
+        answering_cq: bool = False,
     ) -> Candidate | None:
         now = now or event.observed_at
         self._prune(now)
@@ -281,7 +309,11 @@ class DecisionEngine:
             )
         cooldown = self._cooldowns.get(message.sender)
         if cooldown is not None and now < cooldown.until:
-            if direct_to_local and cooldown.kind.is_soft_for_direct_call():
+            # A fresh reply to our own CQ supersedes a passive observation only.
+            # Same-period conflicts and cooldowns from abandoned QSOs still veto it.
+            answered = (answering_cq and cooldown.kind is CooldownKind.REMOTE_BUSY_OTHER_QSO
+                        and cooldown.passive)
+            if direct_to_local and (cooldown.kind.is_soft_for_direct_call() or answered):
                 LOGGER.info("[DIRECT] hard_blockers=[]")
                 LOGGER.info("[DIRECT] soft_blockers=[%s]", cooldown.kind.name)
                 LOGGER.info(
@@ -412,13 +444,15 @@ class DecisionEngine:
         period_key = self._candidate_period_key(event)
         self._stations_busy_in_period[station] = BusyStation(period_key, message.addressee, event.observed_at)
         cooldown_seconds = min(60.0, self.config.remote_busy_cooldown_seconds)
-        if cooldown_seconds > 0:
+        previous = self.cooldown_for(station, event.observed_at)
+        if cooldown_seconds > 0 and (not previous or previous.passive or previous.kind.is_soft_for_direct_call()):
             cooldown = self._set_station_cooldown(
                 station,
                 event.observed_at,
                 cooldown_seconds,
                 CooldownKind.REMOTE_BUSY_OTHER_QSO,
                 f"observed working {message.addressee}",
+                passive=True,
             )
             LOGGER.info(
                 "[ENGINE] station cooldown station=%s reason=observed working %s until=%s",
@@ -657,8 +691,7 @@ class DecisionEngine:
         station = event.parsed.sender
         band = BandResolver().resolve(event.frequency) if event.frequency is not None else None
         if self._scorer:
-            prefs = self._scorer.preferences
-            if station in prefs.blacklist or station in prefs.ignore_incoming:
+            if self._scorer.excluded(station, incoming=True):
                 return
         self.pending_direct_calls.offer(event, now, band or "unknown")
         session = self.state.session
@@ -1074,8 +1107,10 @@ class DecisionEngine:
         seconds: float,
         kind: CooldownKind,
         reason: str,
+        *,
+        passive: bool = False,
     ) -> StationCooldown:
-        cooldown = StationCooldown(now + timedelta(seconds=seconds), kind, reason)
+        cooldown = StationCooldown(now + timedelta(seconds=seconds), kind, reason, passive)
         self._cooldowns[station.upper()] = cooldown
         return cooldown
 

@@ -65,7 +65,7 @@ class AboutDialog(ToolDialog):
         if local_source.is_file():
             source = QUrl.fromLocalFile(str(local_source)).toString()
         if source:
-            edition = "AP1-CQ1" if local_source.is_file() else "AP1 v1.0"
+            edition = "AP1-CQ1-R1" if local_source.is_file() else "AP1 v1.0"
             parts.extend([
                 f"<h3>WSJT-X {edition} · GNU GPL v3</h3>",
                 t("Fork non officiel de WSJT-X Improved PLUS 3.2.0."),
@@ -74,5 +74,5 @@ class AboutDialog(ToolDialog):
                 "<p>" + link(source, "Sources AP1 (ZIP)") + " · " + link(f"{web}/docs/THIRD_PARTY.md", "Crédits et licences") + "</p>",
             ])
         if local_source.is_file():
-            parts.append("<p>" + t("CQ unique et accord facultatif · F4NJU, 25 décembre 2026.") + "</p>")
+            parts.append("<p>" + t("CQ unique, accord facultatif et réponses directes · F4NJU, 26 décembre 2026.") + "</p>")
         self.browser.setHtml("".join(parts))

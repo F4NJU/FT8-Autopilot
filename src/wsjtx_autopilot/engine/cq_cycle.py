@@ -34,6 +34,24 @@ def audio_channel(occupied: set[int], current: int, search: bool, *, keep: bool 
     return best if gap >= _MIN_SEARCH_HZ else None
 
 
+def audio_gaps(tones: set[int], minimum: int) -> list[tuple[int, int]]:
+    """Inclusive TX DF ranges respecting the same clearance as audio_channel."""
+    if not tones:
+        return []
+    gaps = []
+    start = 500
+    for tone in sorted(tones):
+        end = min(2500, tone - minimum)
+        if start <= end:
+            gaps.append((start, end))
+        start = max(start, tone + minimum)
+        if start > 2500:
+            break
+    if start <= 2500:
+        gaps.append((start, 2500))
+    return gaps
+
+
 @dataclass
 class CqCycle:
     status: StatusPacket | None = None
@@ -48,14 +66,41 @@ class CqCycle:
     pending_audio: int = 0
     tx_seen: bool = False
     notice: str = "CQ · écoute"
+    outcomes: dict[int, str] = field(default_factory=dict)
+    last_tx_slot: int = 0
+    decode_end_ms: int | None = None
+    decode_start: float | None = None
+
+    def record(self, slot: int, reason: str) -> None:
+        self.outcomes = {t: r for t, r in self.outcomes.items() if slot - 300 < t <= slot}
+        self.outcomes[slot] = reason
+
+    def diagnostics(self, now: datetime, search: bool) -> dict:
+        stamp = now.timestamp()
+        outcomes = [reason for slot, reason in self.outcomes.items() if 0 <= stamp - slot < 300]
+        tones = {tone for tone, slot in self.heard.items() if 0 <= stamp - slot <= _HISTORY_SECONDS}
+        gaps = audio_gaps(tones, _MIN_SEARCH_HZ if search else _PREFERRED_HZ)
+        best = audio_channel(tones, -1, True) if tones else None
+        margin = min(abs(best - tone) for tone in tones) if best is not None else None
+        return dict(outcomes=outcomes, gaps=gaps, margin=margin, decode_ms=self.decode_end_ms)
+
+    def is_reply_period(self, packet: DecodePacket, now: datetime) -> bool:
+        # Only the RX slot immediately following a confirmed transmission.
+        elapsed = now.timestamp() - self.last_tx_slot
+        t = packet.decode_time
+        return (bool(self.last_tx_slot) and 15 <= elapsed < 31 and not self.pending_slot
+                and t.hour * 3600 + t.minute * 60 + t.second == (self.last_tx_slot + 15) % 86400)
 
     def reset_listening(self, now: datetime) -> None:
         self.listen_since = now.timestamp()
+        self.last_tx_slot = 0
+        self.decode_end_ms = self.decode_start = None
         self.heard.clear()
         self.periods.clear()
 
     def start_band(self, now: datetime) -> None:
         self.reset_listening(now)
+        self.outcomes.clear()
         self.attempts = self.next_at = self.pending_audio = self.last_wait_slot = 0
         self.notice = "CQ · écoute"
 
@@ -67,6 +112,13 @@ class CqCycle:
             self.start_band(now)
         elif previous.transmitting and not packet.transmitting:
             self.listen_since = now.timestamp()
+        if packet.decoding and self.decode_start is None:
+            self.decode_start = now.timestamp()
+        elif not packet.decoding and self.decode_start is not None:
+            # Signed delay relative to the FT8 boundary nearest the start of decoding.
+            boundary = round(self.decode_start / 15) * 15
+            self.decode_end_ms = round((now.timestamp() - boundary) * 1000)
+            self.decode_start = None
         self.status = packet
         self.status_at = now.timestamp()
         if self.pending_slot and packet.transmitting:
@@ -134,6 +186,7 @@ class CqCycle:
         self.attempts = 0
 
     def requested(self, slot: int, audio: int, alternate: bool) -> None:
+        self.record(slot, "Commande envoyée")
         self.pending_slot, self.pending_audio = slot, audio
         self.tx_seen = False
         self.attempts = self.attempts % 3 + 1
@@ -155,6 +208,8 @@ class CqCycle:
             if status.tx_df != self.pending_audio or (text and text[:2] != ["CQ", call.upper()]):
                 return "fault"
         if self.tx_seen and not status.transmitting and not status.tx_enabled:
+            self.last_tx_slot = self.pending_slot
+            self.record(self.pending_slot, "TX confirmé")
             self.pending_slot = 0
             self.notice = "CQ · pause"
             return "idle"

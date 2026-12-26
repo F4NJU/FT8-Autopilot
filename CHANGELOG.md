@@ -2,9 +2,18 @@
 
 ## À paraître
 
+### Réponses au CQ et sélection des stations · v1.0.34
+
+- Correction des réponses directes après un CQ confirmé. Un appel frais dans la période suivante peut lever le délai lié à une station précédemment occupée. Les blocages consécutifs à un abandon et les conflits de la même période restent actifs.
+- Le compagnon AP1-CQ1-R1 prend en compte les réponses directes standard avec **Quick Call** actif même si **Hold Tx Freq** est décoché. La commande UDP Reply est limitée à la boucle locale et à l’instance correspondante. Le paquet inclut les sources modifiées.
+- **MIX** répond aux CQ locaux admissibles et peut appeler CQ quand la collecte est terminée sans candidat. Le CQ pur et l’alternance conservent leurs cadences.
+- Le diagnostic CQ affiche les émissions confirmées sur cinq minutes, les motifs d’attente, les plages audio estimées et la fin du décodage.
+- Les priorités temporaires s’ajoutent dans l’ordre. Les exclusions acceptent préfixes, suffixes, entités et continents.
+- À tester sur la station, sous surveillance — réponse au premier appel après un CQ, confirmation TX puis retour RX, MIX sur bande chargée et retrait individuel des priorités.
+
 ### CQ et choix du TX DF
 
-- L’onglet **CQ** de la fenêtre principale regroupe le mode de trafic et la recherche du TX DF, auparavant dans les préférences de réponse. La case **Activer le CQ automatique** donne accès aux deux modes CQ. Décochez-la pour revenir aux réponses ordinaires. Les choix enregistrés sont conservés. Une fois armé, les commandes sont verrouillées et le suivi affiche l’état, le dernier TX DF, la série et la prochaine parité.
+- L’onglet **CQ** de la fenêtre principale regroupe le mode de trafic et la recherche du TX DF, auparavant dans les préférences de réponse. La case **Activer le CQ automatique** donne accès aux trois modes CQ. Décochez-la pour revenir aux réponses ordinaires. Les choix enregistrés sont conservés. Une fois armé, les commandes sont verrouillées et le suivi affiche l’état, le dernier TX DF, la série et la prochaine parité.
 - En **CQ et appels directs**, les spots PSK Reporter des indicatifs rares et des DXCC non confirmés restent informatifs. Ils ne détournent plus la rotation. Une priorité temporaire ne déclenche plus de réponse au CQ d’une autre station. Les appels directs restent acceptés.
 - Après trois CQ sans réponse, AutoPilot écoute pendant 30 s après la fin du dernier créneau TX et change de parité. Une réponse directe admissible remet le compteur à zéro et annule la bascule. Le mode alterné conserve son cycle réservé aux réponses ordinaires.
 - Avant chaque CQ, il faut au moins deux périodes paires et deux impaires avec décodage fiable, dont la dernière période terminée. Une arrivée en cours de période ne suffit plus. L’historique de 120 s peut s’étendre à 135 s à la bascule.

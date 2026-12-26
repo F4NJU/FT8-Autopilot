@@ -232,10 +232,10 @@ def radio(mode="cq", revision="260818-AP1-CQ1", endpoint=ENDPOINT, search=True):
     return app, transport
 
 
-def populate(app):
+def populate(app, message="CQ ON4ABC JO20"):
     assert app.arm_control()
     for i in (60, 45, 30, 15):
-        pkt = replace(decode("CQ ON4ABC JO20", -1, 850), decode_time=(NOW - timedelta(seconds=i)).time())
+        pkt = replace(decode(message, -1, 850), decode_time=(NOW - timedelta(seconds=i)).time())
         app.handle(pkt, NOW - timedelta(seconds=i - 12), ENDPOINT)
     app.handle(HeartbeatPacket(PacketHeader(2, 0, "WSJT-X"), 3, "3.2.0", "260818-AP1-CQ1"),
                NOW - timedelta(seconds=2), ENDPOINT)
@@ -572,7 +572,7 @@ def test_preview_features_are_translated_and_qrz_is_click_only(tmp_path, monkeyp
         panel = ui.cq_panel
         ui.operation_tabs.setCurrentWidget(panel)
         assert not panel.free_audio.isEnabled()
-        assert set(panel.modes) == {"cq", "alternate"}
+        assert set(panel.modes) == {"cq", "alternate", "mix"}
         assert not panel.automatic.isChecked() and not any(b.isEnabled() for b in panel.modes.values())
         assert panel.group.checkedButton() is None
         panel.automatic.click()
@@ -750,3 +750,110 @@ def test_cq_checks_live_cat_dial():
     app.ftx1_band_drive = SimpleNamespace(cat=SimpleNamespace(read_frequency=lambda: 14090000))
     app._try_cq(NOW)
     assert not app.control.armed and 26 not in commands(wire)
+
+
+def test_ra4y_reply_to_confirmed_cq_clears_only_passive_busy():
+    app, wire = radio(revision="260818-AP1-CQ1-R1")
+    populate(app)
+    prior = replace(decode("SY1BKQ RA4Y 73", -3, 1814), decode_time=(NOW - timedelta(seconds=15)).time())
+    app.handle(prior, NOW - timedelta(seconds=1), ENDPOINT)
+    assert app.engine.cooldown_for("RA4Y", NOW).passive
+    app.handle(None, NOW)
+    assert commands(wire).count(26) == 1
+    tx = replace(status(""), decoding=False, tx_enabled=True, transmitting=True,
+                 tx_df=app.cq.pending_audio, tx_message="CQ F4NJU JN29")
+    app.handle(tx, NOW + timedelta(seconds=1), ENDPOINT)
+    app.handle(replace(tx, tx_enabled=False, transmitting=False), NOW + timedelta(seconds=13), ENDPOINT)
+    assert app.cq.last_tx_slot == NOW.timestamp()
+    answer = replace(decode("F4NJU RA4Y LO35", -1, 1813), decode_time=(NOW + timedelta(seconds=15)).time())
+    at = NOW + timedelta(seconds=27)
+    assert not app.cq.is_reply_period(prior, at)
+    app.handle(answer, at, ENDPOINT)
+    chosen = app.handle(None, at + timedelta(milliseconds=550))
+    assert chosen.station == "RA4Y" and commands(wire).count(4) == 1
+    assert commands(wire).count(26) == 1
+    assert app.cq.diagnostics(at, True)["outcomes"] == ["TX confirmé"]
+
+
+@pytest.mark.parametrize("reason", ["busy", "aborted", "ignored"])
+def test_direct_reply_does_not_override_other_guards(reason):
+    from wsjtx_autopilot.engine.models import CooldownKind
+    scorer = CandidateScorer(ScoringPreferences(ignore_incoming={"RA*"} if reason == "ignored" else set()))
+    engine = DecisionEngine(AppConfig(candidate_collection_seconds=0), scorer=scorer)
+    busy = event("SY1BKQ RA4Y 73", -3, identity="busy")
+    answer = event("F4NJU RA4Y LO35", -1, identity="answer")
+    engine.note_station_working_other(busy)
+    if reason == "aborted":
+        engine._set_station_cooldown("RA4Y", NOW, 180, CooldownKind.REMOTE_BUSY_OTHER_QSO, "abandoned")
+        engine.note_station_working_other(busy)
+    if reason != "busy":
+        answer = replace(answer, observed_at=NOW + timedelta(seconds=30), period=answer.period + 2)
+    assert engine.observe(answer, answer.observed_at, answering_cq=True) is None
+
+
+@pytest.mark.parametrize("text,expected", [("CQ EA7CTA IM66", 4), ("F4NJU RA4Y LO35", 4), ("S51DD DL1ABC -04", 26)])
+def test_mix_selects_before_cq_and_never_sends_both(text, expected):
+    app, wire = radio("mix")
+    populate(app, "K1ABC ON4ABC -08")
+    pkt = replace(decode(text, -5, 1510), decode_time=(NOW - timedelta(seconds=15)).time())
+    app.handle(pkt, NOW - timedelta(milliseconds=100), ENDPOINT)
+    app.handle(None, NOW)
+    assert 26 not in commands(wire)
+    app.handle(None, NOW + timedelta(milliseconds=450))
+    assert [cmd for cmd in commands(wire) if cmd in (4, 26)] == [expected]
+
+
+def test_cq_diagnostics_count_each_slot_once_and_measure_end():
+    from wsjtx_autopilot.engine.cq_cycle import audio_gaps
+    assert audio_gaps({400, 800, 980, 2540}, 90) == [(500, 710), (890, 890), (1070, 2450)]
+    app, wire = radio()
+    populate(app)
+    app.handle(replace(status(""), decoding=True), NOW - timedelta(seconds=2), ENDPOINT)
+    for ms in (0, 150, 500, 900):
+        app.handle(None, NOW + timedelta(milliseconds=ms))
+    app.handle(replace(status(""), decoding=False), NOW + timedelta(milliseconds=1100), ENDPOINT)
+    stats = app.session_diagnostic_snapshot()["cq_stats"]
+    assert stats["decode_ms"] == 1100 and stats["outcomes"] == ["Décodage en cours"]
+    assert 26 not in commands(wire)
+    assert not app.cq.diagnostics(NOW + timedelta(minutes=5), True)["outcomes"]
+
+
+@pytest.mark.parametrize("rule", ["EA*", "DXCC:EA8", "DXCC:Canary Islands", "CONT:AF"])
+def test_advanced_exclusions_preserve_direction_and_block_remote(rule):
+    from wsjtx_autopilot.engine.dxcc import PrefixDxccResolver
+    scorer = CandidateScorer(ScoringPreferences(do_not_call={rule}), PrefixDxccResolver())
+    assert not scorer.dx_remote_allowed("EA8ABC", NOW)
+    assert not scorer.evaluate(event("CQ EA8ABC IL18"), CandidateKind.CQ).accepted
+    assert scorer.evaluate(event("F4NJU EA8ABC IL18"), CandidateKind.DIRECT_CALLER).accepted
+    assert scorer.dx_remote_allowed("F5ABC", NOW)
+
+
+def test_suffix_and_continent_exclusions():
+    from wsjtx_autopilot.engine.scoring import valid_exclusion
+    scorer = CandidateScorer(ScoringPreferences(blacklist={"*/R"}))
+    assert not scorer.dx_remote_allowed("F5ABC/R", NOW)
+    assert scorer.excluded("F5ABC/R", incoming=True)
+    assert not scorer.excluded("F5ABC/P", incoming=True)
+    assert all(valid_exclusion(k) for k in ("F5ABC", "RA*", "*/R", "CONT:AF", "DXCC:CANARY ISLANDS"))
+    assert not any(valid_exclusion(k) for k in ("*", "CONT:XX", "DXCC:", "F*ABC", "*/"))
+
+
+@pytest.mark.parametrize("kind", ["rare", "dxcc"])
+def test_exclusion_prevents_spot_retune(kind, monkeypatch):
+    monkeypatch.setattr("wsjtx_autopilot.runtime_support.hunt.mqtt_path_probability", lambda *_: 85)
+    app, wire = radio("mix")
+    app.config = replace(app.config, allowed_auto_hop_bands=("20m", "15m"))
+    populate(app, "K1ABC ON4ABC -08")
+    _spot_on_15m(app, kind)
+    app.engine._scorer = CandidateScorer(ScoringPreferences(do_not_call={"TM*"}))
+    app.handle(None, NOW)
+    assert app._pending_dial_frequency is None and 20 not in commands(wire)
+
+
+def test_mix_saved_and_secondary_blocked(tmp_path):
+    store = SettingsStore(tmp_path / "settings.json")
+    store.save(UserSettings(cq_mode="mix"))
+    assert store.load().cq_mode == "mix"
+    app, wire = radio("mix")
+    app.handle(replace(status(""), dial_frequency=14_090_000), NOW, ENDPOINT)
+    assert not app.arm_control() and 26 not in commands(wire)

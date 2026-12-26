@@ -153,7 +153,7 @@ class UserSettings:
             self.selection_strategy = "score"
         if type(self.minimum_distance_km) is not int or not 0 <= self.minimum_distance_km <= 20016:
             self.minimum_distance_km = 0
-        if self.cq_mode not in ("off", "cq", "alternate"):
+        if self.cq_mode not in ("off", "cq", "alternate", "mix"):
             self.cq_mode = "off"
         self.cq_free_audio = self.cq_free_audio is True
         self.blacklist = {value.strip().upper() for value in self.blacklist if value.strip()}

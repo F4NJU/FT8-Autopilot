@@ -106,7 +106,7 @@ class WsjtxUdpControl:
                                     and packet.dial_frequency in PRIMARY_FT8_DIALS.values() else None)
         if isinstance(packet, HeartbeatPacket):
             session.ap1_controls_available = "AP1" in packet.revision.upper()
-            session.cq_available = (packet.revision.upper().endswith("AP1-CQ1")
+            session.cq_available = (packet.revision.upper().endswith(("AP1-CQ1", "AP1-CQ1-R1"))
                                     and endpoint[0] in ("127.0.0.1", "::1"))
         if isinstance(packet, ClearPacket):
             session.clear_epoch += 1

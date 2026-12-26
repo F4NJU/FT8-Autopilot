@@ -1,4 +1,8 @@
-# WSJT-X AP1-CQ1 · 25 décembre 2026
+# WSJT-X AP1-CQ1-R1 · 26 décembre 2026
+
+Le correctif R1 permet à **Quick Call** de traiter une réponse FT8 ou FT4 standard adressée à votre indicatif, même quand **Hold Tx Freq** est décoché. Le message doit correspondre à un décodage local. La commande UDP Reply exige désormais la boucle locale et la bonne instance. Gardez **Quick Call** activé pour répondre automatiquement. Une commande envoyée ne garantit pas une émission.
+
+R1 lets **Quick Call** handle a standard FT8 or FT4 answer addressed to your callsign with **Hold Tx Freq** off. The message must match a local decode. UDP Reply now requires loopback and the correct instance. Keep **Quick Call** enabled for automatic replies. A command alone does not confirm transmission.
 
 **Version expérimentale.** Le compagnon AP1 v1.0 publié précédemment ne reconnaît pas le CQ automatique. Laissez le CQ automatique désactivé avec cette version. La variante CQ1 fournit son propre code source. Le bouton ⓘ du paquet CQ1 ouvre l’archive locale.
 
@@ -12,7 +16,7 @@ Use normal FT8, the first message tab, Monitor on and a standard Tx6 with callsi
 
 ## Fréquences principales / Primary dials
 
-Les modes CQ et alternance excluent toutes les fréquences secondaires. AP1 contrôle séparément cette liste pour la commande 26. Both CQ modes restrict operation to these primary FT8 dials. AP1 independently checks the same list for type 26.
+Les modes CQ, MIX et alternance excluent toutes les fréquences secondaires. AP1 contrôle séparément cette liste pour la commande 26. All three CQ modes restrict operation to these primary FT8 dials. AP1 independently checks the same list for type 26.
 
 | Bande / Band | MHz | Bande / Band | MHz |
 | --- | ---: | --- | ---: |
@@ -24,7 +28,7 @@ Les modes CQ et alternance excluent toutes les fréquences secondaires. AP1 cont
 
 ## UDP
 
-The heartbeat revision ends in `AP1-CQ1`. Standard WSJT-X header, schema 2 or 3, type 26, exact instance ID. Payload in network byte order.
+The heartbeat revision ends in `AP1-CQ1-R1`. Standard WSJT-X header, schema 2 or 3, type 26, exact instance ID. Payload in network byte order.
 
 | Field | Encoding |
 | --- | --- |
@@ -39,6 +43,6 @@ Loopback only. AutoPilot requests a single Tx6 at the start of an even or odd sl
 
 Unofficial WSJT-X Improved PLUS 3.2.0 derivative by F4NJU under GNU GPL v3. Original authors and terms are in the included AUTHORS and COPYING files. No warranty. The complete modified WSJT-X source is `wsjtx-ap1/AP1-CQ1-source.zip` in the bundle. The [additional inventory](AP1-CQ1.json) records the source and binary hashes. Other files retain the [base inventory](AP1-INVENTORY.json).
 
-To recreate the source tree separately, extract the [AP1 v1.0 source](https://github.com/F4NJU/WSJTX-AutoPilot-AP1/releases/download/v1.0/WSJTX-AutoPilot-AP1-v1.0-source.zip) and apply [ap1-cq1.patch](../packaging/ap1-cq1.patch) from its wsjtx-autopilot folder with `git apply --ignore-space-change ap1-cq1.patch`. Skip this step when building the bundled source.
+To recreate the source tree separately, extract the [AP1 v1.0 source](https://github.com/F4NJU/WSJTX-AutoPilot-AP1/releases/download/v1.0/WSJTX-AutoPilot-AP1-v1.0-source.zip) and apply [ap1-cq1.patch](../packaging/ap1-cq1.patch) from its wsjtx-autopilot folder with `git apply --ignore-space-change ap1-cq1.patch`. Then apply [the R1 patch](../packaging/ap1-cq1-r1.patch) with `git apply --ignore-space-change ap1-cq1-r1.patch`. Skip both steps when building the bundled source.
 
 Follow the [AP1 Windows build guide](https://github.com/F4NJU/WSJTX-AutoPilot-AP1/blob/v1.0/BUILD_AP1.md). This build uses MinGW64 GCC 16.2, Qt 5.15.19 and [Hamlib 4.7.2 x64](https://github.com/Hamlib/Hamlib/releases/download/4.7.2/hamlib-w64-4.7.2.zip). Set Hamlib_INCLUDE_DIR to the archive’s include directory and Hamlib_LIBRARY to lib/gcc/libhamlib.dll.a. Regenerate Qt moc files, rebuild wsjt_qt and wsjtx and place bin/libhamlib-4.dll beside wsjtx.exe. The DLL is replaceable. [Hamlib source](https://github.com/Hamlib/Hamlib/releases/download/4.7.2/hamlib-4.7.2.tar.gz) · [Credits and licenses](THIRD_PARTY.md).

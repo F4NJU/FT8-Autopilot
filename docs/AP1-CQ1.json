@@ -1,11 +1,11 @@
 {
   "base": "AP1-INVENTORY.json",
-  "revision": "260818-AP1-CQ1",
+  "revision": "260818-AP1-CQ1-R1",
   "hamlib_binary": "https://github.com/Hamlib/Hamlib/releases/download/4.7.2/hamlib-w64-4.7.2.zip",
   "hamlib_source": "https://github.com/Hamlib/Hamlib/releases/download/4.7.2/hamlib-4.7.2.tar.gz",
   "files": {
-    "bin/wsjtx.exe": "cc000d4c8350d9165015fde8b5df52806b77ea9c0c2b66d7e2475c5b23f1802e",
+    "bin/wsjtx.exe": "c5de74e4c4a3f22372a7fe453c8d370873437c296d256df5bff7b9bc151687ec",
     "bin/libhamlib-4.dll": "72f09e0bc1118c11ae0652612d58bd04ba620c4dcf2d4181d8dc39d4af60d28e",
-    "AP1-CQ1-source.zip": "eaa15a655d87db9a98e2c185bba8253f048d43d81ad76ed4dd7daf4ec2343e36"
+    "AP1-CQ1-source.zip": "17168986401131fb3259c4e9ce205c87f17da4ce7e8ea469d98e8db4d6b5bbdb"
   }
 }

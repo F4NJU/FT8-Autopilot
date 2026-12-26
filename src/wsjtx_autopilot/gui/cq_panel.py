@@ -17,6 +17,7 @@ from .instruments import symbol
 
 MODES = {
     "cq": ("CQ et appels directs", "station", "Un CQ toutes les 30 s au maximum. Seuls les appels directs reçoivent une réponse."),
+    "mix": ("MIX", "bands", "Répondre aux CQ locaux admissibles. Si aucun ne convient, appeler CQ."),
     "alternate": ("Alterner CQ et réponses", "bands", "Un cycle pour appeler CQ, le suivant pour répondre aux autres stations."),
 }
 
@@ -93,6 +94,10 @@ class CqPanel(QWidget):
             strip.addLayout(column, weight)
             self.values.append(value)
         root.addWidget(live, 1)
+        self.diagnostic = QLabel()
+        self.diagnostic.setObjectName("cqHint")
+        self.diagnostic.setWordWrap(True)
+        root.addWidget(self.diagnostic)
         self.automatic.toggled.connect(self._toggle_automatic)
         self.group.buttonClicked.connect(self.refresh)
         self.free_audio.toggled.connect(self.refresh)
@@ -164,6 +169,22 @@ class CqPanel(QWidget):
 
     def show_session(self, snapshot):
         state, tone, series, parity = self.values
+        stats = snapshot.get("cq_stats")
+        self.diagnostic.setVisible(bool(stats))
+        if stats:
+            outcomes = stats["outcomes"]
+            gaps = stats["gaps"]
+            delay = stats["decode_ms"]
+            latest = self.lang(outcomes[-1]) if outcomes else "—"
+            self.diagnostic.setText(self.lang(
+                "CQ confirmés sur 5 min · {}    Dernier créneau · {}\nPlages libres · {}    Fin du décodage · {}",
+                outcomes.count("TX confirmé"), latest, len(gaps), f"{delay:+d} ms" if delay is not None else "—"))
+            details = [self.lang("Plages estimées d’après les décodages locaux (Hz)")]
+            details.extend(f"{low}–{high}" for low, high in gaps)
+            if stats.get("margin") is not None:
+                details.append(self.lang("Meilleure marge · {} Hz", stats["margin"]))
+            details.extend(f"{self.lang(key)} × {outcomes.count(key)}" for key in dict.fromkeys(outcomes))
+            self.diagnostic.setToolTip("\n".join(details))
         if not snapshot.get("cq"):
             state.setText(self.lang("Désactivé" if self.saved[0] == "off" else "Désarmé"))
             for value in (tone, series, parity):

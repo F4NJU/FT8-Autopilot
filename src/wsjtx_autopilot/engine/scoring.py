@@ -1,3 +1,4 @@
+import re
 from dataclasses import dataclass, field
 from datetime import datetime
 
@@ -15,6 +16,15 @@ from .models import (
     WorkedCheck,
 )
 from .propagation import reply_path_probability
+
+
+def valid_exclusion(rule: str) -> bool:
+    if rule.startswith("DXCC:"):
+        value = rule[5:]
+        return bool(value.strip()) and "*" not in value and ":" not in value
+    if rule.startswith("CONT:"):
+        return rule[5:] in {"AF", "AN", "AS", "EU", "NA", "OC", "SA"}
+    return bool(re.fullmatch(r"[A-Z0-9]+(?:/[A-Z0-9]+)*\*?|\*/[A-Z0-9]+", rule))
 
 
 @dataclass(slots=True)
@@ -122,9 +132,31 @@ class CandidateScorer:
         entity = metadata.primary_prefix.strip().upper()
         return bool(entity and entity not in confirmed)
 
+    def excluded(self, call: str, *, incoming: bool, metadata: StationMetadata | None = None) -> str:
+        prefs = self.preferences
+        directional = prefs.ignore_incoming if incoming else prefs.do_not_call
+        if not (prefs.blacklist or directional):
+            return ""
+        call = call.strip().upper()
+        info = metadata or self.dxcc_resolver.resolve(call)
+        for rules, reason in ((prefs.blacklist, "blacklisted"),
+                              (directional, "incoming excluded" if incoming else "outgoing excluded")):
+            for rule in rules:
+                if rule == call or (rule.endswith("*") and len(rule) > 1 and call.startswith(rule[:-1])):
+                    return reason
+                if rule.startswith("*/") and len(rule) > 2 and call.endswith(rule[1:]):
+                    return reason
+                key, _, value = rule.partition(":")
+                if not value or value == "UNKNOWN":
+                    continue
+                if key == "DXCC" and value in (info.primary_prefix.upper(), info.dxcc_entity.upper(), info.country_name.upper()):
+                    return reason
+                if key == "CONT" and value == info.continent.upper():
+                    return reason
+        return ""
+
     def dx_remote_allowed(self, call, now):
-        return (call not in self.preferences.blacklist and call not in self.preferences.do_not_call
-                and self._ignored_until.get(call, now) <= now)
+        return not self.excluded(call, incoming=False) and self._ignored_until.get(call, now) <= now
 
     def grid_distance(self, event: DecodeEvent) -> int | None:
         local = grid_to_location(self.preferences.local_grid)
@@ -158,13 +190,10 @@ class CandidateScorer:
             if (evaluated_at or event.observed_at) < ignored_until:
                 return ScoringResult(False, f"ignored until {ignored_until.isoformat()}", metadata, empty)
             del self._ignored_until[station]
-        if station in self.preferences.blacklist:
-            return ScoringResult(False, "blacklisted", metadata, empty)
-        if kind is CandidateKind.DIRECT_CALLER and station in self.preferences.ignore_incoming:
-            return ScoringResult(False, "incoming excluded", metadata, empty)
+        exclusion = self.excluded(station, incoming=kind is CandidateKind.DIRECT_CALLER, metadata=metadata)
+        if exclusion:
+            return ScoringResult(False, exclusion, metadata, empty)
         if kind is CandidateKind.CQ:
-            if station in self.preferences.do_not_call:
-                return ScoringResult(False, "outgoing excluded", metadata, empty)
             if self.preferences.minimum_distance_km:
                 km = self.grid_distance(event)
                 if km is None or km < self.preferences.minimum_distance_km:

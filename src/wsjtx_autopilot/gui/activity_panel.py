@@ -60,7 +60,8 @@ class ActivityPanelMixin:
         heading.addStretch()
         self.priority_chip = QPushButton()
         self.priority_chip.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self.priority_chip.clicked.connect(lambda: self.priority_requested.emit(""))
+        self._priority_calls = ()
+        self.priority_chip.clicked.connect(self._manage_priorities)
         self.priority_chip.hide()
         heading.addWidget(self.priority_chip)
         layout.addLayout(heading)
@@ -76,14 +77,34 @@ class ActivityPanelMixin:
         station = parsed.sender
         menu = QMenu(self.activity)
         menu.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
-        action = menu.addAction(self.language("Priorité temporaire · {}", station))
+        label = "Retirer · {}" if station in self._priority_calls else "Priorité temporaire · {}"
+        action = menu.addAction(self.language(label, station))
         action.triggered.connect(lambda: self.priority_requested.emit(station))
         menu.popup(self.activity.viewport().mapToGlobal(point))
 
+    def _manage_priorities(self):
+        if len(self._priority_calls) <= 1:
+            self.priority_requested.emit("")
+            return
+        menu = QMenu(self.priority_chip)
+        menu.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        for call in self._priority_calls:
+            action = menu.addAction(self.language("Retirer · {}", call))
+            action.triggered.connect(lambda checked=False, station=call: self.priority_requested.emit(station))
+        menu.addSeparator()
+        menu.addAction(self.language("Tout retirer")).triggered.connect(lambda: self.priority_requested.emit(""))
+        menu.popup(self.priority_chip.mapToGlobal(self.priority_chip.rect().bottomLeft()))
+
     def _show_session_actions(self, priority, stopping):
-        self.priority_chip.setVisible(bool(priority))
-        self.priority_chip.setText(self.language("Priorité · {}  ×", priority))
-        self.priority_chip.setToolTip(self.language("Retirer la priorité temporaire"))
+        calls = (priority,) if isinstance(priority, str) and priority else tuple(priority)
+        self._priority_calls = calls
+        self.priority_chip.setVisible(bool(calls))
+        if len(calls) > 1:
+            self.priority_chip.setText(self.language("Priorités · {} +{} ▾", calls[0], len(calls) - 1))
+            self.priority_chip.setToolTip(" → ".join(calls))
+        elif calls:
+            self.priority_chip.setText(self.language("Priorité · {}  ×", calls[0]))
+            self.priority_chip.setToolTip(self.language("Retirer la priorité temporaire"))
         self.stop_after_button.setChecked(bool(stopping))
         self.stop_after_button.setText(self.language("Annuler l’arrêt" if stopping else "Arrêter après ce QSO"))
         self.stop_after_button.setToolTip(self.language(
