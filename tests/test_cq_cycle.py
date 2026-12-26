@@ -5,6 +5,7 @@ from datetime import timedelta
 
 import pytest
 from test_control import ENDPOINT, NOW, FakeTransport, qso_logged
+from test_hunt import target
 from test_runtime import decode, status
 from test_scoring import event
 
@@ -14,7 +15,7 @@ from wsjtx_autopilot.engine.cq_cycle import CqCycle, audio_channel
 from wsjtx_autopilot.engine.decision import DecisionEngine
 from wsjtx_autopilot.engine.models import CandidateKind
 from wsjtx_autopilot.engine.scoring import CandidateScorer, ScoringPreferences
-from wsjtx_autopilot.runtime import AutopilotRuntime, SessionDiagnostics
+from wsjtx_autopilot.runtime import AutopilotRuntime, HuntRemoteSpot, SessionDiagnostics
 from wsjtx_autopilot.wsjtx.models import HeartbeatPacket, PacketHeader
 from wsjtx_autopilot.wsjtx.protocol import MAGIC, ProtocolError, serialize_cq_once
 
@@ -333,6 +334,84 @@ def test_direct_precedes_cq():
     app.handle(decode("F4NJU S51DD -10", -10, 1700), NOW - timedelta(milliseconds=500), ENDPOINT)
     app.handle(None, NOW)
     assert 26 not in commands(wire) and 4 in commands(wire)
+
+
+def _spot_on_15m(app, kind):
+    spot = HuntRemoteSpot("TM85VGC", "15m", NOW, 21_075_900, transmitter_grid="IO91AA", receiver_grid="JN28AA")
+    if kind == "rare":
+        app.set_reply_rare_targets((target("TM85VGC", "15m"),))
+        app.set_remote_hunt_enabled(True)
+        assert app.note_hunt_remote_spot(spot)
+    else:
+        app.set_unconfirmed_dxcc_follow_enabled(True)
+        assert app.note_unconfirmed_dxcc_remote_spot(spot)
+
+
+@pytest.mark.parametrize("kind", ["rare", "dxcc"])
+@pytest.mark.parametrize("mode", ["cq", "alternate", "off"])
+def test_passive_spots_never_retune_cq_only(mode, kind, monkeypatch):
+    monkeypatch.setattr("wsjtx_autopilot.runtime_support.hunt.mqtt_path_probability", lambda *_: 85)
+    app, wire = radio(mode=mode)
+    app.config = replace(app.config, allowed_auto_hop_bands=("20m", "15m"))
+    assert app.arm_control()
+    app.handle(HeartbeatPacket(PacketHeader(2, 0, "WSJT-X"), 3, "3.2.0", "260818-AP1-CQ1"),
+               NOW - timedelta(seconds=2), ENDPOINT)
+    app.handle(replace(status(""), decoding=False), NOW - timedelta(seconds=1), ENDPOINT)
+    _spot_on_15m(app, kind)
+    app.handle(None, NOW + timedelta(seconds=1))
+    if mode != "cq":
+        assert app._pending_dial_frequency.frequency_hz == 21_074_000
+        return
+    assert app._pending_dial_frequency is None and not app._unconfirmed_dxcc_target
+    assert not set(commands(wire)) & {4, 20, 26}
+    app.handle(decode("F4NJU TM85VGC -08", -8, 1600), NOW + timedelta(seconds=2), ENDPOINT)
+    app.handle(None, NOW + timedelta(seconds=3))
+    assert 4 in commands(wire) and 20 not in commands(wire)
+
+
+def test_cq_only_does_not_call_a_prioritized_spotted_station():
+    app, wire = radio()
+    app.config = replace(app.config, allowed_auto_hop_bands=("20m", "15m"))
+    populate(app)
+    app.engine.session_priority = "TM85VGC"
+    app.set_reply_rare_targets((target("TM85VGC", "20m"),))
+    app.set_remote_hunt_enabled(True)
+    assert app.note_hunt_remote_spot(HuntRemoteSpot("TM85VGC", "20m", NOW))
+    app.handle(decode("CQ TM85VGC JN18", -10, 1600), NOW - timedelta(milliseconds=500), ENDPOINT)
+    app.handle(None, NOW)
+    assert 4 not in commands(wire) and 26 in commands(wire)
+
+
+def test_explicit_dx_hunt_suspends_cq_and_stopping_it_restores_direct_only():
+    app, wire = radio()
+    app.config = replace(app.config, allowed_auto_hop_bands=("20m", "15m"))
+    populate(app)
+    app.engine.dx.configure(True, "TM85VGC", "personal,dxcc,special")
+    assert app.note_dx_spot(HuntRemoteSpot("TM85VGC", "15m", NOW), NOW)
+    app.handle(None, NOW)
+    assert app._pending_dial_frequency.source == "dx"
+    assert 26 not in commands(wire)
+    app.handle(replace(status(""), dial_frequency=21_074_000, decoding=False), NOW + timedelta(seconds=1), ENDPOINT)
+    app.engine.dx.configure(False, "", "personal,dxcc,special")
+    app.set_reply_rare_targets((target("TM85VGC", "20m"),))
+    app.set_remote_hunt_enabled(True)
+    assert app.note_hunt_remote_spot(HuntRemoteSpot("TM85VGC", "20m", NOW + timedelta(seconds=2)))
+    app.handle(None, NOW + timedelta(seconds=3))
+    assert app._pending_dial_frequency is None and app._cq_turn(NOW + timedelta(seconds=3))
+
+
+def test_cq_only_keeps_scheduled_rotation_when_a_spot_is_pending():
+    app, wire = radio()
+    app.config = replace(app.config, allowed_auto_hop_bands=("20m", "40m", "15m"),
+                         forced_band_hopping_enabled=True, forced_band_hop_bands=("20m", "40m"),
+                         forced_band_hop_interval_minutes=20, propagation_band_filter_enabled=False)
+    populate(app)
+    _spot_on_15m(app, "rare")
+    app._start_forced_band_hop_dwell("20m", NOW - timedelta(minutes=20))
+    app.handle(None, NOW)
+    assert app._pending_dial_frequency.source == "forced"
+    assert app._pending_dial_frequency.frequency_hz == 7_074_000
+    assert 26 not in commands(wire)
 
 
 def test_alternate_reserves_only_cq_sequence():

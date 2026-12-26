@@ -316,7 +316,7 @@ class HuntMixin:
         A remote spot can only select an RX band; candidate creation and every
         transmission still require a local WSJT-X Decode.
         """
-        if not self._remote_hunt_enabled or not self._reply_rare_targets:
+        if self._cq_direct_only or not self._remote_hunt_enabled or not self._reply_rare_targets:
             return
         targets = {target.callsign: target for target in self._reply_rare_targets}
         candidates = [
@@ -359,7 +359,7 @@ class HuntMixin:
             and self._band_frequency(spot.band, "FT8") is not None
         }
         self._unconfirmed_dxcc_remote_spots = eligible
-        if not eligible or not self._forced_band_hop_safe():
+        if self._cq_direct_only or not eligible or not self._forced_band_hop_safe():
             return
         dwell = timedelta(seconds=self.config.adaptive_opportunity_quiet_seconds)
         current_spot = eligible.get(self._unconfirmed_dxcc_target)

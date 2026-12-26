@@ -964,7 +964,7 @@ class AutopilotRuntime(
                 LOGGER.info("[BAND-HOP] Resuming Autopilot on %s", self._band_resume_band)
                 self._band_resume_band = None
             self._band_resume_at = None
-            direct_only = self._cq_turn(now)
+            direct_only = self._cq_direct_only or self._cq_turn(now)
             action = self.engine.decide(now, direct_only=True) if direct_only else self.engine.decide(now)
             if action is None and direct_only and packet is None:
                 self._try_cq(now)
@@ -991,15 +991,19 @@ class AutopilotRuntime(
         self.engine.invalidate_instance_decodes(self.status.instance_id)
         self.fail_safe_disarm("cq_not_primary_ft8", "cq_frequency_guard")
 
+    @property
+    def _cq_direct_only(self) -> bool:
+        """A user-started hunt takes over. Background spots never do."""
+        return (self.config.autocq_enabled and self.config.cq_mode == "cq"
+                and not self._hunt_active and not self.engine.dx.running)
+
     def _cq_turn(self, now: datetime) -> bool:
         if (not self.config.autocq_enabled or self.config.cq_mode not in ("cq", "alternate")
                 or self._hunt_active or self.engine.dx.active or self.status.mode != "FT8"):
             return False
-        if self.engine.dx_local_priority(now):
-            return False
-        if self.config.cq_mode == "cq":
+        if self._cq_direct_only:
             return True
-        return self.cq.reserves_alternate(now.timestamp())
+        return not self.engine.dx_local_priority(now) and self.cq.reserves_alternate(now.timestamp())
 
     def _try_cq(self, now: datetime) -> None:
         stamp = now.timestamp()
@@ -1012,7 +1016,7 @@ class AutopilotRuntime(
                 or self._hamlib_swr_fault_latched or self._swr_recovery or self._pending_watchdog_halt
                 or self._last_heartbeat_at is None or not 0 <= (now - self._last_heartbeat_at).total_seconds() <= 35
                 or self._outside_rotation_window(now) or self.engine.direct_waiting(now)
-                or self.engine.dx_local_priority(now) or self._rotation_settling(now)):
+                or self._rotation_settling(now)):
             return
         status = self.cq.status
         if (not status or status.mode != "FT8" or status.tx_mode != "FT8" or status.special_operation_mode
