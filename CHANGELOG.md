@@ -2,6 +2,13 @@
 
 ## À paraître
 
+### Apprentissage des profils du FTX-1 · v1.0.35
+
+- À l’armement et lors des changements de bande, un profil absent peut être appris avec AP1, Hamlib, la protection ROS et la régulation ALC. Les profils existants restent prioritaires.
+- Le niveau initial est atténué et confirmé en réception. L’apprentissage utilise uniquement le trafic normal. L’interface indique le profil provisoire et les bandes écartées.
+- Les corrections provisoires restent en mémoire jusqu’à validation de la puissance, de l’ALC, du ROS et du PTT. Si les mesures sont incohérentes, la rotation reprend sur une autre bande après retour en réception confirmé. Les sécurités du poste restent prioritaires.
+- Essai station à faire sous surveillance — passer du 15 m au 10 m sans profil, vérifier le niveau provisoire, les mesures en émission puis le profil enregistré et son rappel au passage suivant.
+
 ### Réponses au CQ et sélection des stations · v1.0.34
 
 - Correction des réponses directes après un CQ confirmé. Un appel frais dans la période suivante peut lever le délai lié à une station précédemment occupée. Les blocages consécutifs à un abandon et les conflits de la même période restent actifs.

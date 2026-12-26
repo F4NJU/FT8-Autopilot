@@ -1,6 +1,12 @@
 """English translations for the French UI. Values and protocol tokens are never translated."""
 
 ENGLISH = {
+    "Sans profil, AutoPilot apprend pendant le trafic normal avec AP1, Hamlib, l’ALC et la protection ROS.": "If a profile is missing, AutoPilot learns during normal operation with AP1, Hamlib, ALC and SWR protection.",
+    "Apprentissage ALC arrêté · vérifier le poste et AP1": "ALC learning stopped · check the rig and AP1",
+    "Apprentissage ALC · {} · confirmation AP1": "ALC learning · {} · waiting for AP1",
+    "Apprentissage ALC · {} · profil provisoire": "ALC learning · {} · provisional profile",
+    "ALC · bandes écartées · {}": "ALC · skipped bands · {}",
+    "Apprentissage impossible. Vérifie AP1, le PTT et les mesures Hamlib.": "Cannot learn the profile. Check AP1, PTT and Hamlib readings.",
     "Meilleure marge · {} Hz": "Best clearance · {} Hz",
     "Exclusion invalide. Exemples possibles · F4ABC, DL*, */R, DXCC:EA8, CONT:NA": "Invalid exclusion. Examples · F4ABC, DL*, */R, DXCC:EA8, CONT:NA",
     "MIX": "MIX",

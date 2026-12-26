@@ -64,7 +64,7 @@ class BandTransitionMixin:
 
     def _prepare_arm_profile(self) -> bool:
         drive = self.ftx1_band_drive
-        if not self.config.ftx1_auto_apply_band_profiles or drive is None or not drive.profiles:
+        if not self.config.ftx1_auto_apply_band_profiles or drive is None:
             return True
         dial = self.status.dial_frequency
         band = BandResolver().resolve(dial) if dial else None
@@ -74,7 +74,11 @@ class BandTransitionMixin:
         if band in self._swr_excluded_bands:
             return self._reject_arm_profile("excluded band")
         if band not in drive.profiles:
-            return True
+            if not self._learning_enabled(band):
+                return True
+            now = self._last_runtime_at or datetime.now(timezone.utc)
+            pending = PendingDialFrequency(self.status.instance_id, dial, band, now, None, "arm")
+            return self._start_drive_trial(pending, now) or self._reject_arm_profile("learning unavailable")
         if not self.ap1_controls_available:
             return self._reject_arm_profile("AP1 unavailable")
         if not drive.apply_profile(band, self.current_tx_audio_attenuation, force_attenuation=True):
@@ -94,6 +98,7 @@ class BandTransitionMixin:
             "excluded band": "Bande exclue pour ROS élevé. Vérifie l’antenne ou choisis une autre bande.",
             "AP1 unavailable": "AP1 indisponible. Ouvre WSJT-X AP1 et vérifie les requêtes UDP.",
             "AP1 lost": "AP1 indisponible. Ouvre WSJT-X AP1 et vérifie les requêtes UDP.",
+            "learning unavailable": "Apprentissage impossible. Vérifie AP1, le PTT et les mesures Hamlib.",
             "profile unavailable or out of range": "Profil TX invalide. Vérifie les valeurs enregistrées pour cette bande.",
             "confirmation timeout": "Profil TX non confirmé. Vérifie l’atténuation dans AP1 avant de réarmer.",
             "station changed before confirmation": "Fréquence non confirmée. Compare le cadran du poste et WSJT-X avant de réarmer.",
@@ -266,7 +271,7 @@ class BandTransitionMixin:
             or not self.config.ftx1_auto_apply_band_profiles
         ):
             return
-        if band.lower() not in self.ftx1_band_drive.profiles:
+        if band.lower() not in self.ftx1_band_drive.profiles and not self._learning_enabled(band):
             LOGGER.info("[DRIVE] No saved drive profile for manually selected %s", band)
             return
         LOGGER.info("[DRIVE] Manual band change detected: restoring saved drive profile for %s", band)
@@ -287,6 +292,10 @@ class BandTransitionMixin:
         assert self.ftx1_band_drive is not None
         if pending.band.lower() not in self.ftx1_band_drive.profiles:
             self._pending_ftx1_band_change = None
+            if self._learning_enabled(pending.band):
+                if not self._start_drive_trial(pending, now):
+                    self._stop_drive_trial("cannot establish initial drive")
+                return
             if pending.source in ("forced", "dx"):
                 self._block_for_unready_band_drive(pending, "no saved destination drive profile")
                 return
@@ -351,6 +360,7 @@ class BandTransitionMixin:
                 self.last_qso_notice = f"SWR BAND EXCLUDED - resumed on {pending.band} without tune"
             self._band_resume_at = now + timedelta(seconds=period_seconds or 15)
             self._band_resume_band = pending.band
+            self._learn_after_swr_recovery(pending.band)
             LOGGER.info("[BAND] SWR recovery confirmed=%s without retune", pending.band)
             return
         if pending.source == "dx":
@@ -358,7 +368,7 @@ class BandTransitionMixin:
             self._band_resume_at = now + timedelta(seconds=period_seconds or 15)
             self._band_resume_band = pending.band
             return
-        if self._begin_atu100_tune_after_band_change(pending, now):
+        if not self._drive_trial and self._begin_atu100_tune_after_band_change(pending, now):
             return
         if pending.source == "forced":
             self._start_forced_band_hop_dwell(pending.band, now)

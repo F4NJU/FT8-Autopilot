@@ -270,6 +270,7 @@ class SwrRecoveryMixin:
             self._swr_recovery = None
             self._band_resume_at = now + timedelta(seconds=self.status.period or 15)
             self._band_resume_band = band
+            self._learn_after_swr_recovery(band)
             return
         self._fail_current_swr_band(now, detail)
 
@@ -311,7 +312,8 @@ class SwrRecoveryMixin:
     def _next_swr_recovery_band(self) -> str | None:
         allowed = tuple(dict.fromkeys(band.lower() for band in self.config.allowed_auto_hop_bands))
         for band in allowed:
-            if band not in self._swr_excluded_bands and self._band_frequency(band, self.status.mode or "FT8") is not None:
+            if (band not in self._swr_excluded_bands and band not in self._learning_excluded
+                    and self._band_frequency(band, self.status.mode or "FT8") is not None):
                 return band
         return None
 

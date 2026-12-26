@@ -134,12 +134,20 @@ class AdaptivePanelMixin:
             warnings = []
             if ftx1.get("ptt_unconfirmed"):
                 warnings.append(t("PTT non confirmé · Vérifier le retour en réception sur le poste"))
-            if ftx1.get("arm_pending") and changing_to:
+            if ftx1.get("learning_failed"):
+                warnings.append(t("Apprentissage ALC arrêté · vérifier le poste et AP1"))
+            elif ftx1.get("learning_band"):
+                label = ("Apprentissage ALC · {} · confirmation AP1" if ftx1.get("arm_pending")
+                         else "Apprentissage ALC · {} · profil provisoire")
+                warnings.append(t(label, ftx1["learning_band"]))
+            elif ftx1.get("arm_pending") and changing_to:
                 warnings.append(t("Armement en attente · Confirmation du QSY sur {}", changing_to))
             elif ftx1.get("arm_pending"):
                 warnings.append(t("Armement en attente · Confirmation du profil par AP1"))
             elif ftx1.get("arm_failed"):
                 warnings.append(t("Désarmé · Profil TX non confirmé. Vérifier AP1 et le niveau audio."))
+            if ftx1.get("learning_excluded"):
+                warnings.append(t("ALC · bandes écartées · {}", ", ".join(ftx1["learning_excluded"])))
             if ftx1.get("increase_blocked"):
                 warnings.append(t("Hausse audio bloquée · Vérifier le profil ALC de {}", current_band))
             elif ftx1.get("profile_warning"):

@@ -456,6 +456,9 @@ class SettingsTabsMixin:
         )
         form.addRow("Accordeur FTX-1 après défaut SWR", self.ftx1_tuner_path)
         form.addRow(self.ftx1_alc_control)
+        self.ftx1_auto_apply_band_profiles.setToolTip(
+            "Sans profil, AutoPilot apprend pendant le trafic normal avec AP1, Hamlib, l’ALC et la protection ROS."
+        )
         form.addRow(self.ftx1_auto_apply_band_profiles)
 
         form = page.group(

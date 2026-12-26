@@ -45,6 +45,7 @@ from wsjtx_autopilot.runtime_support.band_hop import BandHopMixin
 from wsjtx_autopilot.runtime_support.band_transitions import BandTransitionMixin
 from wsjtx_autopilot.runtime_support.constants import _tr_period_seconds
 from wsjtx_autopilot.runtime_support.decision import DecisionMixin
+from wsjtx_autopilot.runtime_support.drive_learning import DriveLearningMixin, DriveTrial
 from wsjtx_autopilot.runtime_support.frequencies import FrequencyPlanMixin
 from wsjtx_autopilot.runtime_support.hamlib_meters import HamlibMetersMixin
 from wsjtx_autopilot.runtime_support.hunt import HuntMixin
@@ -166,6 +167,7 @@ class AutopilotRuntime(
     HuntMixin,
     Atu100Mixin,
     HamlibMetersMixin,
+    DriveLearningMixin,
     BandHopMixin,
     WatchdogMixin,
     AttenuationMixin,
@@ -220,6 +222,10 @@ class AutopilotRuntime(
         self._hamlib_tx_started_at: datetime | None = None
         self._hamlib_tx_active = False
         self._blocked_alc_band: str | None = None
+        self._drive_trial: DriveTrial | None = None
+        self._learning_excluded: set[str] = set()
+        self._learning_failed = False
+        self._learning_skip_deadline: datetime | None = None
         self._alc_low_run = (None, 0)
         self._alc_floor: dict[tuple[str, str, float | None], int] = {}
         self._tx_initial_att: int | None = None
@@ -436,6 +442,12 @@ class AutopilotRuntime(
         self._hamlib_high_swr_samples = 0
 
     def _clear_session_actions(self) -> None:
+        if self._drive_trial:
+            self._pending_ftx1_profile_apply = None
+            self.invalidate_tx_audio_attenuation_state("end of drive trial")
+        self._drive_trial = None
+        self._learning_excluded.clear()
+        self._learning_skip_deadline = None
         if self.cq.pending_slot:
             self.control.halt_tx(self.status.instance_id, "cq_cancel")
         self.cq = CqCycle()
@@ -558,6 +570,7 @@ class AutopilotRuntime(
                 if self.config.autocq_enabled:
                     self.cq.start_band(self._last_runtime_at or datetime.now(timezone.utc))
                 self.profile_arm_error = False
+                self._learning_failed = False
                 self._clear_rotation_clock()
                 self._rotation_error = ""
                 if start_band and not self._start_on_ft8_band(start_band):
@@ -689,6 +702,8 @@ class AutopilotRuntime(
                 self._start_forced_band_hop_dwell(band, now)
         if self._swr_recovery is not None and not getattr(self.control, "armed", False):
             self.cancel_swr_recovery()
+        if not self._check_drive_trial(packet, now, endpoint):
+            return None
         if not self._check_arm_profile(packet, now, endpoint):
             return None
         dial = self._pending_dial_frequency
@@ -920,6 +935,9 @@ class AutopilotRuntime(
         self._expire_tx_audio_attenuation_request(now)
         self._query_tx_audio_attenuation_if_needed(self._attenuation_query_instance_id, now)
         self._complete_pending_ftx1_band_change(now)
+        if self._learning_skip_deadline:
+            self._resume_after_drive_failure(now)
+            return None
         if getattr(self.control, "profile_pending", False) or self.ptt_unconfirmed:
             return None
         self._run_pending_atu100_tune(now)
@@ -1455,6 +1473,7 @@ class AutopilotRuntime(
     def _trip_hamlib_swr(self, measured_swr: float, now: datetime) -> None:
         if self._hamlib_swr_fault_latched:
             return
+        self._drive_trial = None
         self._hamlib_swr_fault_latched = True
         reason = f"Hamlib SWR {measured_swr:.2f} >= {self.config.ftx1_swr_limit:.2f}"
         halted = self._halt_tx(self.status.instance_id or None, reason)

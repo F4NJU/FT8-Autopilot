@@ -85,8 +85,9 @@ class HuntMixin:
                 continue
             if (self.ftx1_band_drive is not None or self.config.ftx1_auto_apply_band_profiles) and (
                     not self.config.ftx1_auto_apply_band_profiles or self.ftx1_band_drive is None
-                    or spot.band not in self.ftx1_band_drive.profiles
-                    or self.ftx1_band_drive.anomalous(spot.band, self.ftx1_band_drive.profiles[spot.band].tx_audio_attenuation)
+                    or (spot.band not in self.ftx1_band_drive.profiles and not self._learning_enabled(spot.band))
+                    or (spot.band in self.ftx1_band_drive.profiles and self.ftx1_band_drive.anomalous(
+                        spot.band, self.ftx1_band_drive.profiles[spot.band].tx_audio_attenuation))
                     or not self.ap1_controls_available or self.current_tx_audio_attenuation is None):
                 dx.notice = ("profile", call, spot.band, spot.observed_at)
                 continue

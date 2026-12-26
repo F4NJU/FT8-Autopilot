@@ -26,9 +26,13 @@ class BandHopMixin:
         return window is None or in_window(window, now)
 
     def _window_profile_ready(self, band: str) -> bool:
+        if band in self._learning_excluded:
+            return False
         if not self._windows_active() or self.ftx1_band_drive is None:
             return True
-        return self.config.ftx1_auto_apply_band_profiles and band in self.ftx1_band_drive.profiles
+        return self.config.ftx1_auto_apply_band_profiles and (
+            band in self.ftx1_band_drive.profiles or self._learning_enabled(band)
+        )
 
     def _outside_rotation_window(self, now: datetime) -> bool:
         if not self._windows_active():

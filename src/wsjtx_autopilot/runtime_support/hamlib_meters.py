@@ -7,6 +7,7 @@ import math
 import statistics
 from datetime import datetime, timedelta
 
+from wsjtx_autopilot.ftx1 import MAX_ATT_DEVIATION
 from wsjtx_autopilot.tx_diagnostics import (
     POWER_HIGH,
     POWER_LOW,
@@ -57,6 +58,8 @@ class HamlibMetersMixin:
             self._hamlib_drive_samples.clear()
             self._tx_ptt.clear()
             self._tx_initial_att = self.current_tx_audio_attenuation
+            if self._drive_trial:
+                self._drive_trial.samples.clear()
             self._next_ptt_sample = self._hamlib_next_meter_at
             self._hamlib_high_swr_samples = 0
             read_requested_power = getattr(controller.cat, "read_requested_power_watts", None)
@@ -90,6 +93,9 @@ class HamlibMetersMixin:
         if (self._tx_dial and rf_valid_for_swr and math.isfinite(float(power)) and swr is not None
                 and math.isfinite(float(swr)) and float(swr) >= 1 and self.last_hamlib_swr_protection == "numeric"):
             self._tx_readings.append((now, float(swr), float(power)))
+            if (self._drive_trial and float(swr) < self.config.ftx1_swr_limit and float(power) >= 1
+                    and alc is not None and math.isfinite(float(alc)) and 0 <= float(alc) <= 1):
+                self._drive_trial.samples.append((float(power), float(alc)))
         if (
             self.config.ftx1_swr_protection_enabled
             and rf_valid_for_swr
@@ -131,6 +137,20 @@ class HamlibMetersMixin:
             LOGGER.warning("[HAMLIB] All %d TX readings report 0 W. Holding drive and disarming", len(readings))
             self.fail_safe_disarm("zero_power_readings", "HamlibMetersMixin._finish_hamlib_alc_period")
             return
+        trial = self._drive_trial
+        if trial:
+            target = self.last_hamlib_requested_power_watts
+            if (self._tx_dial != trial.dial or self._tx_initial_att != trial.expected
+                    or self.current_tx_audio_attenuation != trial.expected or self.status.mode != trial.mode):
+                self._stop_drive_trial("TX context changed")
+                return
+            coherent = len(trial.samples)
+            if (not target or not math.isfinite(target) or target <= 0 or True not in self._tx_ptt
+                    or self.last_tx_diagnosis.contradictory or coherent < 3 or coherent * 2 <= len(readings)
+                    or not self.last_tx_measurement or self.last_tx_measurement[3] >= self.config.ftx1_swr_limit
+                    or any(a is not None and (not math.isfinite(a) or not 0 <= a <= 1) for _, a in readings)):
+                self._skip_drive_trial("inconsistent TX measurements")
+                return
         # A PTT edge can give an isolated zero. Require a majority of usable, simultaneous readings.
         if self.last_tx_diagnosis.contradictory:
             LOGGER.warning("[HAMLIB] Holding drive: inconsistent PTT and power readings")
@@ -138,7 +158,7 @@ class HamlibMetersMixin:
         if self.last_tx_measurement and self.last_tx_measurement[3] >= self.config.ftx1_swr_limit:
             LOGGER.warning("[HAMLIB] Holding drive: SWR peak above limit")
             return
-        valid = valid_pairs(readings)
+        valid = trial.samples if trial else valid_pairs(readings)
         if len(valid) < 2 or len(valid) * 2 <= len(readings):
             LOGGER.info("[HAMLIB] Holding drive: usable TX samples=%d/%d", len(valid), len(readings))
             return
@@ -190,6 +210,9 @@ class HamlibMetersMixin:
                     and measured <= self.config.ftx1_alc_maximum and not self.last_tx_diagnosis.warning
                     and not drive.anomalous(band, current)):
                 drive.update_profile_attenuation(band, current, validated=True)
+                if trial:
+                    self._drive_trial = None
+                    LOGGER.info("[DRIVE] Validated automatic profile %s ATT=%d", band, current)
                 if self._blocked_alc_band == band:
                     self._blocked_alc_band = None
                 if current < self._alc_floor.get(context, -1):
@@ -229,11 +252,16 @@ class HamlibMetersMixin:
                         self.last_tx_diagnosis.details, False,
                     )
                 return
+            if trial and trial.initial - requested >= MAX_ATT_DEVIATION:
+                self._skip_drive_trial("learning drive limit")
+                return
             direction = "increase drive (ALC fallback)" if power_ratio is None else "increase drive (PO below requested power)"
         if requested > current:
             # Do not walk straight back to a known overloaded setting on this band.
             self._alc_floor[context] = max(current + 1, self._alc_floor.get(context, 0))
         if requested == current:
+            if trial:
+                self._skip_drive_trial("attenuation limit")
             LOGGER.warning("[HAMLIB] ALC correction reached attenuation limit value=%d", current)
             return
         LOGGER.info(
@@ -250,4 +278,9 @@ class HamlibMetersMixin:
         )
         # Persist protective cuts on ACK. A gain increase must first prove itself on air.
         if self.set_tx_audio_attenuation_confirmed(requested):
-            self._pending_alc_profile_band = band if requested > current else None
+            self._pending_alc_profile_band = band if requested > current and not trial else None
+            if trial:
+                trial.expected = requested
+                self._tx_audio_attenuation_deadline = self._last_runtime_at + timedelta(seconds=2)
+        elif trial:
+            self._stop_drive_trial("AP1 correction unavailable")
