@@ -4,6 +4,7 @@
 
 ### CQ et choix du TX DF
 
+- L’onglet **CQ** de la fenêtre principale regroupe le mode de trafic et la recherche du TX DF, auparavant dans les préférences de réponse. Les choix enregistrés sont conservés. Une fois armé, les commandes sont verrouillées et le suivi affiche l’état, le dernier TX DF, la série et la prochaine parité.
 - En **CQ et appels directs**, les spots PSK Reporter des indicatifs rares et des DXCC non confirmés restent informatifs. Ils ne détournent plus la rotation. Une priorité temporaire ne déclenche plus de réponse au CQ d’une autre station. Les appels directs restent acceptés.
 - Après trois CQ sans réponse, AutoPilot écoute pendant 30 s après la fin du dernier créneau TX et change de parité. Une réponse directe admissible remet le compteur à zéro et annule la bascule. Le mode alterné conserve son cycle réservé aux réponses ordinaires.
 - Avant chaque CQ, il faut au moins deux périodes paires et deux impaires avec décodage fiable, dont la dernière période terminée. Une arrivée en cours de période ne suffit plus. L’historique de 120 s peut s’étendre à 135 s à la bascule.

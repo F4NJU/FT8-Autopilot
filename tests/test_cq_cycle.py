@@ -463,6 +463,8 @@ def test_two_parity_changes_with_only_actual_rx_slots_on_memory_transport(mode, 
         if app.cq.pending_slot:
             offsets.append(offset)
             assert app.cq.pending_slot == int(begin.timestamp())
+            attempts, odd = app.session_diagnostic_snapshot()["cq_series"]
+            assert attempts == (len(offsets) - 1) % 3 + 1 and odd == bool((len(offsets) // 3) % 2)
             rx = replace(rx, tx_df=app.cq.pending_audio)
             tx = replace(rx, transmitting=True, tx_enabled=True, tx_message="CQ F4NJU JN18")
             app.handle(tx, begin + timedelta(seconds=1), ENDPOINT)
@@ -564,11 +566,16 @@ def test_preview_features_are_translated_and_qrz_is_click_only(tmp_path, monkeyp
     ui = MainWindow(preview=True)
     opened = []
     monkeypatch.setattr("wsjtx_autopilot.gui.main_window.QDesktopServices.openUrl", lambda url: opened.append(url.toString()))
-    prefs = SettingsDialog(UserSettings(), ui)
+    prefs = SettingsDialog(UserSettings(cq_mode="alternate", cq_free_audio=True), ui)
     try:
-        assert not prefs.cq_free_audio.isEnabled()
-        prefs.cq_mode.setCurrentIndex(2)
-        prefs.cq_free_audio.click()
+        assert not hasattr(prefs, "cq_mode") and not hasattr(prefs, "cq_free_audio")
+        panel = ui.cq_panel
+        ui.operation_tabs.setCurrentWidget(panel)
+        assert not panel.free_audio.isEnabled()
+        panel.modes["alternate"].click()
+        panel.free_audio.click()
+        panel.apply.click()
+        assert ui._settings.cq_mode == "alternate" and ui._settings.cq_free_audio
         prefs.strategy.setCurrentIndex(2)
         prefs.min_km.setValue(3500)
         prefs.ignore_incoming.setText("on4abc")
@@ -577,10 +584,11 @@ def test_preview_features_are_translated_and_qrz_is_click_only(tmp_path, monkeyp
         assert saved.cq_mode == "alternate" and saved.cq_free_audio
         assert saved.selection_strategy == "distance" and saved.minimum_distance_km == 3500
         assert saved.do_not_call == {"DL1ABC", "EA1XYZ"} and saved.ignore_incoming == {"ON4ABC"}
-        ui.language.code = "en"
+        ui.language.choose("en")
         ui.language.apply(prefs)
         assert prefs.strategy.currentText() == "Farthest first"
-        assert prefs.cq_mode.currentText() == "Alternate CQ and replies"
+        assert panel.modes["alternate"].text() == "Alternate CQ and replies"
+        assert panel.selection == ("alternate", True) and not panel.dirty
         ui._show_session_diagnostics({"waiting": (("ON4ABC", 17, "20m", True),),
                                       "last_reports": (-14, -2), "report_count": 1, "report_delta": 12})
         assert "17 s" in ui.pending_direct_label.text() and "fresh decode" in ui.pending_direct_label.text()
@@ -593,6 +601,66 @@ def test_preview_features_are_translated_and_qrz_is_click_only(tmp_path, monkeyp
         assert ui.qrz_button.isHidden()
     finally:
         prefs.close()
+        ui.close()
+        qt.processEvents()
+
+
+def test_cq_main_tab_apply_cancel_restore_and_arming(tmp_path, monkeypatch):
+    from PySide6.QtWidgets import QApplication
+
+    from wsjtx_autopilot.gui.main_window import MainWindow
+
+    monkeypatch.setenv("APPDATA", str(tmp_path / "roaming"))
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local"))
+    qt = QApplication.instance() or QApplication([])
+    store = SettingsStore(tmp_path / "profile.json")
+    ui = MainWindow(store, preview=True)
+    panel = ui.cq_panel
+    restarts, arms = [], []
+    ui.apply_settings_requested.connect(restarts.append)
+    ui.arm_requested.connect(lambda: arms.append(True))
+    for name in ("_restart_special_refresh_timer", "_restart_wavelog_refresh_timer", "_refresh_special_calls",
+                 "_refresh_wavelog_lotw", "_reconcile_reply_pollers"):
+        monkeypatch.setattr(ui, name, lambda *_: None)
+    monkeypatch.setattr("wsjtx_autopilot.gui.main_window.set_file_log_level", lambda *_: None)
+    try:
+        ui.resize(820, 540)
+        ui.show()
+        ui.operation_tabs.setCurrentWidget(panel)
+        qt.processEvents()
+        assert ui.operation_tabs.tabText(ui.operation_tabs.currentIndex()) == "CQ"
+        assert not store.path.exists() and not panel.dirty
+        panel.modes["cq"].click()
+        panel.free_audio.click()
+        assert panel.selection == ("cq", True) and panel.dirty
+        ui.operation_tabs.setCurrentIndex(0)
+        ui._toggle_arm()
+        assert ui.operation_tabs.currentWidget() is panel and not arms
+        panel.cancel.click()
+        assert panel.selection == ("off", False) and not panel.dirty
+        ui._preview = False  # Exercise the real save path without a worker or radio.
+        panel.modes["cq"].click()
+        panel.free_audio.click()
+        panel.apply.click()
+        assert not panel.dirty and len(restarts) == 1
+        assert store.load().cq_mode == "cq" and store.load().cq_free_audio
+        assert ui.reply_mode_summary.text() == "CQ et appels directs"
+        ui._show_armed(True)
+        ui._show_session_diagnostics({"cq": ("CQ · pause", 2364), "cq_series": (3, True)})
+        assert [label.text() for label in panel.values] == ["CQ · pause", "2364 Hz", "3 / 3", "Impaire"]
+        panel.modes["off"].click()
+        assert not panel.free_audio.isEnabled() and not panel.apply.isEnabled()
+        assert panel.selection == ("cq", True)
+        ui.language.choose("en")
+        assert panel.values[-1].text() == "Odd" and panel.values[0].text() == "CQ · paused"
+        ui._show_armed(False)
+        ui._show_session_diagnostics({})
+        assert panel.values[0].text() == "Disarmed"
+        ui._apply_settings(replace(ui._settings, cq_mode="alternate"), restoring=True)
+        assert panel.selection == ("alternate", True) and not arms
+        assert not ui._armed and len(restarts) == 2
+    finally:
+        ui._preview = True
         ui.close()
         qt.processEvents()
 

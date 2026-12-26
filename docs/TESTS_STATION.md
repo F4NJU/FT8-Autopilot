@@ -2,7 +2,7 @@
 
 Les essais automatisés utilisent un poste simulé. Pour l’essai sur l’air, restez devant le poste, vérifiez l’antenne et la puissance, et gardez la commande de désarmement accessible. Arrêtez à la première anomalie. Ne débranchez rien en émission et ne provoquez pas de ROS élevé.
 
-## Priorité · Bande de départ · v1.0.31 en préparation
+## Priorité · Bande de départ · v1.0.32 en préparation
 
 - [ ] En réception, émission matériellement inhibée, partir de 21,074 MHz. Après la réouverture de la liaison, choisir **Départ → 20m**, cliquer une fois sur **Armer** et laisser WSJT-X renvoyer sa fréquence. Vérifier la cible 14,074 MHz dans la confirmation avec les réglages standard. Avant confirmation, aucun QSY ni armement.
 - [ ] Confirmer uniquement si la station est prête. Vérifier le cadran du poste et WSJT-X à 14,074 MHz puis le profil 20 m, sans accord automatique. Vérifier que le délai de rotation commence après la confirmation de fréquence, puis désarmer.
@@ -29,6 +29,8 @@ Les essais de la v1.0.24 ci-dessous restent à faire. Si un ROS élevé apparaî
 - [ ] **Carrés.** Saisir un champ et un carré dans la liste personnelle, par exemple `@JN` et `@IO91`. Vérifier que le locator de l’émetteur est utilisé et qu’aucun spot distant ne déclenche seul un appel.
 
 ## Sélection et CQ expérimental
+
+- [ ] **Onglet CQ de la fenêtre principale**, vérifier que le mode et la recherche audio précédents sont conservés et absents de Préférences → Réponses. Désarmé, vérifier Annuler, puis Appliquer et la persistance au redémarrage. Vérifier qu’ouvrir l’onglet ou changer de langue ne modifie pas le mode. Une fois armé, les réglages sont verrouillés. Comparer le dernier TX DF, le numéro de l’appel et la prochaine parité au journal.
 
 - [ ] **Spots en CQ et appels directs**, sans chasse active, simuler un spot PSK Reporter sur 15 m pendant l’écoute du 20 m. Tester un indicatif rare et un DXCC non confirmé, y compris quand le TX DF est occupé. Vérifier que le spot reste visible, sans QSY ni réponse à son CQ local, même avec une priorité temporaire. Vérifier qu’un appel direct admissible passe et que la rotation suit la bande prévue à l’échéance.
 - [ ] **Changement de mode**, vérifier que le suivi des spots reste disponible en Réponses uniquement et en alternance. Lancer une chasse manuelle, puis l’arrêter et vérifier le retour au mode CQ sans suivi automatique des spots.

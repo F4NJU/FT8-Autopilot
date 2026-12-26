@@ -227,15 +227,6 @@ class SettingsTabsMixin:
         self.exclude_worked_history.toggled.connect(self.dupe_policy.setDisabled)
         self.dupe_policy.setDisabled(self.exclude_worked_history.isChecked())
 
-        form = page.group("Appel CQ automatique", "CQ alternance fréquence audio TX FT8", folded=True)
-        self.cq_mode = _choice([("Réponses uniquement", "off"), ("CQ et appels directs", "cq"),
-                                ("Alterner CQ et réponses", "alternate")], s.cq_mode)
-        self.cq_free_audio = _check("Chercher une fréquence audio libre pour le CQ", s.cq_free_audio)
-        self.cq_mode.currentIndexChanged.connect(lambda: self.cq_free_audio.setEnabled(self.cq_mode.currentData() != "off"))
-        self.cq_free_audio.setEnabled(s.cq_mode != "off")
-        form.addRow("Trafic FT8", self.cq_mode)
-        form.addRow(self.cq_free_audio)
-        form.addRow(hint("AP1 compatible requis. Après trois CQ sans réponse, écoute pendant 30 s puis changement de parité."))
         form = page.group("Appels directs, signal et zones", "SNR dB DXCC continents score CQ distance km locator", folded=True)
         self.direct_policy = _choice(
             [

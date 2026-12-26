@@ -345,7 +345,13 @@ class AdaptiveMixin:
     def session_diagnostic_snapshot(self) -> dict[str, object]:
         result = self.session_diagnostics.snapshot()
         if self.config.autocq_enabled and getattr(self.control, "armed", False):
-            result["cq"] = (self.cq.notice, self.cq.pending_audio)
+            notice = self.cq.notice
+            if self._hunt_active or self.engine.dx.active:
+                notice = "CQ suspendu · chasse"
+            elif self._qso_in_progress():
+                notice = "CQ suspendu · QSO"
+            result["cq"] = (notice, self.cq.pending_audio)
+            result["cq_series"] = (self.cq.attempts, bool(self.cq.next_at % 30))
         if self._last_runtime_at:
             result["waiting"] = tuple(
                 (entry["callsign"], int(entry["age_seconds"]), entry["band"], entry["waiting_for_refresh"])

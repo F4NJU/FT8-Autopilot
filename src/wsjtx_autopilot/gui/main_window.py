@@ -1,6 +1,6 @@
 import logging
 from copy import deepcopy
-from dataclasses import fields
+from dataclasses import fields, replace
 from urllib.parse import quote
 
 from PySide6.QtCore import QEvent, Qt, QThread, QTimer, QUrl, Signal
@@ -37,6 +37,7 @@ from wsjtx_autopilot.worked.bands import BandResolver
 from .about import AboutDialog
 from .activity_panel import ActivityPanelMixin
 from .adaptive_panel import AdaptivePanelMixin
+from .cq_panel import CqPanel
 from .drive_profiles import ProfilesDialog
 from .dx import DxPanel
 from .hunt import HuntPanel, PskReporterMqttPoller, SpaceWeatherPoller, SpecialCallPoller, WavelogLotwPoller
@@ -478,16 +479,12 @@ class MainWindow(
             self.hunt_panel.target_requested.connect(self._start_target_hunt)
             self.hunt_panel.hunt_all_requested.connect(self._start_all_hunt)
             self.hunt_panel.stop_requested.connect(self.hunt_stop_requested.emit)
-        cq_page = QWidget()
-        cq_layout = QVBoxLayout(cq_page)
-        cq_message = QLabel("CQ — À VENIR")
-        cq_message.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        cq_message.setObjectName("comingSoon")
-        cq_layout.addWidget(cq_message, 1)
+        self.cq_panel = CqPanel(self._settings, self.language)
+        self.cq_panel.applied.connect(self._apply_cq)
         self.operation_tabs = QTabWidget()
         self.operation_tabs.addTab(reply_page, symbol("reply"), "Réponses")
         self.operation_tabs.addTab(self.dx_panel, symbol("hunt"), "Chasse DX")
-        self.operation_tabs.addTab(cq_page, symbol("station"), "CQ")
+        self.operation_tabs.addTab(self.cq_panel, symbol("station"), "CQ")
         self.operation_tabs.setCornerWidget(reply_options, Qt.Corner.TopRightCorner)
         self.operation_tabs.currentChanged.connect(lambda index: reply_options.setVisible(index == 0))
         layout.addWidget(self.operation_tabs, 1)
@@ -530,6 +527,8 @@ class MainWindow(
         self._translate_activity()
         self.hunt_panel.translate_activity()
         self.dx_panel.translate()
+        self.cq_panel.refresh()
+        self.cq_panel.show_session(self._last_session or {})
         if self._last_qso:
             self._display_contact(*self._last_qso)
         if self._available_update and self.update_button.property("available") and self.update_button.isEnabled():
@@ -626,6 +625,10 @@ class MainWindow(
         if self._start_wait.isActive():
             self._cancel_start_wait()
             return
+        if self.cq_panel.dirty:
+            self.operation_tabs.setCurrentWidget(self.cq_panel)
+            self.statusBar().showMessage("Appliquez ou annulez les changements du mode CQ avant d’armer.", 6000)
+            return
         band = self.start_band.currentData()
         if band and not self._dial_known:
             # Wait for the confirmation dialog, never queue an automatic ARM.
@@ -691,6 +694,19 @@ class MainWindow(
         dialog.raise_()
         dialog.activateWindow()
 
+    def _apply_cq(self, mode: str, free_audio: bool) -> None:
+        if self._armed or self._start_wait.isActive():
+            return
+        settings = replace(self._settings, cq_mode=mode, cq_free_audio=free_audio)
+        if self._preview:
+            self._settings = settings
+            self.cq_panel.load(settings)
+            self.cq_panel.show_session({})
+            self._populate_start_bands()
+            self._update_reply_mode_summary()
+            return
+        self._apply_settings(settings)
+
     def _edit_settings(self, page: str = "station") -> None:
         dialog = SettingsDialog(self._settings, self, self._ap1_available)
         if self._preview:
@@ -729,6 +745,9 @@ class MainWindow(
             self._cancel_start_wait()
         self._store.save(settings)
         self._settings = settings
+        if restoring or changed & {"cq_mode", "cq_free_audio"}:
+            self.cq_panel.load(settings)
+            self.cq_panel.show_session({})
         self._populate_start_bands()
         if changed & {"wavelog_api_url", "wavelog_api_token", "autolog_wave_profile", "local_callsign", "cty_dat_path"}:
             self.dx_panel.set_log(None)

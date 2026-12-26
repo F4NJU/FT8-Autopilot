@@ -255,8 +255,6 @@ class SettingsDialog(QDialog, SettingsTabsMixin):
             minimum_distance_km=self.min_km.value(),
             do_not_call=_csv_set(self.do_not_call.text()),
             ignore_incoming=_csv_set(self.ignore_incoming.text()),
-            cq_mode=self.cq_mode.currentData(),
-            cq_free_audio=self.cq_free_audio.isChecked(),
             blacklist=_csv_set(self.blacklist.text()),
             ignore_minutes=self.ignore_minutes.value(),
             cty_dat_path=self.cty_path.text().strip() or None,

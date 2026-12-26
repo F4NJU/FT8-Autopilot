@@ -182,6 +182,10 @@ class IntegrationPanelMixin:
 
     def _update_reply_mode_summary(self) -> None:
         enabled: list[str] = []
+        if self._settings.cq_mode != "off" and not self.dx_panel.running:
+            mode = "CQ et appels directs" if self._settings.cq_mode == "cq" else "Alterner CQ et réponses"
+            self.reply_mode_summary.setText(self.language(mode))
+            return
         if self.dx_panel.running:
             enabled.append("Chasse DX")
         elif self._settings.prioritize_special_calls_in_reply:

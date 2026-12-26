@@ -169,6 +169,7 @@ class ActivityPanelMixin:
 
     def _show_session_diagnostics(self, snapshot: dict[str, object]) -> None:
         self._last_session = snapshot
+        self.cq_panel.show_session(snapshot)
         selected = int(snapshot.get("candidates_selected", 0))
         sent = int(snapshot.get("replies_sent", 0))
         completed = int(snapshot.get("qso_completed", 0))
@@ -396,6 +397,7 @@ class ActivityPanelMixin:
         if armed:
             self._start_wait.stop()
         waiting = self._start_wait.isActive()
+        self.cq_panel.set_locked(armed or waiting)
         self.start_band.setEnabled(not armed and not waiting)
         self.start_row.setVisible(not armed)
         self.stop_after_button.setVisible(armed)
