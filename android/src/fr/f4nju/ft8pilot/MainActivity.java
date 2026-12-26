@@ -22,7 +22,8 @@ public final class MainActivity extends Activity {
     private final ExecutorService io=Executors.newSingleThreadExecutor();
     private final ExecutorService download=Executors.newSingleThreadExecutor();
     private final Runnable tick=()->request("state",state==null?"":state.optString("heartbeat"),"");
-    private boolean active,demo,busy,checking;
+    private boolean active,demo,busy,checking,polling;
+    private Runnable afterPoll;
     private int epoch;
     private long refreshed;
     private Updates available;
@@ -48,13 +49,13 @@ public final class MainActivity extends Activity {
         if(apk!=null && getPackageManager().canRequestPackageInstalls())offerInstall();
     }
     @Override public void onPause(){
-        active=false;main.removeCallbacks(tick);super.onPause();
+        active=false;afterPoll=null;main.removeCallbacks(tick);super.onPause();
     }
     @Override public void onDestroy(){
         epoch++;io.shutdownNow();download.shutdownNow();super.onDestroy();
     }
     void toast(String body){Toast.makeText(this,body,Toast.LENGTH_LONG).show();}
-    private void confirm(String title,String message,Runnable yes){
+    void confirm(String title,String message,Runnable yes){
         new AlertDialog.Builder(this).setTitle(title).setMessage(message)
             .setNegativeButton(android.R.string.cancel,null)
             .setPositiveButton(t("Confirmer","Confirm"),(d,n)->yes.run()).show();
@@ -79,7 +80,7 @@ public final class MainActivity extends Activity {
         }
         previous=j;
     }
-    private void request(String action,String value,String context){
+    void request(String action,String value,String context){
         if(!active||link==null||demo)return;
         if(!"state".equals(action) && (state==null || SystemClock.elapsedRealtime()-refreshed>3500
                 || !context.equals(state.optString("context")))){
@@ -87,7 +88,14 @@ public final class MainActivity extends Activity {
         }
         if(busy){
             if("state".equals(action)){main.removeCallbacks(tick);main.postDelayed(tick,250);}
-            else toast(t("Liaison occupée, réessayez.","Link busy. Try again."));
+            else if(polling&&afterPoll==null){
+                // Wait for this read only. Never resend a command or carry it over a disconnect.
+                long until=SystemClock.elapsedRealtime()+650;
+                afterPoll=()->{
+                    if(SystemClock.elapsedRealtime()<until)request(action,value,context);
+                    else toast(t("Délai dépassé, réessayez.","Timed out. Please try again."));
+                };
+            }else toast(t("Liaison occupée, réessayez.","Link busy. Try again."));
             return;
         }
         main.removeCallbacks(tick);
@@ -95,6 +103,7 @@ public final class MainActivity extends Activity {
         StationLink target=link;
         int generation=epoch;
         boolean poll="state".equals(action);
+        polling=poll;
         io.execute(()->{
             JSONObject response;
             try{response=target.send(action,value,context);}
@@ -102,7 +111,9 @@ public final class MainActivity extends Activity {
             final JSONObject r=response;
             main.post(()->{
                 if(generation!=epoch)return;
-                busy=false;
+                busy=polling=false;
+                Runnable next=afterPoll;
+                afterPoll=null;
                 if(!active)return;
                 if(r==null||"denied".equals(r.optString("error"))||"offline".equals(r.optString("error"))){
                     if(state!=null)alert(t("Liaison PC perdue. Vérifiez le poste.","PC link lost. Check your radio."),6);
@@ -120,7 +131,9 @@ public final class MainActivity extends Activity {
                 }else if(!"stop".equals(action)){
                     toast(t("Demande transmise. Vérifiez l’état du poste.","Request sent. Check the station status."));
                 }
-                main.postDelayed(tick,poll?(state==null?1800:950):120);
+                boolean measuring=state!=null&&state.optJSONObject("operation")!=null&&state.optJSONObject("operation").optBoolean("busy");
+                main.postDelayed(tick,poll?(state==null?1800:measuring?250:950):120);
+                if(next!=null&&poll&&r!=null&&!r.has("error"))next.run();
             });
         });
     }
@@ -196,11 +209,11 @@ public final class MainActivity extends Activity {
             .setNegativeButton(android.R.string.cancel,null).show();
     }
     void forget(){
-        if(demo){demo=false;ui.connection(false,false,t("Première connexion","First connection"));return;}
+        if(demo){demo=false;state=null;ui.connection(false,false,t("Première connexion","First connection"));return;}
         if(armed()){toast(t("Désarmez d’abord.","Disarm first."));return;}
         confirm(t("Oublier la station ?","Forget station?"),
             t("Révoquez aussi ce téléphone sur le PC avant de refaire l’association.","Revoke this phone on the PC before pairing again."),()->{
-                epoch++;busy=false;main.removeCallbacks(tick);StationLink.forget(this);
+                epoch++;busy=polling=false;afterPoll=null;main.removeCallbacks(tick);StationLink.forget(this);
                 link=null;state=previous=null;ui.connection(false,false,t("Station oubliée","Station forgotten"));
             });
     }
@@ -208,12 +221,21 @@ public final class MainActivity extends Activity {
     void priority(String call){
         if(state==null)return;
         String context=state.optString("context");
-        confirm(call,t("Modifier la priorité de cette station ?","Toggle priority for this station?"),()->request("priority",call,context));
+        new AlertDialog.Builder(this).setTitle(call)
+            .setPositiveButton(t("Modifier la priorité","Toggle priority"),(d,n)->request("priority",call,context))
+            .setNegativeButton(android.R.string.cancel,null)
+            .setNeutralButton(t("Ignorer ","Ignore ")+state.optInt("ignoreMinutes")+" min",(d,n)->request("ignore",call,context)).show();
     }
     void action(String key){
-        if(state==null||demo)return;
-        if("stop".equals(key)){emergency();return;}
-        if(SystemClock.elapsedRealtime()-refreshed>3500){toast(t("État trop ancien.","Stale station state."));return;}
+        if(state==null)return;
+        if(!demo&&"stop".equals(key)){emergency();return;}
+        if(!demo&&SystemClock.elapsedRealtime()-refreshed>3500){toast(t("État trop ancien.","Stale station state."));return;}
+        StationControls controls=new StationControls(this,state);
+        if("swr".equals(key)){controls.swr();return;}
+        if("qsy".equals(key)){controls.bands();return;}
+        if("rotation".equals(key)&&state.has("plan")){controls.plan();return;}
+        if(demo)return;
+        if("filters".equals(key)){controls.filters();return;}
         String context=state.optString("context");
         if("arm".equals(key)){
             String band=state.optString("start");
@@ -251,6 +273,7 @@ public final class MainActivity extends Activity {
     }
 
     private void emergency(){
+        afterPoll=null;
         StationLink target=link;
         new Thread(()->{
             boolean ok=false;
@@ -273,7 +296,11 @@ public final class MainActivity extends Activity {
             JSONArray list=new JSONArray();
             for(int i=0;i<24;i++)list.put(new JSONArray().put("14:16:00").put(i*11%31-23).put(420+i*89)
                 .put(new String[]{"CQ EA3XYZ JN11","F1ABC DL1ABC -09","CQ ON4XYZ JO20","W1ABC G0XYZ R-12"}[i%4]));
-            ui.render(j.put("decodes",list),true);
+            j.put("bands",new JSONArray(java.util.Arrays.asList("160m","80m","40m","30m","20m","17m","15m","12m","10m","6m")))
+                .put("plan",new JSONObject().put("auto",new JSONArray(java.util.Arrays.asList("20m","15m")))
+                    .put("timed",new JSONArray(java.util.Arrays.asList("40m","30m"))).put("minutes",15))
+                .put("limit",2).put("rig","FTX-1").put("protection",true);
+            state=j.put("decodes",list);ui.render(state,true);
         }catch(JSONException ignored){}
     }
 

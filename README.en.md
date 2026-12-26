@@ -12,6 +12,8 @@ The bundled engine is an unofficial fork of WSJT-X Improved PLUS. [Download the 
 
 ## Quick overview
 
+**In development · v1.0.39** · Android adds receive-only band changes, custom rotation and SWR checks. These controls require v1.0.39 on both phone and PC.
+
 **Android · [v1.0.38 WIP](https://github.com/F4NJU/FT8-Autopilot/releases/tag/v1.0.38)** · Monitor and control FT8 AutoPilot from your phone. The Windows PC stays connected to the radio. [Set up remote control](#android-remote-control).
 
 FT8 AutoPilot selects stations to reply to from the messages WSJT-X decodes and follows each QSO through the final exchange. You set the priorities, choose the bands and decide when automatic replies can begin.
@@ -27,6 +29,8 @@ In FT8, you can select a starting band from the main window. Stay on that band, 
 > **AutoPilot starts disarmed.** Once armed, it can initiate multiple transmissions in succession. You remain responsible for your transmissions and for complying with local regulations. An online spot alone never triggers a call.
 
 ## Quick start
+
+On Android v1.0.39, **Bands** changes the dial now in RX. **Start** sets the band for the next arm. **Rotation** chooses the bands to visit afterwards.
 
 To try Android with a compatible build, stay in receive mode. Click the phone icon on the PC, select its private address and display the QR code. Scan it in FT8 AutoPilot on Android. Check the frequency and decodes in read-only mode.
 
@@ -52,6 +56,8 @@ To learn FTX-1 profiles, enable Hamlib, SWR protection, automatic ALC control an
 To explore the interface without connecting the radio, run `FT8-AutoPilot.exe --preview-ui` (v1.0.19 and later) or launch [Apercu-AutoPilot.cmd](Apercu-AutoPilot.cmd) from the source tree. The preview uses simulated data.
 
 ## Full overview
+
+Version 1.0.39 adds live reply filters and priorities. The SWR panel separates read-only inspection, testing with a carrier and resetting without arming.
 
 The Android dashboard shows RX/TX, band, AP1, the current QSO, recent decodes and available power, SWR and ALC readings. The graph plots decoded signals by audio frequency. While the app is open, notifications can report a logged QSO, DX target, SWR fault, disarm or lost connection.
 
@@ -234,6 +240,15 @@ Set the radio, CAT port and baud rate under **Preferences → Radio**. Audio con
 7. If the address changes, resume the link on the new private address and update it on the phone. To change phones or remove access, revoke the phone on the PC. Only one phone can be paired. Forget the station on Android before pairing again.
 
 The app checks for updates at launch and also offers a manual check. Disarm and confirm the download. The app checks SHA-256, package name, version and signing identity before offering installation. Android may ask you to allow this source and confirm installation.
+
+#### Phone band controls and SWR checks · v1.0.39 in development
+
+- **Bands** offers primary FT8 dials. Disarm, wait for RX and confirm the destination. The PC uses CAT if available or local AP1 otherwise. Wait for dial confirmation. This does not start tuning or arm the station. Excluded bands stay blocked.
+- **Rotation** lets you choose Manual, Activity, Schedule or Both. Tap bands in the desired order for each list and set scheduled dwell time in minutes. Select at least one band for each active list. Amber UTC windows are locked on the phone and edited on the PC. Save while disarmed. SWR exclusions are preserved.
+- **Reply filters** controls previously worked calls, rare stations, favorable paths, special calls and unconfirmed DXCCs. Tap a decoded callsign to prioritize or temporarily ignore it.
+- **SWR check** shows the threshold, exclusions and latest available readings. A reading without RF cannot confirm the antenna match. Once the fault is corrected, **Reset without arming** clears all session SWR exclusions and the fault. Arming is a separate action.
+- **Measure SWR** transmits after confirmation. This experimental test requires a recognized FTX-1, Hamlib, SWR protection, local AP1-CQ1-R1, a clear primary FT8 frequency and a disarmed station in RX. The PC verifies a setpoint of at most 5 W, then requests a stop after two valid readings, on the first high SWR reading or at 2 s. High SWR excludes the band. The test never starts the tuner.
+- Run the first test at the radio with a suitable dummy load. During measurement, **Stop TX** is available on the phone and replaces **Arm** on the PC. The 2 s limit applies to the software stop request. Watch actual power and verify RX. If PTT or AP1 stop remains uncertain, stop locally and check the radio. Original power is restored only after the carrier stops and RX is confirmed. Results retain the test frequency and UTC time.
 
 ### Troubleshooting
 

@@ -20,6 +20,8 @@ ENGLISH = {
     "Scannez ce code dans FT8 AutoPilot sur Android. Expiration dans {} s.": "Scan in FT8 AutoPilot on Android. Expires in {} s.",
     "QR code expiré. Générez un nouveau code.": "QR code expired. Generate a new one.",
     "Liaison indisponible. Vérifiez le réseau et le port TCP 47836.": "Cannot open link. Check network and TCP port 47836.",
+    "ARRÊT TX": "STOP TX",
+    "Interrompre la mesure ROS Android": "Stop the Android SWR test",
     "Liaison Android perdue ou révoquée. Arrêt TX demandé, vérifiez le poste.": "Android link lost or revoked. TX halt requested. Check your radio.",
     "Sans profil, AutoPilot apprend pendant le trafic normal avec AP1, Hamlib, l’ALC et la protection ROS.": "If a profile is missing, AutoPilot learns during normal operation with AP1, Hamlib, ALC and SWR protection.",
     "Apprentissage ALC arrêté · vérifier le poste et AP1": "ALC learning stopped · check the rig and AP1",

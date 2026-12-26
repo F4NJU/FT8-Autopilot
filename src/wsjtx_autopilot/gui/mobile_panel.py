@@ -16,6 +16,7 @@ from PySide6.QtWidgets import QApplication, QCheckBox, QComboBox, QLabel, QPushB
 
 from wsjtx_autopilot import __version__
 from wsjtx_autopilot.config.windows import valid_window
+from wsjtx_autopilot.engine.adaptive import PRIMARY_FT8_DIALS
 from wsjtx_autopilot.mobile import LEASE_SECONDS, Lease, MobileLink, Request, load_pairing, private_address, save_pairing
 
 from .ap1_version import EXPECTED_REVISION
@@ -42,6 +43,29 @@ def rotation_settings(settings, mode):
     return replace(settings, automatic_band_hopping_enabled=auto, forced_band_hopping_enabled=timed)
 
 
+FILTERS = ("exclude_previously_worked_calls", "rare_stations_only", "prioritize_favorable_path_in_reply",
+           "prioritize_special_calls_in_reply", "wavelog_unconfirmed_dxcc_only")
+
+
+def band_plan(settings, value, bands):
+    """Apply one complete plan. Retain the PC's UTC windows and the user's order."""
+    parts = value.split("|")
+    if len(parts) != 4 or not re.fullmatch(r"[0-9]{1,4}(?:\.[0-9])?", parts[1]):
+        return None
+    mode, minutes, *lists = parts
+    if not 0.1 <= float(minutes) <= 1440:
+        return None
+    auto, timed = (item.split(",") if item else [] for item in lists)
+    for group in (auto, timed):
+        if len(set(group)) != len(group) or not set(group) <= set(bands):
+            return None
+    if set(settings.rotation_windows) - set(timed):
+        # Do not silently drop a UTC restriction when deselecting a band.
+        return None
+    return rotation_settings(replace(settings, allowed_auto_hop_bands=auto, forced_band_hop_bands=timed,
+                                     forced_band_hop_interval_minutes=float(minutes)), mode)
+
+
 class MobileDialog(ToolDialog):
     def __init__(self, window):
         super().__init__(window, "Android", (495, 575))
@@ -58,6 +82,7 @@ class MobileDialog(ToolDialog):
         self.lease = Lease()
         self.context = ""
         self.previous = None
+        self.reset_notice = None
         self.heartbeat = ""
         self.address = QComboBox()
         for address in sorted({a.toString() for a in QNetworkInterface.allAddresses()}):
@@ -215,6 +240,13 @@ class MobileDialog(ToolDialog):
         if not link:
             return
         self.refresh()
+        if self.reset_notice is not None:
+            current = QApplication.activeModalWidget()
+            if current is not self.reset_notice:
+                self.reset_notice = None
+            elif ((self.pc._last_adaptive or {}).get("mobile_radio") or {}).get("code") == "cleared" and not self.pc._antenna_reset_available:
+                self.reset_notice = None
+                current.accept()
         if self.link is None:
             return
         # A late reconnect can never revive an existing radio lease.
@@ -270,11 +302,28 @@ class MobileDialog(ToolDialog):
             "cq": w.cq_panel.diagnostic.text()[:240], "control": self.allow.isChecked() and not w._preview,
             "decodes": list(w.mobile_decodes)[:32],
         }
-        data["ready"] = (data["online"] and w._dial_known and data["tx"] == "RX" and not w._armed
-                         and data["ap1"] == EXPECTED_REVISION and not w.cq_panel.dirty
-                         and not w._start_wait.isActive() and not data["pttUnknown"] and data["safety"] != "fault")
+        safety = a.get("antenna_safety") or {}
+        settings = w._settings
+        plan = dict(auto=list(settings.allowed_auto_hop_bands), timed=list(settings.forced_band_hop_bands),
+                    minutes=settings.forced_band_hop_interval_minutes, windows=dict(settings.rotation_windows))
+        data.update(plan=plan, primary=PRIMARY_FT8_DIALS, operation=a.get("mobile_radio") or {},
+                    excluded=list(safety.get("excluded_bands") or ()), recovering=bool(safety.get("recovering")),
+                    limit=settings.ftx1_swr_limit, protection=settings.ftx1_swr_protection_enabled,
+                    meters=bool(radio.get("hamlib_enabled")), rig=radio.get("radio_model") or "",
+                    filters="".join("1" if getattr(settings, field) else "0" for field in FILTERS),
+                    current=a.get("current_band") or "", ignoreMinutes=settings.ignore_minutes)
+        idle = (data["online"] and w._dial_known and data["tx"] == "RX" and not w._armed
+                and data["ap1"] == EXPECTED_REVISION and not w.cq_panel.dirty and not w._start_wait.isActive()
+                and not data["pttUnknown"] and not data["operation"].get("busy") and not a.get("band_changing_to")
+                and not data["recovering"] and data["stage"] == "IDLE")
+        data["canReset"] = idle and (bool(data["excluded"]) or data["safety"] == "fault")
+        data["ready"] = idle and data["safety"] != "fault"
+        data["canTest"] = (data["ready"] and data["protection"] and data["meters"] and data["mode"] == "FT8"
+                           and data["current"] not in data["excluded"] and "FTX-1" in data["rig"]
+                           and data["frequency"] == f"{PRIMARY_FT8_DIALS.get(data['current'], 0) / 1e6:.6f} MHz")
         signature = tuple(data[k] for k in ("online", "call", "frequency", "mode", "armed", "traffic", "rotation",
-                                            "ap1", "ready", "start", "dx", "control"))
+                                            "ap1", "ready", "start", "dx", "control", "canReset", "canTest", "safety",
+                                            "excluded", "plan", "filters", "limit", "protection", "operation"))
         if self.previous != signature or not self.context:
             self.previous = signature
             self.context = secrets.token_hex(12)
@@ -293,16 +342,35 @@ class MobileDialog(ToolDialog):
             self.context = ""
             w.mobile_stop.emit()
             return {"accepted": True}
-        if (not self.lease.valid() or not req.context or self.context != req.context or QApplication.activeModalWidget()
+        modal = QApplication.activeModalWidget()
+        blocked = modal is not None and not (action == "swrReset" and modal.property("swrNotice"))
+        if (not self.lease.valid() or not req.context or self.context != req.context or blocked
                 or w._start_wait.isActive() or w.cq_panel.dirty):
             return {"error": "stale"}
         self.context = ""
-        if action == "after" and w._armed and value in ("on", "off"):
+        if action in ("swrReset", "swrTest", "qsy"):
+            valid = ((action == "swrReset" and value == "reset" and data["canReset"])
+                     or (action == "swrTest" and value == "5W" and data["canTest"])
+                     or (action == "qsy" and data["ready"] and data["mode"] == "FT8" and value in PRIMARY_FT8_DIALS
+                         and value not in data["excluded"]))
+            if not valid:
+                return {"error": "busy"}
+            if action == "swrReset":
+                self.reset_notice = modal
+            w.mobile_radio.emit(self.lease, action, value, data["frequency"], req.deadline)
+        elif action == "after" and w._armed and value in ("on", "off"):
             w.stop_after_requested.emit(value == "on")
         elif action == "arm" and data["ready"]:
             if value != data["start"] or (value and value not in data["bands"]):
                 return {"error": "stale"}
+            if (value or data["current"]) in data["excluded"]:
+                return {"error": "busy"}
             w.mobile_arm.emit(self.lease, value, data["frequency"], req.deadline)
+        elif action == "ignore" and re.fullmatch(r"[A-Z0-9/]{3,15}", value) and any(
+                value == row[4] for row in data["decodes"]):
+            w.ignore_requested.emit(value)
+        elif action == "filters" and re.fullmatch(r"[01]{5}", value):
+            w._apply_settings(replace(w._settings, **{key: flag == "1" for key, flag in zip(FILTERS, value)}))
         elif action == "priority" and re.fullmatch(r"[A-Z0-9/]{3,15}", value) and (
             value in data["priorities"] or any(value == row[4] for row in data["decodes"])
         ):
@@ -317,9 +385,18 @@ class MobileDialog(ToolDialog):
         elif action == "band" and (value in data["bands"] or value == ""):
             w.start_band.setCurrentIndex(w.start_band.findData(value))
         elif action == "traffic" and value in ("off", "cq", "mix", "alternate"):
+            if data["excluded"]:
+                return {"error": "busy"}
             w._apply_cq(value, w._settings.cq_free_audio)
-        elif action == "rotation" and (settings := rotation_settings(w._settings, value)):
-            w._apply_settings(settings)
+        elif action in ("rotation", "plan"):
+            settings = (rotation_settings(w._settings, value) if action == "rotation"
+                        else band_plan(w._settings, value, data["bands"]))
+            if not settings:
+                return {"error": "invalid"}
+            w._store.save(settings)
+            w._settings = settings
+            w.mobile_rotation.emit(settings)
+            w._update_reply_mode_summary()
         else:
             return {"error": "invalid"}
         LOGGER.info("[ANDROID] requested action=%s", action)

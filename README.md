@@ -12,6 +12,8 @@ Le moteur intégré est un fork non officiel de WSJT-X Improved PLUS. [Télécha
 
 ## Présentation rapide
 
+**En préparation · v1.0.39** · Le pilotage Android ajoute le changement de bande en réception, la rotation personnalisée et le contrôle ROS. Ces commandes nécessitent la v1.0.39 sur le téléphone et le PC.
+
 **Android · [v1.0.38 WIP](https://github.com/F4NJU/FT8-Autopilot/releases/tag/v1.0.38)** · Le téléphone peut surveiller et piloter FT8 AutoPilot sur le PC. Le PC reste connecté au poste. [Configurer la liaison](#pilotage-android).
 
 FT8 AutoPilot choisit à qui répondre parmi les stations décodées par WSJT-X et suit chaque QSO jusqu’au message final. Vous définissez les priorités, les bandes autorisées et le moment où les réponses automatiques peuvent commencer.
@@ -27,6 +29,8 @@ En FT8, choisissez la bande de départ dès l’écran principal. Vous pouvez en
 > **AutoPilot démarre désarmé.** Une fois armé, il peut enchaîner plusieurs émissions. Vous restez responsable des émissions et du respect de la réglementation. Un spot Internet seul ne déclenche jamais d’appel.
 
 ## Guide rapide
+
+Sur Android v1.0.39, **Bandes** déplace le poste immédiatement en réception. **Départ** choisit la bande du prochain armement. **Rotation** définit les bandes à parcourir ensuite.
 
 Pour essayer Android avec une version compatible, commencez en réception. Cliquez sur l’icône du téléphone sur le PC, choisissez son adresse privée puis **Afficher le QR code**. Scannez-le dans FT8 AutoPilot pour Android. Vérifiez la fréquence et les décodages en lecture seule.
 
@@ -52,6 +56,8 @@ Pour apprendre les profils du FTX-1, activez Hamlib et les trois options de la r
 Pour découvrir l’interface sans connecter le poste, lancez `FT8-AutoPilot.exe --preview-ui` (à partir de la v1.0.19) ou [Apercu-AutoPilot.cmd](Apercu-AutoPilot.cmd) depuis les sources. La démonstration utilise des données simulées.
 
 ## Présentation complète
+
+Dans la v1.0.39, les filtres de réponse et les priorités sont accessibles pendant la session. Le contrôle ROS sépare la consultation, la mesure avec porteuse et la réinitialisation sans réarmement.
 
 Le tableau de bord Android affiche l’état RX/TX, la bande, AP1, le QSO, les derniers décodages et les mesures disponibles (puissance, ROS et ALC). Le graphique place les signaux décodés sur l’axe des fréquences audio. Avec l’appli ouverte, les notifications peuvent signaler un QSO enregistré, une cible DX, un défaut ROS, un désarmement ou une rupture de liaison.
 
@@ -234,6 +240,15 @@ Configurez le poste, le port CAT et le débit dans **Préférences → Radio**. 
 7. Si l’adresse change, reprenez la liaison sur la nouvelle adresse privée et modifiez-la aussi dans l’appli. Pour changer de téléphone ou retirer l’accès, cliquez sur **Révoquer le téléphone** sur le PC. Une seule association est conservée. Oubliez ensuite la station sur Android avant de l’associer à nouveau.
 
 L’appli recherche une mise à jour au démarrage et propose aussi un contrôle manuel. Une fois désarmé, confirmez le téléchargement. L’appli vérifie le SHA-256, le nom du paquet, la version et la signature avant de proposer l’installation. Android peut demander d’autoriser cette source et de confirmer l’installation.
+
+#### Bandes et contrôle ROS depuis le téléphone · v1.0.39 en préparation
+
+- **Bandes** propose les fréquences principales FT8. Désarmez, attendez RX et confirmez la destination. Le PC commande la fréquence par CAT si disponible, sinon par AP1 local. Attendez la confirmation du cadran. Aucun accord ni armement automatique. Les bandes exclues restent bloquées.
+- **Rotation** permet de choisir Manuel, Activité, Horaires ou Les deux. Touchez les bandes dans l’ordre souhaité pour chaque liste et indiquez la durée programmée en minutes. Une liste active doit contenir au moins une bande. Les créneaux UTC en orange restent verrouillés sur le téléphone et se modifient sur le PC. Enregistrez désarmé. Les exclusions ROS restent en place.
+- **Filtres de réponse** règle les contacts déjà faits, les stations rares, les trajets favorables, les indicatifs spéciaux et les DXCC non confirmés. Touchez un indicatif décodé pour lui donner la priorité ou l’ignorer temporairement.
+- **Contrôle ROS** affiche le seuil, les exclusions et les derniers relevés disponibles. Un relevé sans puissance ne valide pas l’antenne. Après avoir corrigé le problème, **Réinitialiser sans armer** efface toutes les exclusions ROS de la session et le défaut. L’armement reste une action séparée.
+- **Mesurer le ROS** déclenche une émission après confirmation. Ce test expérimental exige un FTX-1 reconnu, Hamlib, la protection ROS, AP1-CQ1-R1 local, une fréquence principale FT8 libre et le poste désarmé en RX. Le PC vérifie une consigne de 5 W maximum puis demande l’arrêt après deux mesures valides, dès le premier ROS excessif ou au bout de 2 s. Un ROS excessif exclut la bande. Il n’y a aucun accord automatique.
+- Faites le premier essai devant le poste, sur charge adaptée. Pendant la mesure, **Arrêt TX** est disponible sur le téléphone et remplace **Armer** sur le PC. Le délai de 2 s concerne la commande logicielle. Surveillez la puissance réelle et le retour RX. Si le PTT ou l’arrêt d’AP1 reste incertain, utilisez l’arrêt local et vérifiez le poste. La puissance initiale n’est restaurée qu’après confirmation de la fin de porteuse et de la réception. Le résultat horodaté reste associé à sa fréquence.
 
 ### Dépannage
 

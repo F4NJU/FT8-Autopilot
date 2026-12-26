@@ -292,8 +292,10 @@ class WindowBar(QFrame):
 def _message(icon, parent, title, text, buttons=QMessageBox.StandardButton.Ok, default=None):
     """Preserve QMessageBox button roles, escape semantics and confirmation defaults."""
     language = getattr(parent, "language", None) or Language()
+    swr_notice = title == "Protection SWR — AutoPilot désarmé"
     title = language(title)
     box = QMessageBox(icon, title, language.message(text), buttons, parent)
+    box.setProperty("swrNotice", swr_notice)
     box.language = language
     box.setOption(QMessageBox.Option.DontUseNativeDialog, True)
     box.setTextFormat(Qt.TextFormat.PlainText)

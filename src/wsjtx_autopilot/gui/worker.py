@@ -1,6 +1,7 @@
 import logging
 import time
 from copy import deepcopy
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from uuid import uuid4
@@ -28,6 +29,7 @@ from wsjtx_autopilot.wsjtx.protocol import ProtocolError, serialize_replay
 from wsjtx_autopilot.wsjtx_process import WsjtxProcessManager
 
 from .ap1_version import EXPECTED_REVISION
+from .mobile_radio import MobileRadio
 from .viewmodels import ActivityRow, SessionQsoMapPoint, StatusView
 
 LOGGER = logging.getLogger(__name__)
@@ -64,6 +66,7 @@ class BackendWorker(QObject):
     def __init__(self, settings: UserSettings) -> None:
         super().__init__()
         self._settings = deepcopy(settings)
+        self.mobile = MobileRadio()
         self.session_id = uuid4().hex
         self._history = None
         self._paths = AppPaths.from_environment().ensure_directories()
@@ -153,6 +156,29 @@ class BackendWorker(QObject):
             self._wsjtx_process.stop()
             self.error.emit(str(exc))
 
+    @Slot(object)
+    def rotation_from_phone(self, settings):
+        # Only the band plan changes. A full backend restart would lose SWR exclusions.
+        fields = ("automatic_band_hopping_enabled", "allowed_auto_hop_bands", "forced_band_hopping_enabled",
+                  "forced_band_hop_bands", "forced_band_hop_interval_minutes", "rotation_windows")
+        values = {key: deepcopy(getattr(settings, key)) for key in fields}
+        self._settings = replace(self._settings, **values)
+        if self._runtime:
+            for field in ("allowed_auto_hop_bands", "forced_band_hop_bands"):
+                values[field] = tuple(values[field])
+            self._runtime.config = replace(self._runtime.config, **values)
+            self._runtime.engine.config = self._runtime.config
+            self._runtime._clear_rotation_clock()
+
+    @Slot(object, str, str, str, float)
+    def radio_from_phone(self, lease, action, value, frequency, deadline):
+        try:
+            rt = self._runtime if self._connected and not self._cat_down and not self._recovering else None
+            self.mobile.start(rt, lease, action, value, frequency, deadline)
+        except Exception:
+            LOGGER.exception("[ANDROID] command failed")
+            self.mobile.cancel("failed")
+
     @Slot(object, str, str, float)
     def arm_from_phone(self, lease, band: str, frequency: str, deadline: float):
         runtime = self._runtime
@@ -170,6 +196,7 @@ class BackendWorker(QObject):
 
     @Slot()
     def stop_from_phone(self):
+        self.mobile.cancel()
         self._phone_lease = None
         if self._runtime:
             try:
@@ -186,6 +213,8 @@ class BackendWorker(QObject):
     @Slot()
     @Slot(str)
     def arm(self, start_band: str = "") -> None:
+        if self.mobile.active:
+            return
         LOGGER.info("[WORKER] ARM request received start=%s dial=%s", start_band or "current",
                     self._runtime.status.dial_frequency if self._runtime else None)
         if self._runtime is None or self._listener is None:
@@ -227,6 +256,7 @@ class BackendWorker(QObject):
 
     @Slot(str)
     def disarm(self, reason: str = "user_request") -> None:
+        self.mobile.cancel()
         if self._runtime is None:
             return
         self._phone_lease = None
@@ -246,6 +276,8 @@ class BackendWorker(QObject):
 
     @Slot()
     def reset_swr_safety(self) -> None:
+        if self.mobile.active:
+            return
         if self._runtime is None:
             self.error.emit("Backend is not running")
             return
@@ -536,6 +568,8 @@ class BackendWorker(QObject):
         cat = getattr(runtime.ftx1_band_drive, "cat", None)
         if cat is None or not runtime.config.ftx1_cat2_enabled:
             return
+        if self.mobile.active:
+            return
         busy = (runtime.status.transmitting or runtime.status.tx_enabled or runtime._swr_recovery
                 or runtime._pending_atu100_tune or runtime._pending_watchdog_halt)
         if busy:
@@ -617,6 +651,7 @@ class BackendWorker(QObject):
                 self._runtime.handle(received.packet, now, received.endpoint)
                 self._observe_link(received, now)
                 self._request_initial_status(received)
+            self.mobile.poll(received.packet if received else None)
         except Exception as exc:
             self._handle_runtime_exception(exc)
             return
@@ -631,6 +666,7 @@ class BackendWorker(QObject):
     def _handle_runtime_exception(self, exc: Exception) -> None:
         if self._runtime is None:
             return
+        self.mobile.cancel()
         LOGGER.exception("[GUI] backend_exception; requesting fail-safe TX halt and disarm")
         try:
             self._runtime.fail_safe_disarm("backend_exception", "BackendWorker._poll")
@@ -695,7 +731,10 @@ class BackendWorker(QObject):
             self._runtime.last_qso_notice,
         )
         self._publish_discord_presence(session.remote_callsign)
-        self.adaptive_changed.emit(self._runtime.adaptive_snapshot())
+        snapshot = self._runtime.adaptive_snapshot()
+        if self.mobile.result:
+            snapshot = dict(snapshot, mobile_radio=dict(self.mobile.result))
+        self.adaptive_changed.emit(snapshot)
         diagnostics = self._runtime.session_diagnostic_snapshot()
         if diagnostics != self._last_diagnostics:
             self._last_diagnostics = diagnostics
@@ -859,6 +898,7 @@ class BackendWorker(QObject):
         self.adaptive_changed.emit(self._runtime.adaptive_snapshot())
 
     def _close_backend(self) -> None:
+        self.mobile.cancel()
         if self._history is not None:
             try:
                 self._history.close()
@@ -898,6 +938,7 @@ class BackendWorker(QObject):
 
     def _set_connected(self, connected: bool) -> None:
         if not connected:
+            self.mobile.cancel()
             self._status_requested = False
         if not connected and self._runtime is not None and (self._connected or self._runtime.control.armed):
             self._phone_lease = None

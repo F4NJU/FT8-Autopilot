@@ -2,6 +2,13 @@
 
 ## À paraître
 
+### Bandes et contrôle ROS depuis Android · v1.0.39
+
+- Changement de bande FT8 sans armement, choix et ordre des deux listes de rotation, durée programmée et conservation des créneaux UTC et exclusions ROS.
+- Filtres de réponse, priorité et mise à l’écart temporaire des stations décodées.
+- Contrôle ROS en lecture seule, réinitialisation sans réarmement et mesure expérimentale séparée sur FTX-1. Arrêt TX disponible sur les deux appareils. La mesure émet après confirmation, avec vérification de la consigne à 5 W maximum et demande d’arrêt sous deux secondes.
+- À tester devant le poste sur charge adaptée. Vérifier la puissance réelle, le retour RX, la restauration de puissance et le changement de bande sans accord. Aucun essai RF réel effectué pour cette version.
+
 ## [v1.0.38](https://github.com/F4NJU/FT8-Autopilot/releases/tag/v1.0.38) — 26 décembre 2026
 
 ### Pilotage Android · v1.0.38

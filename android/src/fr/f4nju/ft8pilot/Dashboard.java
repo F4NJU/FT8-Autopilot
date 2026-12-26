@@ -14,7 +14,7 @@ final class Dashboard {
     final MainActivity a;
     final boolean fr="fr".equals(Locale.getDefault().getLanguage());
     final Map<String,Button> controls=new LinkedHashMap<>();
-    TextView title,link,call,frequency,radio,tx,qso,meters,session,detail,events,foot,dx;
+    TextView title,link,call,frequency,radio,tx,qso,meters,session,detail,events,foot,dx,operation;
     Button updates,pair,demo,change,forget;
     LinearLayout page,console,setup,rows;
     Spectrum spectrum;
@@ -71,6 +71,11 @@ final class Dashboard {
         LinearLayout main=row(console);
         command(main,"arm",t("Armer","Arm"),LIME);
         command(main,"stop",t("Arrêt TX","Stop TX"),0xff942942);
+        operation=txt(console,"",15,MINT,true);
+        operation.setVisibility(View.GONE);
+        LinearLayout station=row(console);
+        command(station,"qsy",t("Bandes","Bands"),TILE);
+        command(station,"swr",t("Contrôle ROS","SWR check"),TILE);
         LinearLayout aux=row(console);
         command(aux,"after","",TILE);
         command(aux,"band","",TILE);
@@ -80,6 +85,8 @@ final class Dashboard {
         LinearLayout lower=row(console);
         command(lower,"dx","",TILE);
         command(lower,"priority",t("Priorités","Priorities"),TILE);
+        LinearLayout set=row(console);
+        command(set,"filters",t("Filtres de réponse","Reply filters"),TILE);
         dx=txt(console,"",14,MINT,false);
         events=txt(console,"",13,SOFT,false);
         LinearLayout log=box(console);
@@ -136,6 +143,7 @@ final class Dashboard {
         for(String k:controls.keySet())enabled(k,false);
         console.setAlpha(demoMode?1f:.55f);
         if(!demoMode){call.setText("");tx.setText("—");radio.setText("—");}
+        operation.setVisibility(View.GONE);
         foot.setText("");
     }
     String value(JSONObject j,String field,int decimals){
@@ -174,7 +182,9 @@ final class Dashboard {
         tx.setTextColor("RX".equals(state)&&!j.optBoolean("pttUnknown")?MINT:RED);
         radio.setText(j.optString("band")+"   "+j.optString("mode")+"    "+j.optString("ap1"));
         meters.setText(value(j,"power",1)+" W     "+t("ROS ","SWR ")+value(j,"swr",1)+"     ALC "+value(j,"alc",2));
-        meters.setTextColor("fault".equals(j.optString("safety"))?RED:INK);
+        boolean fault="fault".equals(j.optString("safety"));
+        if(fault)meters.append(t("\nDéfaut ROS · vérifiez l’antenne","\nSWR fault · check antenna"));
+        meters.setTextColor(fault?RED:INK);
         String station=j.optString("station");
         qso.setText(station.isEmpty()?t("En écoute","Monitoring"):station+"    "+j.optString("stage").replace('_',' '));
         detail.setText(j.optString("detail"));
@@ -186,10 +196,27 @@ final class Dashboard {
         controls.get("rotation").setText("Rotation   "+label(j.optString("rotation")));
         controls.get("dx").setText("DX   "+label(j.optString("dx")));
         for(String k:controls.keySet())enabled(k,ready);
+        JSONObject result=j.optJSONObject("operation");
+        boolean busy=result!=null&&result.optBoolean("busy");
+        String code=result==null?"":result.optString("code");
+        String info=operationText(code);
+        if(!info.isEmpty()){
+            String dial=result.optString("frequency");
+            if(result.has("target"))dial=result.optString("target");
+            info+="   ·   "+dial+"   "+result.optString("utc")+" UTC";
+            if(result.has("swr"))info+="\n"+t("ROS ","SWR ")+value(result,"swr",2)+"     "+value(result,"watts",1)+" W";
+        }
+        operation.setText(info);
+        operation.setTextColor(busy?AMBER:java.util.Arrays.asList("measured","cleared","onBand").contains(code)?MINT:RED);
+        operation.setVisibility(info.isEmpty()?View.GONE:View.VISIBLE);
+        enabled("qsy",j.has("primary")&&ready&&"FT8".equals(j.optString("mode")));
+        enabled("swr",j.has("limit")&&!busy);
+        enabled("filters",allowed&&j.has("filters")&&!busy);
+        if(j.has("plan"))enabled("rotation",!busy);
         enabled("stop",allowed);
         enabled("after",allowed&&armed);
-        enabled("dx",allowed&&j.optBoolean("online"));
-        enabled("priority",allowed&&j.optBoolean("online"));
+        enabled("dx",allowed&&!busy&&j.optBoolean("online"));
+        enabled("priority",allowed&&j.optBoolean("online")&&!busy);
         String spot=j.optString("spot");
         dx.setText(spot.isEmpty()?"":"DX   "+spot);
         dx.setVisibility(spot.isEmpty()?View.GONE:View.VISIBLE);
@@ -198,7 +225,7 @@ final class Dashboard {
             t("Gardez cette fenêtre ouverte si vous armez depuis le téléphone.","Keep this screen open when armed from your phone."));
         JSONArray list=j.optJSONArray("decodes");
         if(list==null)list=new JSONArray();
-        String id=list.toString()+allowed;
+        String id=list.toString()+allowed+busy;
         if(!id.equals(lastRows)){
             lastRows=id;
             spectrum.data=list;spectrum.invalidate();rows.removeAllViews();
@@ -209,8 +236,28 @@ final class Dashboard {
                 TextView r=txt(rows,String.format(Locale.ROOT,"%s  %+3d  %4d  %s",line.optString(0),line.optInt(1),
                     line.optInt(2),msg),12,msg.startsWith("CQ ")?MINT:INK,false);
                 r.setTypeface(Typeface.MONOSPACE);r.setMinHeight(dp(40));r.setGravity(Gravity.CENTER_VERTICAL);
-                if(allowed&&!sender.isEmpty())r.setOnClickListener(v->a.priority(sender));
+                if(allowed&&!busy&&!sender.isEmpty())r.setOnClickListener(v->a.priority(sender));
             }
+        }
+    }
+
+    String operationText(String code){
+        switch(code){
+            case "changing":return t("Changement en cours","Changing band");
+            case "onBand":return t("Bande confirmée","Band confirmed");
+            case "cleared":return t("ROS réinitialisé · désarmé","SWR reset · disarmed");
+            case "measuring":return t("Mesure ROS · porteuse","SWR test · carrier");
+            case "stopping":return t("Arrêt demandé · contrôle RX","Stopping · checking RX");
+            case "measured":return t("Mesure terminée · RX vérifiée","Test complete · RX verified");
+            case "high":return t("ROS élevé · bande exclue","High SWR · band excluded");
+            case "checkRX":return t("RX non confirmée ! Vérifiez le PTT et la puissance.","RX unconfirmed! Check PTT and power.");
+            case "restore":return t("Vérifiez la puissance sur le poste","Check rig power setting");
+            case "power":return t("Puissance non vérifiée · test annulé","Power not confirmed · canceled");
+            case "noReading":return t("Aucune mesure fiable","No reliable reading");
+            case "unconfirmed":return t("Changement non confirmé","Band change unconfirmed");
+            case "interrupted":return t("Test interrompu","Test interrupted");
+            case "":return "";
+            default:return t("Commande refusée · vérifiez la station","Command refused · check station");
         }
     }
 

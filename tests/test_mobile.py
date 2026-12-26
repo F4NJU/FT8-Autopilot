@@ -169,3 +169,40 @@ def test_watchdog_only_stops_remote_arm(isolated):
     worker._check_phone_lease()
     worker._runtime.fail_safe_disarm.assert_called_once()
     worker.disarm.assert_called_once_with("android_stop")
+
+
+def test_phone_measurement_requires_idle_rx_and_pc_stop_does_not_arm(isolated, tmp_path):
+    with patch("wsjtx_autopilot.gui.main_window.list_supported_radios", return_value=[]):
+        window = MainWindow(preview=True)
+    try:
+        window._store.path = tmp_path / "settings.json"
+        window._show_connection(True)
+        panel = MobileDialog(window)
+        window._preview = False
+        stops, radio, arms = [], [], []
+        window.mobile_radio.connect(lambda *args: radio.append(args))
+        window.mobile_stop.connect(lambda: stops.append(True))
+        window.arm_requested.connect(lambda: arms.append(True))
+        panel.allow.setChecked(True)
+        panel.lease.until = time.monotonic() + 8
+        window._last_adaptive["ftx1"]["hamlib_enabled"] = True
+        data = panel.snapshot()
+        assert data["canTest"]
+        assert panel.dispatch(Request("swrTest", "50W", data["context"])) == {"error": "busy"}
+        data = panel.snapshot()
+        assert panel.dispatch(Request("swrTest", "5W", data["context"])) == {"accepted": True}
+        assert len(radio) == 1
+        snapshot = dict(window._last_adaptive, mobile_radio={"action": "swrTest", "busy": True})
+        window._show_adaptive(snapshot)
+        assert not panel.snapshot()["canTest"]
+        assert window.arm_button.text() == window.language("ARRÊT TX")
+        window._toggle_arm()
+        assert stops == [True] and not arms
+        window._show_adaptive(dict(snapshot, mobile_radio={}, antenna_safety={"level": "fault", "excluded_bands": ["20m"]}))
+        data = panel.snapshot()
+        assert data["canReset"] and not data["canTest"] and not data["ready"]
+        assert panel.dispatch(Request("swrReset", "reset", data["context"])) == {"accepted": True}
+        assert len(radio) == 2 and not arms
+    finally:
+        window._preview = True
+        window.close()

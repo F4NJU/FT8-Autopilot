@@ -73,6 +73,8 @@ class MainWindow(
     apply_settings_requested = Signal(object)
     mobile_arm = Signal(object, str, str, float)
     mobile_stop = Signal()
+    mobile_radio = Signal(object, str, str, str, float)
+    mobile_rotation = Signal(object)
     arm_requested = Signal()
     arm_band_requested = Signal(str)
     disarm_requested = Signal(str)
@@ -155,6 +157,8 @@ class MainWindow(
         self.apply_settings_requested.connect(self._worker.apply_settings)
         self.mobile_arm.connect(self._worker.arm_from_phone)
         self.mobile_stop.connect(self._worker.stop_from_phone)
+        self.mobile_radio.connect(self._worker.radio_from_phone)
+        self.mobile_rotation.connect(self._worker.rotation_from_phone)
         self.arm_requested.connect(self._worker.arm)
         self.arm_band_requested.connect(self._worker.arm)
         self.disarm_requested.connect(self._worker.disarm)
@@ -658,6 +662,9 @@ class MainWindow(
         self._link_notice("Fréquence inconnue. Vérifie la liaison CAT et attends la fréquence dans WSJT-X.")
 
     def _toggle_arm(self) -> None:
+        if self._mobile_measuring():
+            self.mobile_stop.emit()
+            return
         LOGGER.info("[GUI] ARM button clicked current_ui_state=%s", self._armed)
         if self._armed:
             self.disarm_requested.emit("user_request")
@@ -700,7 +707,7 @@ class MainWindow(
 
     def _update_swr_reset_button(self) -> None:
         self.reset_swr_safety_button.setVisible(self._antenna_reset_available)
-        self.reset_swr_safety_button.setEnabled(self._antenna_reset_available and not self._armed)
+        self.reset_swr_safety_button.setEnabled(self._antenna_reset_available and not self._armed and not self._mobile_measuring())
 
     def _confirm_reset_swr_safety(self) -> None:
         answer = Prompt.warning(

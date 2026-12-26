@@ -280,10 +280,25 @@ class WsjtxUdpControl:
         LOGGER.info("[CONTROL] SetTxPeriod requested=%s", "FIRST" if tx_first else "SECOND")
         return True
 
+    @property
+    def manual_allowed(self) -> bool:
+        return (not self.armed and not self.profile_pending
+                and not (self._kill_switch_file and self._kill_switch_file.exists()))
+
+    def manual_qsy(self, instance_id: str, frequency_hz: int) -> bool:
+        """Explicit RX-only command. Never enable the automatic scheduler."""
+        session = self._ap1_session(instance_id, require_armed=False)
+        if not session or not session.cq_available or not self.manual_allowed or frequency_hz not in PRIMARY_FT8_DIALS.values():
+            return False
+        return self._send_dial(session, instance_id, frequency_hz)
+
     def set_dial_frequency(self, instance_id: str, frequency_hz: int) -> bool:
         session = self._ap1_session(instance_id)
         if session is None:
             return False
+        return self._send_dial(session, instance_id, frequency_hz)
+
+    def _send_dial(self, session, instance_id, frequency_hz):
         try:
             datagram = serialize_set_dial_frequency(session.schema, instance_id, frequency_hz)
             sent = self._transport.sendto(datagram, session.endpoint)
@@ -317,10 +332,21 @@ class WsjtxUdpControl:
         LOGGER.info("[CONTROL] CQ once dial=%s audio=%s slot=%s", dial, audio, slot)
         return True
 
+    def manual_carrier(self, instance_id: str, dial: int, active: bool) -> bool:
+        session = self._ap1_session(instance_id, require_armed=False)
+        if not session or not session.cq_available:
+            return False
+        if active and (not self.manual_allowed or session.primary_dial != dial or dial not in PRIMARY_FT8_DIALS.values()):
+            return False
+        return self._send_tune(session, instance_id, active)
+
     def set_tune(self, instance_id: str, active: bool) -> bool:
         session = self._ap1_session(instance_id)
         if session is None:
             return False
+        return self._send_tune(session, instance_id, active)
+
+    def _send_tune(self, session, instance_id, active):
         try:
             if active and self.primary_only and session.primary_dial is None:
                 return False

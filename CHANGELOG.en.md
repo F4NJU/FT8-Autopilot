@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Android band controls and SWR checks · v1.0.39
+
+- Change FT8 bands without arming, edit both ordered rotation lists and scheduled dwell time while retaining UTC windows and SWR exclusions.
+- Adjust reply filters, prioritize decoded callers or ignore them temporarily.
+- Inspect SWR, reset without arming or run a separate experimental FTX-1 measurement. Stop TX is available on both devices. The test transmits after confirmation, with a verified setpoint of at most 5 W and a stop request within two seconds.
+- At the radio, use a suitable dummy load to verify output power, RX return, power restoration and QSY without tuning. No real RF testing has been performed for this version.
+
 ## [v1.0.38](https://github.com/F4NJU/FT8-Autopilot/releases/tag/v1.0.38) — December 26, 2026
 
 ### Android remote control · v1.0.38

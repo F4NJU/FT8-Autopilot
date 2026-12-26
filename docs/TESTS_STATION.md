@@ -2,6 +2,14 @@
 
 Les essais automatisés utilisent un poste simulé. Pour l’essai sur l’air, restez devant le poste, vérifiez l’antenne et la puissance, et gardez la commande de désarmement accessible. Arrêtez à la première anomalie. Ne débranchez rien en émission et ne provoquez pas de ROS élevé.
 
+## Commandes Android · v1.0.39
+
+- [ ] En réception, vérifier que **Bandes** change immédiatement le cadran sans accord et que **Départ** reste indépendant. Comparer WSJT-X et le poste.
+- [ ] Tester deux listes différentes, leur ordre, la durée programmée et la conservation des horaires UTC et exclusions ROS après enregistrement et reconnexion.
+- [ ] Vérifier les filtres de réponse et l’action Ignorer sur une station décodée.
+- [ ] Sur charge adaptée, devant le poste, confirmer une seule mesure ROS. Contrôler la consigne et la puissance réelle, le retour en RX, le PTT et la restauration de la consigne. Interrompre localement en cas d’anomalie.
+- [ ] Après un défaut réel corrigé, vérifier la réinitialisation sans réarmement. Ne pas provoquer de ROS élevé.
+
 ## Pilotage Android et voyant AP1 · v1.0.38
 
 - [ ] En réception, installer la MAJ Windows. Vérifier AP1-CQ1-R1 dans le bandeau, puis la disparition et le retour du voyant au redémarrage du moteur.

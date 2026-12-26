@@ -437,7 +437,13 @@ class ActivityPanelMixin:
         if waiting:
             self.arm_button.setText(self.language("Annuler"))
             self.arm_button.setToolTip(self.language("En attente de la fréquence WSJT-X"))
-        self.arm_button.setProperty("armed", armed)
+        measuring = self._mobile_measuring()
+        if measuring:
+            self.arm_button.setText(self.language("ARRÊT TX"))
+            self.arm_button.setToolTip(self.language("Interrompre la mesure ROS Android"))
+            self.start_band.setEnabled(False)
+            self.cq_panel.set_locked(True)
+        self.arm_button.setProperty("armed", armed or measuring)
         self.arm_button.style().unpolish(self.arm_button)
         self.arm_button.style().polish(self.arm_button)
         self._update_swr_reset_button()

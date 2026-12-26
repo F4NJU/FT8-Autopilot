@@ -241,6 +241,7 @@ class AutopilotRuntime(
         self._hamlib_high_swr_samples = 0
         self._hamlib_swr_fault_latched = False
         self._swr_recovery: SwrRecovery | None = None
+        self.manual_swr_active = False
         self._swr_excluded_bands: set[str] = set()
         self.antenna_safety_level = "ok"
         self.antenna_safety_events: list[str] = []
@@ -485,6 +486,9 @@ class AutopilotRuntime(
 
     def arm_control(self, start_band: str = "") -> bool:
         """Arm the live UDP control adapter on an explicit GUI request."""
+        if self.manual_swr_active:
+            self.arm_failure = "Mesure ROS en cours."
+            return False
         LOGGER.info("[RUNTIME] ARM request received")
         self.arm_failure = ""
         if not isinstance(self.control, WsjtxUdpControl):
@@ -595,6 +599,10 @@ class AutopilotRuntime(
 
     def reset_swr_safety_and_rearm(self) -> bool:
         """Clear session SWR safety state and resume after an explicit operator reset."""
+        return self.reset_swr_safety() and self.arm_control()
+
+    def reset_swr_safety(self) -> bool:
+        """Clear the session lockout only. Never arm as a side effect."""
         if self.status.transmitting:
             self.last_qso_notice = "SWR RESET REFUSED - transmission active"
             LOGGER.warning("[ANTENNA-SAFETY] Réinitialisation refusée : émission encore active")
@@ -614,10 +622,10 @@ class AutopilotRuntime(
         self.antenna_safety_events.clear()
         self.last_qso_notice = ""
         LOGGER.warning(
-            "[ANTENNA-SAFETY] Protection réinitialisée par l'opérateur; exclusions effacées=%s; réarmement demandé",
+            "[ANTENNA-SAFETY] Protection réinitialisée par l'opérateur; exclusions effacées=%s",
             ",".join(excluded) or "none",
         )
-        return self.arm_control()
+        return True
 
     def _disarm_context(self) -> dict[str, object]:
         heartbeat_age_seconds: float | None = None
@@ -909,7 +917,8 @@ class AutopilotRuntime(
         ):
             self.note_adaptive_failure(remote_before_expiry, AttemptOutcome.NO_RESPONSE, now)
         self._maintain_qso_lifecycle(now)
-        self._poll_hamlib_meters(now)
+        if not self.manual_swr_active:
+            self._poll_hamlib_meters(now)
         self._run_swr_recovery(now)
         final_state = self.finalization.state
         if self.finalization.expire(now) and final_state is not None and not final_state.tx_completed:
