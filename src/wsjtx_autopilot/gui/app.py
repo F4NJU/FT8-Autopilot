@@ -3,7 +3,7 @@ import sys
 
 from PySide6.QtWidgets import QApplication
 
-from wsjtx_autopilot import APP_NAME
+from wsjtx_autopilot import APP_NAME, __version__
 from wsjtx_autopilot.config import AppPaths, SettingsStore
 from wsjtx_autopilot.logging_setup import configure_logging
 
@@ -27,7 +27,8 @@ def run_gui() -> int:
     paths = AppPaths.from_environment().ensure_directories()
     settings_store = SettingsStore(paths.settings_path)
     settings = settings_store.load()
-    if not settings_store.path.exists():
+    first_run = not settings_store.path.exists()
+    if first_run:
         from .first_run import first_setup
 
         if not first_setup(settings_store, settings):
@@ -36,6 +37,10 @@ def run_gui() -> int:
     configure_logging(paths, level)
     window = MainWindow(settings_store)
     window.show()
+    # Only the installer's successful relaunch carries this argument. Never
+    # leave a pending flag behind if a download or installation is cancelled.
+    if not first_run and f"--updated-to={__version__}" in sys.argv[1:]:
+        window.show_changelog(offer=True)
     return application.exec()
 
 

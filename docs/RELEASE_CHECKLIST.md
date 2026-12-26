@@ -89,6 +89,7 @@ Tester la détection et la vérification avec l’ancien client et le client act
 
 ## 5. Publication
 
+- [ ] Mettre à jour [les notes en anglais](../CHANGELOG.en.md) avec les mêmes rubriques que le journal français. Dans les deux fichiers, conserver un titre de rubrique se terminant par `· vX.Y.Z` pour la version en préparation, puis utiliser le titre de publication `## [vX.Y.Z](…)`. Vérifier les notes intégrées depuis **ⓘ** dans les deux langues.
 - [ ] Comparer les changements au tag précédent et relire le changelog. Préciser ce qui a été testé en simulation et ce qui reste à vérifier sur le poste.
 - [ ] Vérifier que le tag pointe sur le commit intégré dans l’installateur. Publier les trois fichiers ci-dessus avec le changelog de cette version dans la description, les liens vers le guide, les sources et les crédits AP1.
 - [ ] Vérifier sur GitHub le titre, le tag, la description et les deux pièces jointes. Depuis la version précédente, contrôler la détection et le téléchargement avec vérification SHA-256, sans lancer l’installation.

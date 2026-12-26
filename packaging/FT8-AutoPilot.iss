@@ -47,9 +47,24 @@ Name: "{autodesktop}\FT8 AutoPilot"; Filename: "{app}\FT8-AutoPilot.exe"; Tasks:
 Name: "desktopicon"; Description: "Créer un raccourci sur le bureau"; Flags: unchecked
 
 [Run]
-Filename: "{app}\FT8-AutoPilot.exe"; Description: "Lancer FT8 AutoPilot"; Flags: nowait
+Filename: "{app}\FT8-AutoPilot.exe"; Parameters: "{code:RestartParameters}"; Description: "Lancer FT8 AutoPilot"; Flags: nowait
 
 [Code]
+function RestartParameters(Param: String): String;
+var
+  SourceDir: String;
+begin
+  Result := '';
+  if not WizardSilent then
+    Exit;
+  { Older clients use the same silent installer from either profile folder. }
+  SourceDir := ExpandConstant('{src}');
+  if (ExpandConstant('{param:FT8UPDATE|0}') = '1') or
+     (CompareText(SourceDir, ExpandConstant('{localappdata}\FT8-AutoPilot\updates')) = 0) or
+     (CompareText(SourceDir, ExpandConstant('{localappdata}\WSJTX-AutoPilot\updates')) = 0) then
+    Result := '--updated-to={#AppVersion}';
+end;
+
 function UpgradingLegacyInstallation: Boolean;
 var
   PreviousDir: String;

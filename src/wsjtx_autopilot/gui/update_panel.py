@@ -129,6 +129,7 @@ class UpdatePanelMixin:
             return
         installer_arguments = [
             "/VERYSILENT",
+            "/FT8UPDATE=1",
             "/SUPPRESSMSGBOXES",
             "/NORESTART",
             "/CLOSEAPPLICATIONS",

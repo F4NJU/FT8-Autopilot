@@ -37,6 +37,7 @@ from wsjtx_autopilot.worked.bands import BandResolver
 from .about import AboutDialog
 from .activity_panel import ActivityPanelMixin
 from .adaptive_panel import AdaptivePanelMixin
+from .changelog import ChangelogDialog
 from .cq_panel import CqPanel
 from .drive_profiles import ProfilesDialog
 from .dx import DxPanel
@@ -600,6 +601,16 @@ class MainWindow(
                 self.start_band.addItem(band, band)
                 self.start_band.setItemData(self.start_band.count() - 1, f"{frequency / 1e6:.6f} MHz", Qt.ItemDataRole.ToolTipRole)
         self.start_band.setCurrentIndex(max(0, self.start_band.findData(previous)))
+
+    def show_changelog(self, *, offer=False):
+        dialog = self.findChild(ChangelogDialog)
+        if dialog is None:
+            dialog = ChangelogDialog(self)
+        if not offer:
+            dialog.read_notes()
+        dialog.show()
+        dialog.raise_()
+        dialog.activateWindow()
 
     def _show_about(self):
         if self._about_dialog is None:

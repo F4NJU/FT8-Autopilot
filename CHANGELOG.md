@@ -2,6 +2,12 @@
 
 ## À paraître
 
+### Nouveautés après mise à jour · v1.0.36
+
+- Au redémarrage après une mise à jour lancée dans AutoPilot, **Voir les nouveautés** ouvre le journal de la version installée. **Fermer** permet de passer cette étape sans rappel au prochain démarrage.
+- Les notes sont disponibles hors ligne en français et en anglais, y compris depuis **À propos → Voir les nouveautés**.
+- À vérifier lors de la prochaine mise à jour Windows depuis l’application, avec un profil actuel et un ancien profil WSJTX-AutoPilot.
+
 ### Apprentissage des profils du FTX-1 · v1.0.35
 
 - À l’armement et lors des changements de bande, un profil absent peut être appris avec AP1, Hamlib, la protection ROS et la régulation ALC. Les profils existants restent prioritaires.

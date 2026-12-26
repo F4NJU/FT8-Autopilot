@@ -1,0 +1,47 @@
+# FT8 AutoPilot changelog
+
+## Unreleased
+
+### What’s new after an update · v1.0.36
+
+- On restart after an in-app update, **See what’s new** opens the changelog for the installed version. Choose **Close** to skip it. The prompt will not return on the next launch.
+- Notes are available offline in English and French. Reopen them from **About → See what’s new**.
+- Still to check during the next Windows update from inside the app, using both a current profile and a legacy WSJTX-AutoPilot profile.
+
+### FTX-1 profile learning · v1.0.35
+
+- When arming or changing bands, AutoPilot can learn a missing profile with AP1, Hamlib, SWR protection and ALC regulation. Existing profiles take precedence.
+- AutoPilot starts with extra attenuation and checks it in receive mode. Learning uses regular transmissions only. The interface identifies provisional profiles and excluded bands.
+- Adjustments stay in memory until power, ALC, SWR and PTT checks pass. If readings disagree, rotation continues on another band after RX is confirmed. Radio safeguards take precedence.
+- Station test pending under supervision. Switch from 15 m to 10 m without a profile, check the provisional level and TX readings, then verify the saved profile on the next visit.
+
+### CQ replies and station selection · v1.0.34
+
+- A fresh direct reply in the period following a confirmed CQ can override the wait for a previously busy station. Cooldowns after an abandoned attempt and same-period conflicts still apply.
+- AP1-CQ1-R1 handles standard direct replies with **Quick Call** enabled even when **Hold Tx Freq** is off. UDP Reply is limited to loopback and the matching instance. Modified sources are included.
+- **MIX** answers eligible local CQs and can call CQ if collection ends without a candidate. CQ-only and alternating modes keep their timing.
+- CQ diagnostics show confirmed transmissions over five minutes, reasons for waiting, estimated audio ranges and decoding completion.
+- Temporary priorities retain their order. Exclusions accept prefixes, suffixes, entities and continents.
+- Station checks pending under supervision. Verify the first reply after CQ, TX confirmation and return to RX, MIX on a busy band and individual priority removal.
+
+### CQ and TX DF selection
+
+- The main **CQ** tab now holds traffic mode and TX DF search settings. **Enable automatic CQ** offers three CQ modes. Clear it to resume regular replies. Saved choices are preserved. When armed, the controls lock and the panel shows status, last TX DF, streak and next parity.
+- In CQ and direct calls mode, PSK Reporter spots for rare callsigns and unconfirmed DXCCs no longer divert rotation. Temporary priority never initiates a reply to another station’s CQ. Direct calls remain eligible.
+- After three unanswered CQs, AutoPilot listens for 30 seconds from the end of the last TX slot and switches parity. An eligible direct reply resets the counter and cancels the switch. Alternating mode retains its regular reply cycle.
+- Each CQ requires at least two even and two odd periods with reliable decodes, including the last completed period. Partial periods on arrival do not count. The 120-second history can extend to 135 seconds at switchover.
+- Fixed TX DF and the initial setting require 150 Hz clearance. Automatic search can use the best available gap with at least 90 Hz clearance and keep it across parity changes while clear. AutoPilot explains when no space is available.
+- The log records the previous and selected TX DF, nearest decode and separation. Check the waterfall for signals that were not decoded.
+
+### Starting band
+
+- On connection AutoPilot asks WSJT-X for a missing dial frequency and ignores old decodes replayed with that request.
+- With a starting band selected, **Arm** waits up to 15 seconds for the frequency before requesting confirmation. You can cancel the wait. Arming is never automatic.
+- Check in RX after changing settings, especially starting on 20 m from 15 m and loading the destination profile.
+
+### Automatic tuning and SWR protection
+
+- AutoPilot polls the FTX-1 more frequently during tuning, waits for at least half a second of stable RX and checks PTT before deciding.
+- If the carrier drops just before the tuner reports completion, readings are retained for up to one second from the last RF sample. A new carrier starts a fresh series. Zero-watt readings never count.
+- Two consecutive final readings under carrier must both meet or exceed the threshold to exclude a band. Two below it allow operation to resume. Missing or conflicting readings disarm AutoPilot without excluding the band or retrying the tune.
+- The log preserves the readings in order. Verify on the radio during a naturally occurring event. Never create high SWR for testing.

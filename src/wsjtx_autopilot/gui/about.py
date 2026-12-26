@@ -7,7 +7,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QUrl
 from PySide6.QtGui import QDesktopServices
-from PySide6.QtWidgets import QTextBrowser
+from PySide6.QtWidgets import QPushButton, QTextBrowser
 
 from wsjtx_autopilot import APP_NAME
 
@@ -28,7 +28,9 @@ class AboutDialog(ToolDialog):
         self.browser.anchorClicked.connect(QDesktopServices.openUrl)
         self.browser.setStyleSheet("QTextBrowser { background: #141c28; color: #e7edf5; border: 0; padding: 8px; }")
         self.body.addWidget(self.browser)
-        self.footer()
+        notes = QPushButton("Voir les nouveautés")
+        notes.clicked.connect(lambda: parent.show_changelog())
+        self.footer().insertWidget(0, notes)
         self.language.changed.connect(self.render)
         self.render()
 

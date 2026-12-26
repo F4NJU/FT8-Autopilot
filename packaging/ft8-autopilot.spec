@@ -77,6 +77,8 @@ def bundled_ap1_data() -> list[tuple[str, str]]:
 
 DATA_FILES = [
     (str(BUILD_INFO_PATH), "."),
+    (str(PROJECT_ROOT / "CHANGELOG.md"), "."),
+    (str(PROJECT_ROOT / "CHANGELOG.en.md"), "."),
     (str(PROJECT_ROOT / "LICENSE"), "licenses"),
     (str(PROJECT_ROOT / "docs" / "THIRD_PARTY.md"), "licenses"),
     (str(PROJECT_ROOT / "docs" / "AP1-INVENTORY.json"), "licenses"),
