@@ -2,6 +2,14 @@
 
 Les essais automatisés utilisent un poste simulé. Pour l’essai sur l’air, restez devant le poste, vérifiez l’antenne et la puissance, et gardez la commande de désarmement accessible. Arrêtez à la première anomalie. Ne débranchez rien en émission et ne provoquez pas de ROS élevé.
 
+## Pilotage Android et voyant AP1 · v1.0.38
+
+- [ ] En réception, installer la MAJ Windows. Vérifier AP1-CQ1-R1 dans le bandeau, puis la disparition et le retour du voyant au redémarrage du moteur.
+- [ ] Sur Android 8 ou plus récent, installer l’APK et scanner le QR du PC avec la caméra. Vérifier d’abord la lecture seule et comparer fréquence, RX, QSO et décodages.
+- [ ] Avec le VPN actif sur les deux appareils, tester la reprise en 4G, puis relancer l’appli et la liaison du PC sans nouveau QR. Vérifier la révocation depuis le PC.
+- [ ] Sur banc d’essai, émission RF bloquée, autoriser le pilotage et armer depuis Android. Vérifier l’arrêt demandé après huit secondes de perte de liaison et l’absence de réarmement à la reconnexion. Contrôler le PTT et le retour réel en RX sur charge adaptée sous surveillance.
+- [ ] Lors de la prochaine mise à jour Android, vérifier la proposition au lancement, l’installation et la conservation de l’association.
+
 ## Mise à jour intégrée · v1.0.36
 
 - [ ] Poste désarmé et en réception, lancer la mise à jour depuis AutoPilot. Vérifier la version au redémarrage, lire les nouveautés, puis les rouvrir dans **ⓘ** en français et en anglais, même hors ligne.

@@ -2,23 +2,23 @@
 
 [![Read the guide in English](docs/assets/english.svg)](README.en.md)
 
-**Windows · FT8 et FT4 · WSJT-X AP1 intégré · Français / English · WIP**
+**Windows + Android · FT8 et FT4 · WSJT-X AP1 intégré · Français / English · WIP**
 
-[**Télécharger l’installateur Windows**](https://github.com/F4NJU/FT8-Autopilot/releases/latest/download/FT8-AutoPilot-Setup.exe) · [Dernière release et somme SHA-256](https://github.com/F4NJU/FT8-Autopilot/releases/latest) · [Changelog](CHANGELOG.md)
+[**Télécharger l’installateur Windows**](https://github.com/F4NJU/FT8-Autopilot/releases/latest/download/FT8-AutoPilot-Setup.exe) · [Télécharger l’APK Android](https://github.com/F4NJU/FT8-Autopilot/releases/latest/download/FT8-AutoPilot-Android.apk) · [Dernière release et somme SHA-256](https://github.com/F4NJU/FT8-Autopilot/releases/latest) · [Changelog](CHANGELOG.md)
 
-Le moteur intégré est un fork non officiel de WSJT-X Improved PLUS. [Télécharger les sources modifiées AP1-CQ1-R1](https://github.com/F4NJU/FT8-Autopilot/releases/download/v1.0.36/AP1-CQ1-source.zip) · [Crédits et licences](docs/THIRD_PARTY.md)
+Le moteur intégré est un fork non officiel de WSJT-X Improved PLUS. [Télécharger les sources modifiées AP1-CQ1-R1](https://github.com/F4NJU/FT8-Autopilot/releases/download/v1.0.38/AP1-CQ1-source.zip) · [Crédits et licences](docs/THIRD_PARTY.md)
 
 [Présentation rapide](#présentation-rapide) · [Guide rapide](#guide-rapide) · [Présentation complète](#présentation-complète) · [Guide complet](#guide-complet)
 
 ## Présentation rapide
 
-**Android · v1.0.38 en préparation** · Le téléphone peut surveiller et piloter FT8 AutoPilot sur le PC. Le PC reste connecté au poste. [Configurer la liaison](#pilotage-android).
+**Android · [v1.0.38 WIP](https://github.com/F4NJU/FT8-Autopilot/releases/tag/v1.0.38)** · Le téléphone peut surveiller et piloter FT8 AutoPilot sur le PC. Le PC reste connecté au poste. [Configurer la liaison](#pilotage-android).
 
 FT8 AutoPilot choisit à qui répondre parmi les stations décodées par WSJT-X et suit chaque QSO jusqu’au message final. Vous définissez les priorités, les bandes autorisées et le moment où les réponses automatiques peuvent commencer.
 
 En FT8, choisissez la bande de départ dès l’écran principal. Vous pouvez ensuite rester sur cette bande, laisser AutoPilot changer de bande selon l’activité ou rechercher des stations précises. Les carnets en ligne et les services DX sont facultatifs.
 
-**Nouveautés de la [v1.0.36 WIP](https://github.com/F4NJU/FT8-Autopilot/releases/tag/v1.0.36)** · Choisissez CQ, MIX ou alternance dans l’onglet CQ. AutoPilot traite les réponses directes après un CQ, attend la fréquence de départ et propose de lire les nouveautés hors ligne après une mise à jour intégrée.
+**Mise à jour Windows** · Terminez le QSO, désarmez puis cliquez sur **MAJ** en haut de la fenêtre. La v1.0.38 affiche aussi la révision du moteur connecté et signale toute différence avec AP1-CQ1-R1.
 
 **CQ automatique expérimental** · Désactivé par défaut. Les modes CQ, MIX et alternance utilisent uniquement les fréquences principales FT8. La v1.0.36 inclut WSJT-X AP1-CQ1-R1. Depuis la v1.0.37, AutoPilot affiche la révision AP1 connectée dans le bandeau.
 
@@ -75,7 +75,7 @@ Les réponses automatiques nécessitent toujours un décodage local. Le **CQ aut
 
 Le bandeau indique la fréquence, la bande, le mode, l’heure UTC et l’état RX/TX. La bande affichée près du mode est celle signalée par WSJT-X. **Départ** indique le choix pour le prochain armement. Le bouton **ⓘ** donne accès aux nouveautés de la version installée, aux crédits, aux licences et aux sources. Le graphique **DF** place les décodages des 30 dernières secondes selon leur fréquence audio. La hauteur des barres indique le rapport signal/bruit.
 
-**Voyant AP1 (v1.0.37 en préparation).** Le bandeau affiche la révision annoncée par l’instance WSJT-X connectée. Survolez le point d’exclamation orange pour comparer la révision reçue à celle attendue. Cet avertissement ne change pas les commandes radio et n’interrompt pas un QSO. **À propos** identifie le compagnon fourni avec l’application.
+**Voyant AP1 (v1.0.38).** Le bandeau affiche la révision annoncée par l’instance WSJT-X connectée. Survolez le point d’exclamation orange pour comparer la révision reçue à celle attendue. Cet avertissement ne change pas les commandes radio et n’interrompt pas un QSO. **À propos** identifie le compagnon fourni avec l’application.
 
 **Décisions** affiche les trois derniers événements. Juste à côté, **Bilan** présente les résultats de la session, du jour UTC ou des 7, 30 ou 90 derniers jours. Les QSO importés depuis le journal ADIF comptent dans le bilan. Seules les réponses envoyées par AutoPilot servent au calcul du taux de réussite.
 
@@ -225,7 +225,7 @@ Configurez le poste, le port CAT et le débit dans **Préférences → Radio**. 
 
 ### Pilotage Android
 
-1. Utilisez FT8 AutoPilot v1.0.38 ou ultérieure sur Windows et Android 8 ou ultérieur. Lorsqu’il sera publié, téléchargez uniquement `FT8-AutoPilot-Android.apk` depuis les [releases du projet](https://github.com/F4NJU/FT8-Autopilot/releases). La démo fonctionne sans station.
+1. Installez FT8 AutoPilot v1.0.38 ou ultérieure sur Windows. Sur le téléphone (Android 8 minimum), [téléchargez l’APK Android](https://github.com/F4NJU/FT8-Autopilot/releases/latest/download/FT8-AutoPilot-Android.apk) et ouvrez-le pour l’installer. La démo fonctionne sans station.
 2. Sur le même réseau, choisissez l’IPv4 privée du PC dans la fenêtre **Android**. Pour piloter en 4G ou 5G, configurez d’abord un VPN privé sur les deux appareils et choisissez l’adresse VPN du PC dès l’association. Si nécessaire, autorisez TCP 47836 uniquement sur ce réseau privé. N’ouvrez aucun port public sur la box.
 3. Affichez le QR code et scannez-le directement sur le PC. Le code expire après deux minutes et ne fonctionne qu’une fois. Ne le partagez pas. Le téléphone mémorise la connexion chiffrée avec Android Keystore. Windows protège sa clé et l’empreinte du jeton avec le compte Windows. Aucun identifiant de carnet n’est nécessaire sur Android.
 4. La liaison commence en lecture seule. Pour piloter, cochez **Autoriser les commandes depuis Android** sur le PC. Pour retrouver la liaison et ces droits après redémarrage du PC, cochez **Rétablir la liaison et ces droits au lancement d’AutoPilot**. Sinon, cliquez sur **Reprendre la liaison**. Relancer le téléphone ou mettre à jour l’appli ne demande pas de nouveau QR code.

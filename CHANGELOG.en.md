@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## [v1.0.38](https://github.com/F4NJU/FT8-Autopilot/releases/tag/v1.0.38) — December 26, 2026
+
 ### Android remote control · v1.0.38
 
 - Private read-only access by default, single-use QR pairing and encrypted reconnection after restart or upgrade. Grant or revoke access on the PC.

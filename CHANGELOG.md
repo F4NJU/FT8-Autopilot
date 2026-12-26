@@ -2,6 +2,8 @@
 
 ## À paraître
 
+## [v1.0.38](https://github.com/F4NJU/FT8-Autopilot/releases/tag/v1.0.38) — 26 décembre 2026
+
 ### Pilotage Android · v1.0.38
 
 - Liaison privée en lecture seule par défaut, QR à usage unique et reconnexion chiffrée après redémarrage ou mise à niveau. Autorisation et révocation sur le PC.
