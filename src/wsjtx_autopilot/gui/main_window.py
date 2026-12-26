@@ -277,6 +277,7 @@ class MainWindow(
         self.band_status = QLabel("—")
         self.band_status.setObjectName("mode")
         self.ap1_status = QLabel("AP1 non détecté")
+        self.ap1_status.setTextFormat(Qt.TextFormat.PlainText)
         self.ap1_status.setObjectName("adaptiveUnavailable")
         for field in (self.mode, self.band_status, self.ap1_status):
             context.addWidget(field)

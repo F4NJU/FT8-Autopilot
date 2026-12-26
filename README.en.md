@@ -18,7 +18,7 @@ In FT8, you can select a starting band from the main window. Stay on that band, 
 
 **New in [v1.0.36 WIP](https://github.com/F4NJU/FT8-Autopilot/releases/tag/v1.0.36)** · Choose CQ, MIX or alternating mode in the CQ tab. AutoPilot handles direct replies after CQ, waits for the starting frequency and offers offline release notes after an in-app update.
 
-**Experimental automatic CQ** · Off by default. CQ, MIX and alternate modes use primary FT8 frequencies only. Version 1.0.36 includes WSJT-X AP1-CQ1-R1.
+**Experimental automatic CQ** · Off by default. CQ, MIX and alternate modes use primary FT8 frequencies only. Version 1.0.36 includes WSJT-X AP1-CQ1-R1. The upcoming v1.0.37 shows the connected AP1 revision in the top panel.
 
 **FTX-1** · AutoPilot can learn the audio level on a band without a profile during normal transmissions. It does not generate a test carrier.
 
@@ -28,14 +28,14 @@ In FT8, you can select a starting band from the main window. Stay on that band, 
 
 For your first QSO, use one band. In the main window’s **CQ** tab, leave **Enable automatic CQ** unchecked. Leave DX hunting and automatic log uploads off.
 
-With v1.0.36, check that the running companion reports **AP1-CQ1-R1** and enable **Quick Call** in WSJT-X for automatic replies. If an older instance is running, finish the QSO and disarm before switching.
+Enable **Quick Call** in WSJT-X for automatic replies. Starting with v1.0.37, look for **AP1-CQ1-R1** in green next to the band. In v1.0.36, **AP1 available** confirms AP1 support only. To check the running version, open **Preferences → Log and tools → Diagnostics → Open logs** and look for `[WSJTX] revision=260818-AP1-CQ1-R1` in the latest session log.
 
 To learn FTX-1 profiles, enable Hamlib, SWR protection, automatic ALC control and per-band audio attenuation restoration. Check the antenna and requested power first. Monitor the first transmission.
 
 1. **Install [FT8 AutoPilot for Windows](https://github.com/F4NJU/FT8-Autopilot/releases/latest)**, then open **FT8 AutoPilot** from the Start menu. Versions before v1.0.19 still use the old shortcut name. The installer includes WSJT-X AP1-CQ1. On a fresh installation, AP1 starts minimized by default. Check the suggested callsign and UDP port in **Station setup** before starting.
 2. **Bring up the WSJT-X AP1 window** and check your callsign, grid locator, radio and audio devices. Configure the three settings in the table below.
 3. **In AutoPilot**, open **Preferences → Station**. Enter your own callsign and the same UDP port you use in WSJT-X. Under **Bands**, select **Manual**, then click **Save**.
-4. **Stay in receive mode.** Wait for **AP1 available** in the top panel. Check the frequency and incoming decodes. Open **Preferences → Log and tools → Diagnostics → Test station**. This check does not transmit or start an antenna tuning cycle.
+4. **Stay in receive mode.** Wait for the AP1 indicator to turn green. Check the frequency and incoming decodes. Open **Preferences → Log and tools → Diagnostics → Test station**. This check does not transmit or start an antenna tuning cycle.
 5. **Choose a starting band** using **Start** above **Arm**. Leave it on **Current** if the radio is already on the right frequency or you are using FT4. In FT8, you can select a band to switch to when you arm AutoPilot.
 6. **Before you start**, check the antenna, power and TX audio level. Click **Arm**, check the proposed frequency if switching bands, then confirm. Watch the first exchange and compare both frequency displays when changing bands. With ALC control enabled, wait for the return to receive mode before checking the correction. Click **Disarm** to take back control. To finish the current contact first, click **Stop after this QSO**.
 
@@ -68,6 +68,8 @@ Automatic replies still require a local decode. **Automatic CQ** is a separate o
 ### Reading the main window
 
 The top panel shows the frequency, band, mode, UTC time and RX/TX state. The band next to the mode is the one WSJT-X reports. **Start** shows the selection for the next time you arm AutoPilot. The **ⓘ** button opens the installed version’s release notes, credits, licenses and source links. The **DF** graph plots the last 30 seconds of decodes by audio frequency. Bar height represents the signal-to-noise ratio.
+
+**AP1 indicator (upcoming v1.0.37).** The top panel shows the revision reported by the running WSJT-X instance. Hover over the orange exclamation mark to compare the reported and expected revisions. The warning does not change radio control or interrupt a QSO. **About** identifies the bundled companion.
 
 **Decisions** shows the three most recent events. Next to it, **Report** shows results for the current session, the current UTC day or the last 7, 30 or 90 days. QSOs imported from the ADIF log count toward the totals. Only replies sent by AutoPilot count toward the reply success rate.
 
@@ -222,6 +224,7 @@ If arming fails, follow the message about the mode, PTT, SWR, CAT, dial or TX pr
 | Symptom | What to check first |
 | --- | --- |
 | **AP1 not detected** or no decodes | Check the WSJT-X instance, address and UDP port in the [quick start](#quick-start). |
+| **!** next to AP1 | Finish any QSO and disarm AutoPilot. Close the other WSJT-X instance, launch the bundled companion and wait for **AP1-CQ1-R1** in green. |
 | Stations visible but no replies | Check both WSJT-X checkboxes, the armed state, filters and recent **Decisions**. |
 | Start refused or frequency unconfirmed | Check that WSJT-X is in FT8 mode, the radio is receiving and **Enable Tx** is off. Check the CAT or AP1 connection and any SWR exclusions. Compare the radio’s frequency with the WSJT-X display before arming again. |
 | Band unchanged | Read the reason for the delay in the main window. Check the allowed bands, ALC profiles and SWR exclusions. |

@@ -11,6 +11,7 @@ from PySide6.QtWidgets import QPushButton, QTextBrowser
 
 from wsjtx_autopilot import APP_NAME
 
+from .ap1_version import EXPECTED_VARIANT
 from .station_tools import ToolDialog
 
 REPOSITORY = "https://github.com/F4NJU/FT8-Autopilot"
@@ -67,7 +68,7 @@ class AboutDialog(ToolDialog):
         if local_source.is_file():
             source = QUrl.fromLocalFile(str(local_source)).toString()
         if source:
-            edition = "AP1-CQ1-R1" if local_source.is_file() else "AP1 v1.0"
+            edition = EXPECTED_VARIANT if local_source.is_file() else "AP1 v1.0"
             parts.extend([
                 f"<h3>WSJT-X {edition} · GNU GPL v3</h3>",
                 t("Fork non officiel de WSJT-X Improved PLUS 3.2.0."),

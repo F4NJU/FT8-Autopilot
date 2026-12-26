@@ -2,18 +2,50 @@
 
 from __future__ import annotations
 
+import re
+
+from .ap1_version import EXPECTED_REVISION, EXPECTED_VARIANT
+
 
 class AdaptivePanelMixin:
+    def _show_ap1_revision(self, revision: str | None) -> None:
+        t = self.language
+        if revision is None:
+            label = t("AP1 non détecté")
+            tip = t("En attente de la révision de WSJT-X.")
+            style = "adaptiveUnavailable"
+        elif revision == EXPECTED_REVISION:
+            label = EXPECTED_VARIANT
+            tip = t("Révision WSJT-X connectée : {}", revision)
+            style = "adaptiveAvailable"
+        else:
+            # The revision comes from UDP. Keep the label short and the tooltip plain.
+            actual = re.sub(r"[^a-zA-Z0-9._+ -]", "?", revision[:80]).strip()
+            variant = re.fullmatch(r"(?:[0-9]+-)?(AP1(?:-[A-Z0-9]+)*)", actual)
+            if variant and len(variant[1]) <= 18:
+                label = variant[1]
+            else:
+                label = t("Version inconnue" if not actual else "Vérifier AP1")
+            label = "!  " + label
+            tip = t("Révision reçue : {}. Révision attendue : {}.", actual or t("inconnue"), EXPECTED_REVISION)
+            tip += "\n" + t("Terminez le QSO, désarmez AutoPilot et relancez le WSJT-X fourni avec l’application.")
+            style = "ap1Warning"
+        self.ap1_status.setText(label)
+        self.ap1_status.setToolTip(tip)
+        self.ap1_status.setAccessibleDescription(tip)
+        if self.ap1_status.objectName() != style:
+            self.ap1_status.setObjectName(style)
+            self.ap1_status.setMargin(4 if style == "ap1Warning" else 0)
+            self.ap1_status.style().unpolish(self.ap1_status)
+            self.ap1_status.style().polish(self.ap1_status)
+
     def _show_adaptive(self, snapshot: dict[str, object]) -> None:
         self._last_adaptive = snapshot
         self._show_session_actions(snapshot.get("session_priority", ""), snapshot.get("stop_after_qso", False))
         t = self.language
-        available = bool(snapshot["ap1_available"])
-        self._ap1_available = available
-        self.ap1_status.setText(t("AP1 actif" if available else "AP1 non détecté"))
-        self.ap1_status.setObjectName("adaptiveAvailable" if available else "adaptiveUnavailable")
-        self.ap1_status.style().unpolish(self.ap1_status)
-        self.ap1_status.style().polish(self.ap1_status)
+        self._ap1_available = bool(snapshot["ap1_available"])
+        revision = snapshot.get("wsjtx_revision")
+        self._show_ap1_revision(revision if isinstance(revision, str) else None)
         labels = {
             "NORMAL": "Normale",
             "PARITY_CHANGE_PENDING": "Période TX en attente",

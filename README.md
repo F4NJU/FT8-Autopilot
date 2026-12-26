@@ -18,7 +18,7 @@ En FT8, choisissez la bande de départ dès l’écran principal. Vous pouvez en
 
 **Nouveautés de la [v1.0.36 WIP](https://github.com/F4NJU/FT8-Autopilot/releases/tag/v1.0.36)** · Choisissez CQ, MIX ou alternance dans l’onglet CQ. AutoPilot traite les réponses directes après un CQ, attend la fréquence de départ et propose de lire les nouveautés hors ligne après une mise à jour intégrée.
 
-**CQ automatique expérimental** · Désactivé par défaut. Les modes CQ, MIX et alternance utilisent uniquement les fréquences principales FT8. La v1.0.36 inclut WSJT-X AP1-CQ1-R1.
+**CQ automatique expérimental** · Désactivé par défaut. Les modes CQ, MIX et alternance utilisent uniquement les fréquences principales FT8. La v1.0.36 inclut WSJT-X AP1-CQ1-R1. La v1.0.37 en préparation affiche la révision AP1 connectée dans le bandeau.
 
 **FTX-1** · AutoPilot peut apprendre le niveau audio d’une bande sans profil pendant les émissions normales, sans lancer de porteuse d’essai.
 
@@ -28,14 +28,14 @@ En FT8, choisissez la bande de départ dès l’écran principal. Vous pouvez en
 
 Pour le premier QSO, utilisez une seule bande. Dans l’onglet **CQ** de la fenêtre principale, laissez **Activer le CQ automatique** décoché. Laissez la chasse et les envois automatiques désactivés.
 
-Avec la v1.0.36, vérifiez que le compagnon ouvert annonce **AP1-CQ1-R1** et activez **Quick Call** dans WSJT-X pour les réponses automatiques. Si une ancienne instance est ouverte, attendez la fin du QSO et désarmez avant de la remplacer.
+Activez **Quick Call** dans WSJT-X pour les réponses automatiques. À partir de la v1.0.37, vérifiez que **AP1-CQ1-R1** apparaît en vert près de la bande. En v1.0.36, **AP1 actif** confirme uniquement la prise en charge d’AP1. Pour vérifier la version connectée, ouvrez **Préférences → Journal et outils → Diagnostic → Ouvrir les journaux** et cherchez `[WSJTX] revision=260818-AP1-CQ1-R1` dans le dernier journal de session.
 
 Pour apprendre les profils du FTX-1, activez Hamlib et les trois options de la rubrique **Émission** pour la protection ROS, la régulation ALC et la restauration de l’atténuation par bande. Contrôlez l’antenne et la puissance réglée avant le premier essai. Surveillez la première émission.
 
 1. **Installez [FT8 AutoPilot pour Windows](https://github.com/F4NJU/FT8-Autopilot/releases/latest)**, puis ouvrez **FT8 AutoPilot** depuis le menu Démarrer. Les versions antérieures à la v1.0.19 utilisent encore l’ancien nom du raccourci. Le compagnon WSJT-X AP1-CQ1 est inclus et démarre par défaut en mode réduit sur une installation neuve. Vérifiez l’indicatif proposé et le port UDP dans l’**Assistant de station** avant de démarrer.
 2. **Affichez la fenêtre de WSJT-X AP1** et vérifiez votre indicatif, votre locator, le poste et les périphériques audio. Réglez les trois options du tableau ci-dessous.
 3. **Dans AutoPilot**, ouvrez **Préférences → Station**. Saisissez votre propre indicatif et le même port UDP que dans WSJT-X. Dans **Bandes**, choisissez **Manuel**, puis cliquez sur **Enregistrer**.
-4. **Restez en réception.** Attendez que le bandeau indique **AP1 actif**. Vérifiez la fréquence et les décodages. Ouvrez **Préférences → Journal et outils → Diagnostic → Tester la station**. Ce contrôle ne lance ni émission ni accord.
+4. **Restez en réception.** Attendez que le voyant AP1 passe au vert. Vérifiez la fréquence et les décodages. Ouvrez **Préférences → Journal et outils → Diagnostic → Tester la station**. Ce contrôle ne lance ni émission ni accord.
 5. **Choisissez le départ** au-dessus d’**Armer**. Laissez **Actuelle** si le poste est déjà sur la bonne fréquence ou si vous utilisez le FT4. En mode FT8, vous pouvez sélectionner une bande pour y passer à l’armement.
 6. **Pour commencer**, vérifiez l’antenne, la puissance et le niveau audio TX. Cliquez sur **Armer**, vérifiez la fréquence proposée en cas de changement, puis confirmez. Surveillez le premier échange et comparez les deux fréquences affichées au changement de bande. Si la régulation ALC est active, attendez le retour en réception pour vérifier la correction. Cliquez sur **Désarmer** pour reprendre la main. Pour finir le contact en cours, cliquez sur **Arrêter après ce QSO**.
 
@@ -68,6 +68,8 @@ Les réponses automatiques nécessitent toujours un décodage local. Le **CQ aut
 ### Lire la console
 
 Le bandeau indique la fréquence, la bande, le mode, l’heure UTC et l’état RX/TX. La bande affichée près du mode est celle signalée par WSJT-X. **Départ** indique le choix pour le prochain armement. Le bouton **ⓘ** donne accès aux nouveautés de la version installée, aux crédits, aux licences et aux sources. Le graphique **DF** place les décodages des 30 dernières secondes selon leur fréquence audio. La hauteur des barres indique le rapport signal/bruit.
+
+**Voyant AP1 (v1.0.37 en préparation).** Le bandeau affiche la révision annoncée par l’instance WSJT-X connectée. Survolez le point d’exclamation orange pour comparer la révision reçue à celle attendue. Cet avertissement ne change pas les commandes radio et n’interrompt pas un QSO. **À propos** identifie le compagnon fourni avec l’application.
 
 **Décisions** affiche les trois derniers événements. Juste à côté, **Bilan** présente les résultats de la session, du jour UTC ou des 7, 30 ou 90 derniers jours. Les QSO importés depuis le journal ADIF comptent dans le bilan. Seules les réponses envoyées par AutoPilot servent au calcul du taux de réussite.
 
@@ -222,6 +224,7 @@ Si l’armement échoue, suivez le message sur le mode, le PTT, le ROS, la liais
 | Symptôme | Premier contrôle |
 | --- | --- |
 | **AP1 non détecté** ou aucun décodage | Vérifiez l’instance WSJT-X, l’adresse et le port UDP du [guide rapide](#guide-rapide). |
+| **!** près d’AP1 | Terminez le QSO et désarmez AutoPilot. Fermez l’autre instance de WSJT-X, lancez le compagnon fourni et attendez que **AP1-CQ1-R1** apparaisse en vert. |
 | Stations visibles, aucune réponse | Contrôlez les deux cases WSJT-X, l’armement, les filtres et les dernières **Décisions**. |
 | Départ refusé ou fréquence non confirmée | Vérifiez le mode FT8, la réception, **Enable Tx** désactivé, la liaison CAT ou AP1 et les exclusions pour ROS. Comparez la fréquence affichée sur le poste à celle de WSJT-X avant de réarmer. |
 | Bande inchangée | Lisez le motif d’attente sur la console. Vérifiez les bandes autorisées, les profils ALC et les exclusions SWR. |

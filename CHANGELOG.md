@@ -1,5 +1,13 @@
 # Changelog de FT8 AutoPilot
 
+## À paraître
+
+### Version AP1 connectée · v1.0.37
+
+- Le bandeau affiche **AP1-CQ1-R1** en vert quand l’instance WSJT-X connectée annonce la révision attendue. Un point d’exclamation orange signale une révision différente ou inconnue. Le survol indique les deux révisions et la marche à suivre.
+- Le voyant se réinitialise à la déconnexion ou après 35 secondes sans nouveau signal de présence. L’avertissement de version n’interrompt pas le trafic.
+- À tester en réception sur la station, vérifier le voyant après redémarrage de WSJT-X et comparer l’infobulle à la révision du journal de session.
+
 ## [v1.0.36](https://github.com/F4NJU/FT8-Autopilot/releases/tag/v1.0.36) — 26 décembre 2026
 
 ### Nouveautés après mise à jour · v1.0.36

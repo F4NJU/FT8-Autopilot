@@ -896,6 +896,7 @@ def test_main_window_displays_adaptive_state_and_emits_reset(tmp_path, monkeypat
         window._worker.adaptive_changed.emit(
             {
                 "ap1_available": True,
+                "wsjtx_revision": "260818-AP1-CQ1-R1",
                 "state": "BAND_CHANGING",
                 "current_tx_first": True,
                 "requested_tx_period": False,
@@ -913,7 +914,7 @@ def test_main_window_displays_adaptive_state_and_emits_reset(tmp_path, monkeypat
             }
         )
         application.processEvents()
-        assert window.ap1_status.text() == "AP1 actif"
+        assert window.ap1_status.text() == "AP1-CQ1-R1"
         assert window.adaptive_status.text() == "20m → 17m"
         assert window.tx_period_status.text() == "Période TX  ·  2e (Auto)"
         assert window.band_status.text() == "20m"
@@ -922,7 +923,7 @@ def test_main_window_displays_adaptive_state_and_emits_reset(tmp_path, monkeypat
             "Viables  2     ·     Sans nouvelle station  00:47 / 03:00     ·     Bascule  02:13"
         )
         window.language.choose("en")
-        assert window.ap1_status.text() == "AP1 available"
+        assert window.ap1_status.text() == "AP1-CQ1-R1"
         assert window.next_band_status.text() == "Next band  ·  17m"
         assert window.adaptive_status.text() == "20m → 17m"
         window.language.choose("fr")

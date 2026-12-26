@@ -301,6 +301,8 @@ class AutopilotRuntime(
             self.ftx1_band_drive._is_transmitting = lambda: self.status.transmitting
         self.ap1_controls_available = False
         self.wsjtx_revision = ""
+        # Display only. Multiple WSJT-X instances can share the UDP listener.
+        self._display_revisions: dict[str, tuple[datetime, str]] = {}
         self.current_tx_first: bool | None = None
         self.requested_tx_period: bool | None = None
         self.adaptive_state = AdaptiveState.NORMAL
@@ -419,6 +421,7 @@ class AutopilotRuntime(
         self._clear_session_actions()
         self.ap1_controls_available = False
         self.wsjtx_revision = ""
+        self._display_revisions.clear()
         self.status = WsjtxStatus()
         self._last_reported_band = None
         self.current_tx_first = self.requested_tx_period = None
@@ -730,6 +733,10 @@ class AutopilotRuntime(
                 source,
             )
             self.wsjtx_revision = packet.revision
+            self._display_revisions = {
+                name: item for name, item in self._display_revisions.items() if item[0] >= now
+            }
+            self._display_revisions[packet.header.instance_id] = (now + timedelta(seconds=35), packet.revision)
             self.ap1_controls_available = "AP1" in packet.revision.upper()
             LOGGER.info("[WSJTX] revision=%s", packet.revision)
             LOGGER.info("[WSJTX] AP1 controls available=%s", str(self.ap1_controls_available).lower())

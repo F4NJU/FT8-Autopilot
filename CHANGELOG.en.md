@@ -1,5 +1,13 @@
 # FT8 AutoPilot changelog
 
+## Unreleased
+
+### Connected AP1 version · v1.0.37
+
+- The top panel shows **AP1-CQ1-R1** in green when the running WSJT-X instance reports the expected revision. An orange exclamation mark flags a different or unknown revision. Hover to compare builds and see how to switch back.
+- The indicator clears on disconnect or after 35 seconds without a fresh heartbeat. A version warning does not interrupt radio operation.
+- Station check pending in receive mode. Verify the indicator after restarting WSJT-X and compare the tooltip with the revision in the session log.
+
 ## [v1.0.36](https://github.com/F4NJU/FT8-Autopilot/releases/tag/v1.0.36) — December 26, 2026
 
 ### What’s new after an update · v1.0.36

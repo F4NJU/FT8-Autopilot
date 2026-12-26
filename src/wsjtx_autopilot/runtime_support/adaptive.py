@@ -56,6 +56,17 @@ class AdaptiveMixin:
             self._adaptive_pending_origin = None
         LOGGER.info("[ADAPT] strategy reset")
 
+    def _display_revision(self, now: datetime) -> str | None:
+        # Match the heartbeat to the dial on screen. Decodes can keep the
+        # listener online long after that instance has stopped reporting.
+        active = self.status.instance_id
+        if not active and len(self._display_revisions) == 1:
+            active = next(iter(self._display_revisions))
+        entry = self._display_revisions.get(active)
+        if entry is None or now > entry[0]:
+            return None
+        return entry[1]
+
     def adaptive_snapshot(self) -> dict[str, object]:
         current_band = BandResolver().resolve(self.status.dial_frequency) if self.status.dial_frequency else None
         observed_at = self._last_runtime_at or datetime.now(timezone.utc)
@@ -84,6 +95,7 @@ class AdaptiveMixin:
             "stop_after_qso": self.stop_after_qso,
             "listening_sample": sample,
             "ap1_available": self.ap1_controls_available,
+            "wsjtx_revision": self._display_revision(observed_at),
             "state": self.adaptive_state.name,
             "current_tx_first": self.current_tx_first,
             "requested_tx_period": self.requested_tx_period,

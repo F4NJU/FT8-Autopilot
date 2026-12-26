@@ -5,6 +5,7 @@ from types import SimpleNamespace
 
 from wsjtx_autopilot.special_calls import SpecialCallActivity, SpecialCallSnapshot
 
+from .ap1_version import EXPECTED_REVISION
 from .viewmodels import ActivityRow, SessionQsoMapPoint, StatusView
 
 
@@ -18,6 +19,7 @@ def populate(window) -> None:
         button.setEnabled(False)
     window._show_status(StatusView("14.074000 MHz", "FT8", "-", "RX", "JN29"))
     window._show_adaptive({
+        "wsjtx_revision": EXPECTED_REVISION,
         "ap1_available": True, "state": "NORMAL", "current_band": "20m", "next_band": "17m",
         "current_tx_first": False, "opportunities": {
             "viable_count": 8, "quiet_elapsed_seconds": 47, "quiet_remaining_seconds": 133,

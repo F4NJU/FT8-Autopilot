@@ -399,6 +399,10 @@ class ActivityPanelMixin:
     def _show_connection(self, connected: bool) -> None:
         self.connection.setText(self.language("WSJT-X connecté" if connected else "WSJT-X hors ligne"))
         if not connected:
+            self._ap1_available = False
+            if self._last_adaptive is not None:
+                self._last_adaptive = dict(self._last_adaptive, wsjtx_revision=None, ap1_available=False)
+            self._show_ap1_revision(None)
             self._dial_known = False
             if self._start_wait.isActive():
                 self._cancel_start_wait()

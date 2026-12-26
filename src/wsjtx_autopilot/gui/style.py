@@ -28,6 +28,7 @@ QFrame#console { background: #1b2330; border-color: #364255; }
 #antennaSafety[level='fault'], #txState[state='TX'] { background: #c33946; color: white; }
 #txState { font: bold 15px "Consolas"; min-width: 62px; }
 #adaptiveAvailable { color: #57e4c3; }
+#ap1Warning { color: #ffcd84; background: #503516; font-weight: 650; border-radius: 4px; }
 #adaptiveUnavailable, #warningText, #excluded { color: #ffcd84; }
 #opportunityStatus { color: #9bd2ff; font-weight: 600; }
 #infoText, #radioDetail, #rareSummary, QStatusBar { color: #acbbcf; font-size: 12px; }
