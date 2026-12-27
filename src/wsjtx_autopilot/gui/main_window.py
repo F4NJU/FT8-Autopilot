@@ -39,7 +39,7 @@ from .about import AboutDialog
 from .activity_panel import ActivityPanelMixin
 from .adaptive_panel import AdaptivePanelMixin
 from .changelog import ChangelogDialog
-from .cq_panel import CqPanel
+from .cq_panel import MODES, CqPanel
 from .drive_profiles import ProfilesDialog
 from .dx import DxPanel
 from .hunt import HuntPanel, PskReporterMqttPoller, SpaceWeatherPoller, SpecialCallPoller, WavelogLotwPoller
@@ -75,8 +75,8 @@ class MainWindow(
     mobile_stop = Signal()
     mobile_radio = Signal(object, str, str, str, float)
     mobile_rotation = Signal(object)
-    arm_requested = Signal()
-    arm_band_requested = Signal(str)
+    traffic_requested = Signal(str, bool)
+    arm_requested = Signal(str, str, bool)
     disarm_requested = Signal(str)
     stop_after_requested = Signal(bool)
     priority_requested = Signal(str)
@@ -159,8 +159,8 @@ class MainWindow(
         self.mobile_stop.connect(self._worker.stop_from_phone)
         self.mobile_radio.connect(self._worker.radio_from_phone)
         self.mobile_rotation.connect(self._worker.rotation_from_phone)
-        self.arm_requested.connect(self._worker.arm)
-        self.arm_band_requested.connect(self._worker.arm)
+        self.traffic_requested.connect(self._worker.set_traffic)
+        self.arm_requested.connect(self._worker.arm_for_tab)
         self.disarm_requested.connect(self._worker.disarm)
         self.stop_after_requested.connect(self._worker.stop_after_contact)
         self.priority_requested.connect(self._worker.set_priority)
@@ -337,7 +337,6 @@ class MainWindow(
         self.start_band = QComboBox()
         self.start_band.setObjectName("startBand")
         self.start_band.setToolTip("Bande FT8 à l’armement. Actuelle conserve la fréquence du poste.")
-        self._populate_start_bands()
         self.start_band.installEventFilter(self)
         start.addWidget(self.start_band, 1)
         controls = QVBoxLayout()
@@ -532,6 +531,9 @@ class MainWindow(
         qso_layout.addWidget(self.reply_mode_summary)
         layout.addWidget(working)
         self.setCentralWidget(root)
+        self.operation_tabs.currentChanged.connect(self._tab_changed)
+        self.cq_panel.selection_changed.connect(self._update_reply_mode_summary)
+        self._populate_start_bands()
         self.operation_tabs.setFocus()
         self.setStatusBar(StationStatusBar(self.language))
         self.statusBar().setSizeGripEnabled(False)
@@ -609,13 +611,33 @@ class MainWindow(
             return True
         return super().eventFilter(watched, event)
 
+    def _tab_mode(self):
+        tab = self.operation_tabs.currentWidget()
+        if tab is self.cq_panel:
+            return self.cq_panel.selection[0]
+        if tab is self.dx_panel:
+            return "hunt" if self.hunt_panel.is_hunting else "dx"
+        return "off"
+
+    def _traffic_label(self, mode):
+        if mode in MODES:
+            return self.language(MODES[mode][0])
+        return self.language({"off": "Réponses", "dx": "Chasse DX", "hunt": "Chasse ciblée"}[mode])
+
+    def _tab_changed(self):
+        if self._start_wait.isActive():
+            self._cancel_start_wait()
+        if not self._armed:
+            self._populate_start_bands()
+        self._update_reply_mode_summary()
+
     def _populate_start_bands(self):
         previous = self.start_band.currentData()
         self.start_band.clear()
         self.start_band.addItem(self.language("Actuelle"), "")
         frequencies = {p.band: p.ft8_frequency_hz for p in DEFAULT_BAND_PROFILES}
         for band, modes in self._settings.auto_hop_band_frequencies.items():
-            if self._settings.cq_mode == "off" and "FT8" in modes:
+            if self._tab_mode() not in MODES and "FT8" in modes:
                 frequencies[band] = modes["FT8"]
         for band, frequency in sorted(frequencies.items(), key=lambda item: item[1] or 0):
             if frequency and BandResolver().resolve(frequency) == band:
@@ -672,10 +694,8 @@ class MainWindow(
         if self._start_wait.isActive():
             self._cancel_start_wait()
             return
-        if self.cq_panel.dirty:
-            self.operation_tabs.setCurrentWidget(self.cq_panel)
-            self.statusBar().showMessage("Appliquez ou annulez les changements du mode CQ avant d’armer.", 6000)
-            return
+        mode = self._tab_mode()
+        free = self.cq_panel.selection[1] if mode in MODES else self._settings.cq_free_audio
         band = self.start_band.currentData()
         if band and not self._dial_known:
             # Wait for the confirmation dialog, never queue an automatic ARM.
@@ -687,7 +707,10 @@ class MainWindow(
         frequency = self.start_band.currentData(Qt.ItemDataRole.ToolTipRole)
         target = f"{band} · {frequency}"
         prefix = self.language("QSY FT8 sur {} avant le premier appel.", target) + "\n\n" if band else ""
-        if self._settings.cq_mode != "off":
+        prefix = self.language("Mode de départ · {}", self._traffic_label(mode)) + "\n\n" + prefix
+        if mode not in ("dx", "hunt") and (self.dx_panel.running or self.hunt_panel.is_hunting):
+            prefix += self.language("La chasse en cours sera arrêtée.") + "\n\n"
+        if mode in MODES:
             prefix += self.language("CQ automatique actif sur les fréquences principales FT8 uniquement. AutoPilot pourra appeler CQ sans correspondant sélectionné.") + "\n\n"
         answer = Prompt.warning(
             self,
@@ -699,11 +722,23 @@ class MainWindow(
         )
         LOGGER.info("[GUI] ARM confirmation result=%r", answer)
         if answer == QMessageBox.StandardButton.Yes:
-            LOGGER.info("[GUI] ARM requested by operator start=%s target=%s", band or "current", frequency)
-            if band:
-                self.arm_band_requested.emit(band)
-            else:
-                self.arm_requested.emit()
+            if (self._armed or self._mobile_measuring() or self._tab_mode() != mode
+                    or self.start_band.currentData() != band
+                    or (mode in MODES and self.cq_panel.selection != (mode, free))):
+                return
+            traffic = mode if mode in MODES else "off"
+            if not self._apply_cq(traffic, free):
+                return
+            if mode == "dx" and not self.dx_panel.running:
+                if not self._change_dx("start"):
+                    return
+            elif mode not in ("dx", "hunt"):
+                if self.dx_panel.mode != "stop":
+                    self._change_dx("stop")
+                if self.hunt_panel.is_hunting:
+                    self.hunt_stop_requested.emit()
+            LOGGER.info("[GUI] ARM requested by operator mode=%s start=%s target=%s", mode, band or "current", frequency)
+            self.arm_requested.emit(band or "", mode, free)
 
     def _update_swr_reset_button(self) -> None:
         self.reset_swr_safety_button.setVisible(self._antenna_reset_available)
@@ -741,18 +776,25 @@ class MainWindow(
         dialog.raise_()
         dialog.activateWindow()
 
-    def _apply_cq(self, mode: str, free_audio: bool) -> None:
-        if self._armed or self._start_wait.isActive():
-            return
+    def _apply_cq(self, mode: str, free_audio: bool) -> bool:
+        if self._armed or self._start_wait.isActive() or self._mobile_measuring():
+            return False
+        if (mode, free_audio) == (self._settings.cq_mode, self._settings.cq_free_audio):
+            return True
         settings = replace(self._settings, cq_mode=mode, cq_free_audio=free_audio)
-        if self._preview:
-            self._settings = settings
+        if not self._preview:
+            try:
+                self._store.save(settings)
+            except OSError:
+                self.statusBar().showMessage("Impossible d’enregistrer le mode. AutoPilot reste désarmé.", 6000)
+                return False
+        self._settings = settings
+        if mode != "off" or not self.cq_panel.dirty:
             self.cq_panel.load(settings)
-            self.cq_panel.show_session({})
-            self._populate_start_bands()
-            self._update_reply_mode_summary()
-            return
-        self._apply_settings(settings)
+        self.cq_panel.show_session({})
+        self._update_reply_mode_summary()
+        self.traffic_requested.emit(mode, free_audio)
+        return True
 
     def _edit_settings(self, page: str = "station") -> None:
         dialog = SettingsDialog(self._settings, self, self._ap1_available)

@@ -51,7 +51,8 @@ Les essais de la v1.0.24 ci-dessous restent à faire. Si un ROS élevé apparaî
 
 ## Sélection et CQ expérimental
 
-- [ ] **Activation du CQ**, désarmé, vérifier que la case **Activer le CQ automatique** donne accès aux deux modes. La décocher puis appliquer. Vérifier qu’aucun mode CQ n’est sélectionné, que le choix de recherche audio est conservé et que les réponses ordinaires restent disponibles. Redémarrer et vérifier que le CQ reste désactivé.
+- [ ] **Armement par onglet**. Après un CQ, désarmer et réarmer depuis Réponses. Vérifier la confirmation, le mode actif et la sélection d’un CQ local. Refaire le test depuis Chasse DX puis CQ, MIX et alternance. Pendant un QSO, consulter un autre onglet et vérifier que le mode actif reste le même.
+- [ ] **Annulation**. Changer d’onglet pendant l’attente du cadran, puis annuler une confirmation. Vérifier l’absence de QSY et d’armement. Vérifier qu’Android utilise le mode choisi dans Trafic et que les exclusions ROS persistent.
 
 - [ ] **Onglet CQ de la fenêtre principale**, vérifier que le mode et la recherche audio précédents sont conservés et absents de Préférences → Réponses. Désarmé, vérifier Annuler, puis Appliquer et la persistance au redémarrage. Vérifier qu’ouvrir l’onglet ou changer de langue ne modifie pas le mode. Une fois armé, les réglages sont verrouillés. Comparer le dernier TX DF, le numéro de l’appel et la prochaine parité au journal.
 

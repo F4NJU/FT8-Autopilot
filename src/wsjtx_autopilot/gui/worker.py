@@ -156,6 +156,35 @@ class BackendWorker(QObject):
             self._wsjtx_process.stop()
             self.error.emit(str(exc))
 
+    @Slot(str, bool)
+    def set_traffic(self, mode: str, free_audio: bool) -> None:
+        """Switch traffic without reopening CAT or discarding session SWR exclusions."""
+        rt = self._runtime
+        if mode not in ("off", "cq", "mix", "alternate") or self.mobile.active or (rt and rt.control.armed):
+            return
+        self._settings = replace(self._settings, cq_mode=mode, cq_free_audio=free_audio)
+        if rt:
+            rt.config = replace(rt.config, cq_mode=mode, cq_free_audio=free_audio, autocq_enabled=mode != "off")
+            rt.engine.config = rt.config
+            rt.control.primary_only = rt.config.autocq_enabled
+            rt.cq.start_band(datetime.now(timezone.utc))
+        LOGGER.info("[WORKER] traffic mode=%s free_audio=%s", mode, free_audio)
+
+    @Slot(str, str, bool)
+    def arm_for_tab(self, band: str, mode: str, free_audio: bool) -> None:
+        # The confirmed tab and the current backend must still agree after queued signals.
+        rt = self._runtime
+        if not rt or self.mobile.active or rt.control.armed:
+            return
+        actual = "hunt" if rt._hunt_active else "dx" if rt.engine.dx.running else rt.config.cq_mode
+        cq = mode in ("cq", "mix", "alternate")
+        if (mode != actual or rt.config.autocq_enabled != cq or rt.control.primary_only != cq
+                or (cq and rt.config.cq_free_audio != free_audio)):
+            LOGGER.warning("[WORKER] ARM refused expected=%s actual=%s", mode, actual)
+            self.error.emit("Le mode a changé. Vérifiez le mode et réarmez.")
+            return
+        self.arm(band)
+
     @Slot(object)
     def rotation_from_phone(self, settings):
         # Only the band plan changes. A full backend restart would lose SWR exclusions.

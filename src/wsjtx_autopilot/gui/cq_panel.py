@@ -24,6 +24,7 @@ MODES = {
 
 class CqPanel(QWidget):
     applied = Signal(str, bool)
+    selection_changed = Signal()
 
     def __init__(self, settings, language):
         super().__init__()
@@ -41,9 +42,7 @@ class CqPanel(QWidget):
         layout.setContentsMargins(16, 10, 16, 10)
         layout.setSpacing(6)
         heading = QHBoxLayout()
-        self.automatic = QCheckBox("Activer le CQ automatique")
-        self.automatic.setObjectName("cqAutomatic")
-        heading.addWidget(self.automatic)
+        heading.addWidget(QLabel("Mode à l’armement depuis CQ"))
         self.note = QLabel()
         self.note.setObjectName("infoText")
         heading.addStretch()
@@ -98,41 +97,32 @@ class CqPanel(QWidget):
         self.diagnostic.setObjectName("cqHint")
         self.diagnostic.setWordWrap(True)
         root.addWidget(self.diagnostic)
-        self.automatic.toggled.connect(self._toggle_automatic)
-        self.group.buttonClicked.connect(self.refresh)
-        self.free_audio.toggled.connect(self.refresh)
+        self.group.buttonClicked.connect(self._selection_changed)
+        self.free_audio.toggled.connect(self._selection_changed)
         self.cancel.clicked.connect(self.revert)
         self.apply.clicked.connect(self._apply)
         self.load(settings)
         self.show_session({})
 
     def load(self, settings):
-        self.saved = (settings.cq_mode, settings.cq_free_audio)
+        # Replies / DX do not erase the last CQ submode.
+        if settings.cq_mode in self.modes:
+            self.last_mode = settings.cq_mode
+        self.saved = (self.last_mode, settings.cq_free_audio)
         self.revert()
 
     def revert(self):
         mode, free = self.saved
-        if mode in self.modes:
-            self.last_mode = mode
-            self.modes[mode].setChecked(True)
-        self.automatic.setChecked(mode in self.modes)
+        self.modes[mode].setChecked(True)
         self.free_audio.setChecked(free)
-        self.refresh()
+        self._selection_changed()
 
-    def _toggle_automatic(self, enabled):
-        if enabled:
-            self.modes[self.last_mode].setChecked(True)
-        else:
-            self.last_mode = next(key for key, button in self.modes.items() if button.isChecked())
-            self.group.setExclusive(False)
-            self.modes[self.last_mode].setChecked(False)
-            self.group.setExclusive(True)
+    def _selection_changed(self):
         self.refresh()
+        self.selection_changed.emit()
 
     @property
     def selection(self):
-        if not self.automatic.isChecked():
-            return "off", self.free_audio.isChecked()
         mode = next(key for key, button in self.modes.items() if button.isChecked())
         return mode, self.free_audio.isChecked()
 
@@ -151,20 +141,19 @@ class CqPanel(QWidget):
 
     def refresh(self):
         mode, _ = self.selection
-        self.automatic.setEnabled(not self.locked)
         for button in self.modes.values():
-            button.setEnabled(not self.locked and mode != "off")
-        self.free_audio.setEnabled(not self.locked and mode != "off")
+            button.setEnabled(not self.locked)
+        self.free_audio.setEnabled(not self.locked)
         self.apply.setEnabled(not self.locked and self.dirty)
         self.cancel.setEnabled(not self.locked and self.dirty)
-        description = MODES[mode][2] if mode != "off" else "Les réponses aux stations décodées restent disponibles."
+        description = MODES[mode][2]
         self.description.setText(self.lang(description))
         if self.locked:
             note = "Désarmez pour modifier le mode."
         elif self.dirty:
-            note = "Appliquer redémarre AutoPilot désarmé."
+            note = "Armer depuis CQ applique ce choix."
         else:
-            note = "Fréquences principales FT8 uniquement · AP1-CQ1" if mode != "off" else "CQ automatique désactivé"
+            note = "Fréquences principales FT8 uniquement · AP1-CQ1"
         self.note.setText(self.lang(note))
 
     def show_session(self, snapshot):
@@ -186,7 +175,7 @@ class CqPanel(QWidget):
             details.extend(f"{self.lang(key)} × {outcomes.count(key)}" for key in dict.fromkeys(outcomes))
             self.diagnostic.setToolTip("\n".join(details))
         if not snapshot.get("cq"):
-            state.setText(self.lang("Désactivé" if self.saved[0] == "off" else "Désarmé"))
+            state.setText(self.lang("Désactivé" if self.locked else "Désarmé"))
             for value in (tone, series, parity):
                 value.setText("—")
             return

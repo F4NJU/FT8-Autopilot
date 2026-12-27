@@ -1292,7 +1292,7 @@ def test_start_band_is_explicit_and_never_tunes_on_selection(monkeypatch):
     window = MainWindow(preview=True)
     requests = []
     prompts = []
-    window.arm_band_requested.connect(requests.append)
+    window.arm_requested.connect(lambda band, *_: requests.append(band))
     try:
         assert window.start_band.currentData() == ""
         window.start_band.setCurrentIndex(window.start_band.findData("20m"))
@@ -1326,9 +1326,9 @@ def test_initial_band_reaches_worker_and_about_switches_language(monkeypatch):
     backend._runtime = AutopilotRuntime(AppConfig(), control=WsjtxUdpControl(backend._listener, 15, armed=False))
     requests = []
     monkeypatch.setattr(backend._runtime, "arm_control", lambda band: requests.append(band) or True)
-    window.arm_band_requested.connect(backend.arm)
+    window.arm_requested.connect(backend.arm_for_tab)
     try:
-        window.arm_band_requested.emit("40m")
+        window.arm_requested.emit("40m", "off", False)
         assert requests == ["40m"]
         window.about_button.click()
         application.processEvents()

@@ -387,7 +387,8 @@ class MobileDialog(ToolDialog):
         elif action == "traffic" and value in ("off", "cq", "mix", "alternate"):
             if data["excluded"]:
                 return {"error": "busy"}
-            w._apply_cq(value, w._settings.cq_free_audio)
+            if not w._apply_cq(value, w._settings.cq_free_audio):
+                return {"error": "busy"}
         elif action in ("rotation", "plan"):
             settings = (rotation_settings(w._settings, value) if action == "rotation"
                         else band_plan(w._settings, value, data["bands"]))

@@ -19,10 +19,11 @@ class IntegrationPanelMixin:
             new.dx_targets = panel.targets.text()
             new.dx_order = panel.order.currentData()
             try:
-                self._store.save(new)
+                if not self._preview:
+                    self._store.save(new)
             except OSError:
                 self.statusBar().showMessage(self.language("Sauvegarde des priorités impossible."), 6000)
-                return
+                return False
             self._settings = new
             panel.load(new)
             if panel.state != "loading":
@@ -33,7 +34,9 @@ class IntegrationPanelMixin:
         self.dx_mode_requested.emit(mode, self._settings.dx_targets, self._settings.dx_order)
         if self._pskreporter_mqtt:
             self._pskreporter_mqtt.dx_enabled = panel.running
-        self._reconcile_reply_pollers(self._settings)
+        if not self._preview:
+            self._reconcile_reply_pollers(self._settings)
+        return True
 
     def _refresh_dx_if_used(self):
         if self.dx_panel.running or self.dx_panel.currentIndex() in (2, 3) or self.dx_panel.log is not None:
@@ -182,25 +185,25 @@ class IntegrationPanelMixin:
 
     def _update_reply_mode_summary(self) -> None:
         enabled: list[str] = []
-        if self._settings.cq_mode != "off" and not self.dx_panel.running:
-            from .cq_panel import MODES
-            mode = MODES[self._settings.cq_mode][0]
-            self.reply_mode_summary.setText(self.language(mode))
+        mode = self._tab_mode()
+        if self._armed:
+            mode = "hunt" if self.hunt_panel.is_hunting else "dx" if self.dx_panel.running else self._settings.cq_mode
+        heading = self.language("Mode actif · {}" if self._armed else "Mode de départ · {}", self._traffic_label(mode))
+        if mode != "off":
+            self.reply_mode_summary.setText(heading)
             return
-        if self.dx_panel.running:
-            enabled.append("Chasse DX")
-        elif self._settings.prioritize_special_calls_in_reply:
+        if self._settings.prioritize_special_calls_in_reply:
             enabled.append("Priorité rares")
-        if self._settings.rare_stations_only and not self.dx_panel.running:
+        if self._settings.rare_stations_only:
             enabled.append("Rares uniquement")
-        if self._settings.wavelog_unconfirmed_dxcc_only and not self.dx_panel.running:
+        if self._settings.wavelog_unconfirmed_dxcc_only:
             enabled.append("DXCC LoTW")
         if self._settings.prioritize_favorable_path_in_reply:
             enabled.append("Chemin favorable")
         if self._settings.exclude_previously_worked_calls:
             enabled.append("Historique exclu")
         self.reply_mode_summary.setText(
-            " · ".join(self.language(label) for label in enabled) or self.language("Réponses standard")
+            " · ".join([heading, *(self.language(label) for label in enabled)])
         )
 
     def _unconfirmed_dxcc_discovery_bands(self) -> tuple[str, ...]:
@@ -260,6 +263,7 @@ class IntegrationPanelMixin:
 
     def _show_hunt_state(self, active: bool, target: str) -> None:
         self.hunt_panel.set_hunting(active, target)
+        self._update_reply_mode_summary()
         if not active:
             self.statusBar().showMessage("Chasse arrêtée", 5000)
 

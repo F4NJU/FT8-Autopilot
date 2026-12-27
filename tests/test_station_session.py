@@ -236,7 +236,7 @@ def test_start_band_after_reopening_settings_waits_for_status_then_qsy(station, 
     window._show_connection(False)
     backend.status_changed.connect(window._show_status)
     backend.armed_changed.connect(window._show_armed)
-    window.arm_band_requested.connect(backend.arm)
+    window.arm_requested.connect(backend.arm_for_tab)
     target = ("127.0.0.1", 2201)
 
     def confirm(*args):
@@ -269,7 +269,7 @@ def test_start_band_after_reopening_settings_waits_for_status_then_qsy(station, 
         window.close()
 
 
-@pytest.mark.parametrize("event", ["cancel", "timeout", "disconnect", "tx"])
+@pytest.mark.parametrize("event", ["cancel", "timeout", "disconnect", "tx", "tab"])
 def test_wait_for_start_frequency_never_arms_later(station, monkeypatch, event):
     from wsjtx_autopilot.gui.main_window import MainWindow
     from wsjtx_autopilot.gui.viewmodels import StatusView
@@ -285,6 +285,8 @@ def test_wait_for_start_frequency_never_arms_later(station, monkeypatch, event):
         assert window._start_wait.isActive() and not window.start_band.isEnabled()
         if event == "cancel":
             window._toggle_arm()
+        elif event == "tab":
+            window.operation_tabs.setCurrentWidget(window.cq_panel)
         elif event == "timeout":
             window._start_wait.timeout.emit()
         elif event == "tx":
@@ -329,3 +331,85 @@ def test_no_replay_when_dial_already_known(station, monkeypatch):
     poll(1, HEART)
     assert not any(packet.header.packet_type == 7 for packet in sent)
     assert not backend._runtime.control.armed
+
+
+@pytest.mark.parametrize("mode", ["off", "dx", "cq", "mix", "alternate"])
+def test_arm_binds_confirmed_tab_without_restarting_station(station, monkeypatch, mode):
+    from PySide6.QtWidgets import QMessageBox
+
+    from wsjtx_autopilot.gui.main_window import MainWindow
+    from wsjtx_autopilot.gui.window_frame import Prompt
+
+    backend, link, poll = station
+    rt = backend._runtime
+    ui = MainWindow(preview=True)
+    ui.traffic_requested.connect(backend.set_traffic)
+    ui.dx_mode_requested.connect(backend.dx_mode)
+    ui.arm_requested.connect(backend.arm_for_tab)
+    backend.armed_changed.connect(ui._show_armed)
+    ui.disarm_requested.connect(backend.disarm)
+    prompts, errors, restarts = [], [], []
+    backend.error.connect(errors.append)
+    ui.apply_settings_requested.connect(restarts.append)
+    monkeypatch.setattr(Prompt, "warning", lambda *args: prompts.append(args[2]) or QMessageBox.StandardButton.Yes)
+    try:
+        poll(0, replace(HEART, revision="260818-AP1-CQ1-R1"))
+        poll(1, STATUS)
+        rt._swr_excluded_bands.add("40m")
+        ui._apply_cq("cq", True)
+        if mode == "dx":
+            ui.operation_tabs.setCurrentWidget(ui.dx_panel)
+        elif mode == "off":
+            # A pending edit on another tab cannot silently select CQ.
+            ui.cq_panel.modes["mix"].click()
+        else:
+            ui.operation_tabs.setCurrentWidget(ui.cq_panel)
+            ui.cq_panel.modes[mode].click()
+        assert not rt.control.armed and not prompts
+        ui._toggle_arm()
+        assert not errors and rt.control.armed and ui._armed
+        assert ui._traffic_label(mode) in prompts[0]
+        assert rt.engine.dx.running == (mode == "dx")
+        assert rt.config.cq_mode == ("off" if mode == "dx" else mode)
+        assert rt.config is rt.engine.config
+        assert rt.config.autocq_enabled == rt.control.primary_only == (mode not in ("off", "dx"))
+        assert rt._swr_excluded_bands == {"40m"} and backend._runtime is rt and not restarts
+        active = ui.reply_mode_summary.text()
+        assert "Mode actif" in active and ui._traffic_label(mode) in active
+        ui.operation_tabs.setCurrentIndex(0 if mode != "off" else 2)
+        assert rt.control.armed and ui.reply_mode_summary.text() == active
+        ui._toggle_arm()
+        assert not rt.control.armed
+        if mode == "dx":
+            ui._toggle_arm()
+            assert rt.control.armed and not rt.engine.dx.running and not rt.config.autocq_enabled
+    finally:
+        ui.close()
+
+
+def test_arm_does_not_change_traffic_on_cancel_or_mismatch(station, monkeypatch):
+    from PySide6.QtWidgets import QMessageBox
+
+    from wsjtx_autopilot.gui.main_window import MainWindow
+    from wsjtx_autopilot.gui.window_frame import Prompt
+
+    backend, link, poll = station
+    ui = MainWindow(preview=True)
+    ui.traffic_requested.connect(backend.set_traffic)
+    ui.arm_requested.connect(backend.arm_for_tab)
+    errors = []
+    backend.error.connect(errors.append)
+    try:
+        poll(0, HEART)
+        poll(1, STATUS)
+        ui.operation_tabs.setCurrentWidget(ui.cq_panel)
+        ui.language.choose("en")
+        prompts = []
+        monkeypatch.setattr(Prompt, "warning", lambda *args: prompts.append(args[2]) or QMessageBox.StandardButton.Cancel)
+        ui._toggle_arm()
+        assert "Starting mode · CQ and direct callers" in prompts[0]
+        assert not backend._runtime.config.autocq_enabled and not backend._runtime.control.armed
+        backend.arm_for_tab("", "cq", True)
+        assert errors and not backend._runtime.control.armed
+    finally:
+        ui.close()

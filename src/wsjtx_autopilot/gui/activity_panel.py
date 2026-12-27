@@ -422,7 +422,12 @@ class ActivityPanelMixin:
     def _show_armed(self, armed: bool) -> None:
         if self._armed != armed:
             LOGGER.warning("[GUI] ARM state divergence backend_armed=%s ui_armed=%s; resynchronizing", armed, self._armed)
+        changed = self._armed != armed
         self._armed = armed
+        if changed:
+            if not armed:
+                self._populate_start_bands()
+            self._update_reply_mode_summary()
         if armed:
             self._start_wait.stop()
         waiting = self._start_wait.isActive()

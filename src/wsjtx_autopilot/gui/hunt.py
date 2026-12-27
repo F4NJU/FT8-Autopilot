@@ -419,6 +419,10 @@ class HuntPanel(QWidget):
     def all_callsigns(self) -> tuple[str, ...]:
         return tuple(item.callsign for item in self._snapshot.activities)
 
+    @property
+    def is_hunting(self):
+        return self._active_target is not None
+
     def set_hunting(self, hunting: bool, target: str = "") -> None:
         self.hunt_button.setEnabled(not hunting and bool(self._filtered()))
         self.stop_button.setEnabled(hunting)

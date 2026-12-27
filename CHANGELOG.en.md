@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Windows arming · v1.0.39
+
+- Arm now follows the visible tab and names the mode before confirmation. Replies exits CQ, DX Hunt starts or resumes hunting, and CQ uses the selected submode.
+- Browsing tabs during a QSO keeps the active mode. Changing CQ settings preserves SWR exclusions without restarting the engine. Android still uses Traffic for remote arming.
+
 ### Android band controls and SWR checks · v1.0.39
 
 - Change FT8 bands without arming, edit both ordered rotation lists and scheduled dwell time while retaining UTC windows and SWR exclusions.

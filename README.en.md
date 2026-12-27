@@ -12,7 +12,7 @@ The bundled engine is an unofficial fork of WSJT-X Improved PLUS. [Download the 
 
 ## Quick overview
 
-**In development · v1.0.39** · Android adds receive-only band changes, custom rotation and SWR checks. These controls require v1.0.39 on both phone and PC.
+**In development · v1.0.39** · Android adds receive-only band changes, custom rotation and SWR checks. These controls require v1.0.39 on both phone and PC. On Windows, **Arm** uses the visible tab.
 
 **Android · [v1.0.38 WIP](https://github.com/F4NJU/FT8-Autopilot/releases/tag/v1.0.38)** · Monitor and control FT8 AutoPilot from your phone. The Windows PC stays connected to the radio. [Set up remote control](#android-remote-control).
 
@@ -34,7 +34,7 @@ On Android v1.0.39, **Bands** changes the dial now in RX. **Start** sets the ban
 
 To try Android with a compatible build, stay in receive mode. Click the phone icon on the PC, select its private address and display the QR code. Scan it in FT8 AutoPilot on Android. Check the frequency and decodes in read-only mode.
 
-For your first QSO, use one band. In the main window’s **CQ** tab, leave **Enable automatic CQ** unchecked. Leave DX hunting and automatic log uploads off.
+For your first QSO, use one band. Select **Replies** before arming and leave automatic log uploads off.
 
 Enable **Quick Call** in WSJT-X for automatic replies. Starting with v1.0.37, look for **AP1-CQ1-R1** in green next to the band. In v1.0.36, **AP1 available** confirms AP1 support only. To check the running version, open **Preferences → Log and tools → Diagnostics → Open logs** and look for `[WSJTX] revision=260818-AP1-CQ1-R1` in the latest session log.
 
@@ -57,7 +57,7 @@ To explore the interface without connecting the radio, run `FT8-AutoPilot.exe --
 
 ## Full overview
 
-Version 1.0.39 adds live reply filters and priorities. The SWR panel separates read-only inspection, testing with a carrier and resetting without arming.
+Version 1.0.39 adds live reply filters and priorities. The SWR panel separates read-only inspection, testing with a carrier and resetting without arming. The Windows confirmation shows the selected mode. Once armed, you can browse other tabs without changing the session.
 
 The Android dashboard shows RX/TX, band, AP1, the current QSO, recent decodes and available power, SWR and ALC readings. The graph plots decoded signals by audio frequency. While the app is open, notifications can report a logged QSO, DX target, SWR fault, disarm or lost connection.
 
@@ -127,9 +127,13 @@ Session details show the last pair of reports and the median **received − sent
 
 ### Experimental automatic CQ
 
-Open the **CQ** tab in the main window. You can view it during a session without changing modes. To change the mode or TX DF search, disarm AutoPilot, make your selection and click **Apply**. AutoPilot restarts disarmed. **Cancel** restores the saved settings. The tab shows CQ status, the last TX DF, the call number in the series and the next parity.
+On Windows, **Arm** uses the visible tab. **Replies** answers eligible CQs even if automatic CQ was previously enabled. **DX Hunt** starts or resumes hunting with the displayed priorities and keeps an existing targeted hunt. **CQ** uses the selected mode below. Arming from Replies or CQ stops any running hunt after confirmation.
 
-Check **Enable automatic CQ** to access all three modes. Select **CQ and direct callers** to call at most once every 30 s. In **Alternate CQ and replies**, AutoPilot sets aside every other cycle for ordinary replies and spaces CQs at least 60 s apart. Active hunting suspends CQ.
+Check **Starting mode** before confirming. Switching tabs while waiting for the dial frequency cancels the request. Once armed, **Active mode** remains visible while you browse other tabs. Disarm before choosing another mode. On Android, the **Traffic** selector remains independent of the tab displayed on the PC.
+
+In **CQ**, select a mode and the TX DF search option. Arming from this tab applies the confirmed choice. **Apply** saves it without arming. **Cancel** restores the previous choice. These changes preserve session SWR exclusions.
+
+Select **CQ and direct callers** to call at most once every 30 s. In **Alternate CQ and replies**, AutoPilot sets aside every other cycle for ordinary replies and spaces CQs at least 60 s apart. Active hunting suspends CQ.
 
 In **MIX**, AutoPilot processes local decodes under your reply rules. If no eligible candidate remains when collection ends, it can call CQ. If decoding is still in progress or the decision window has closed, CQ waits for another slot. A spot alone never triggers a reply.
 
@@ -139,9 +143,9 @@ In **CQ and direct callers**, PSK Reporter spots remain visible. Neither a rare 
 
 A direct reply in the receive period following a confirmed CQ overrides an earlier observation of that caller working someone else. A conflicting exchange in the same period, a cooldown after an abandoned QSO or an exclusion still blocks it. The R1 companion uses **Quick Call** even with **Hold Tx Freq** off.
 
-**Primary frequencies only.** In both CQ modes, replies, rotation and hunting also stay on primary FT8 frequencies. Custom frequencies are ignored in these modes. On 20 m, for example, AutoPilot uses **14.074 MHz** and excludes 14.090 MHz. From a secondary channel, select a starting band to move to its primary before the first call. **Current** refuses to arm. Manually moving to a secondary channel disarms AutoPilot. To return to normal replies, clear **Enable automatic CQ** and click **Apply**.
+**Primary frequencies only.** In CQ, MIX and alternate modes, replies, rotation and hunting also stay on primary FT8 frequencies. Custom frequencies are ignored in these modes. On 20 m, for example, AutoPilot uses **14.074 MHz** and excludes 14.090 MHz. From a secondary channel, select a starting band to move to its primary before the first call. **Current** refuses to arm. Manually moving to a secondary channel disarms AutoPilot. To return to normal replies, disarm and arm again from **Replies**.
 
-Use [AP1-CQ1](docs/AP1-CQ1.md) locally in standard FT8 mode with the correct callsign and grid, the first message tab and the standard “CQ CALL GRID” Tx6. Check frequency, antenna and power before arming. Disable automatic CQ if the companion is incompatible.
+Use [AP1-CQ1](docs/AP1-CQ1.md) locally in standard FT8 mode with the correct callsign and grid, the first message tab and the standard “CQ CALL GRID” Tx6. Check frequency, antenna and power before arming. If the companion is incompatible, stay disarmed and check your AP1 version.
 
 **Choosing the TX DF (v1.0.36).** Allow at least a minute of listening after arming or changing bands. Before each CQ, AutoPilot requires reliable decodes in at least two even and two odd periods, including the most recently completed period. A period already in progress on arrival does not count. The two-minute history can include one extra 15 s period during the switch because the radio cannot listen while transmitting.
 

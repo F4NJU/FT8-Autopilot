@@ -2,6 +2,11 @@
 
 ## À paraître
 
+### Armement sur PC · v1.0.39
+
+- Le bouton Armer suit l’onglet affiché et indique le mode avant confirmation. Réponses quitte le CQ, Chasse DX lance ou reprend la chasse et CQ utilise le sous-mode sélectionné.
+- Consulter les onglets pendant un QSO conserve le mode actif. Les réglages CQ ne redémarrent plus le moteur et préservent les exclusions ROS. Sur Android, Trafic conserve la main sur les armements à distance.
+
 ### Bandes et contrôle ROS depuis Android · v1.0.39
 
 - Changement de bande FT8 sans armement, choix et ordre des deux listes de rotation, durée programmée et conservation des créneaux UTC et exclusions ROS.

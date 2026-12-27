@@ -12,7 +12,7 @@ Le moteur intégré est un fork non officiel de WSJT-X Improved PLUS. [Télécha
 
 ## Présentation rapide
 
-**En préparation · v1.0.39** · Le pilotage Android ajoute le changement de bande en réception, la rotation personnalisée et le contrôle ROS. Ces commandes nécessitent la v1.0.39 sur le téléphone et le PC.
+**En préparation · v1.0.39** · Le pilotage Android ajoute le changement de bande en réception, la rotation personnalisée et le contrôle ROS. Ces commandes nécessitent la v1.0.39 sur le téléphone et le PC. Sur PC, **Armer** suit l’onglet affiché.
 
 **Android · [v1.0.38 WIP](https://github.com/F4NJU/FT8-Autopilot/releases/tag/v1.0.38)** · Le téléphone peut surveiller et piloter FT8 AutoPilot sur le PC. Le PC reste connecté au poste. [Configurer la liaison](#pilotage-android).
 
@@ -34,7 +34,7 @@ Sur Android v1.0.39, **Bandes** déplace le poste immédiatement en réception. 
 
 Pour essayer Android avec une version compatible, commencez en réception. Cliquez sur l’icône du téléphone sur le PC, choisissez son adresse privée puis **Afficher le QR code**. Scannez-le dans FT8 AutoPilot pour Android. Vérifiez la fréquence et les décodages en lecture seule.
 
-Pour le premier QSO, utilisez une seule bande. Dans l’onglet **CQ** de la fenêtre principale, laissez **Activer le CQ automatique** décoché. Laissez la chasse et les envois automatiques désactivés.
+Pour le premier QSO, utilisez une seule bande. Sélectionnez **Réponses** avant d’armer et laissez les envois automatiques vers les carnets désactivés.
 
 Activez **Quick Call** dans WSJT-X pour les réponses automatiques. À partir de la v1.0.37, vérifiez que **AP1-CQ1-R1** apparaît en vert près de la bande. En v1.0.36, **AP1 actif** confirme uniquement la prise en charge d’AP1. Pour vérifier la version connectée, ouvrez **Préférences → Journal et outils → Diagnostic → Ouvrir les journaux** et cherchez `[WSJTX] revision=260818-AP1-CQ1-R1` dans le dernier journal de session.
 
@@ -57,7 +57,7 @@ Pour découvrir l’interface sans connecter le poste, lancez `FT8-AutoPilot.exe
 
 ## Présentation complète
 
-Dans la v1.0.39, les filtres de réponse et les priorités sont accessibles pendant la session. Le contrôle ROS sépare la consultation, la mesure avec porteuse et la réinitialisation sans réarmement.
+Dans la v1.0.39, les filtres de réponse et les priorités sont accessibles pendant la session. Le contrôle ROS sépare la consultation, la mesure avec porteuse et la réinitialisation sans réarmement. La confirmation sur PC indique le mode choisi. Une fois armé, vous pouvez consulter les autres onglets sans changer le trafic.
 
 Le tableau de bord Android affiche l’état RX/TX, la bande, AP1, le QSO, les derniers décodages et les mesures disponibles (puissance, ROS et ALC). Le graphique place les signaux décodés sur l’axe des fréquences audio. Avec l’appli ouverte, les notifications peuvent signaler un QSO enregistré, une cible DX, un défaut ROS, un désarmement ou une rupture de liaison.
 
@@ -127,9 +127,13 @@ Dans les détails de session, consultez la dernière paire de reports et la méd
 
 ### CQ automatique expérimental
 
-Dans la fenêtre principale, ouvrez l’onglet **CQ**. Vous pouvez le consulter pendant le trafic sans changer de mode. Pour modifier le mode ou la recherche du TX DF, désarmez AutoPilot, faites votre choix et cliquez sur **Appliquer**. AutoPilot redémarre désarmé. **Annuler** rétablit les réglages enregistrés. L’onglet affiche l’état du CQ, le dernier TX DF, le numéro de l’appel dans la série et la prochaine parité.
+Sur PC, **Armer** utilise l’onglet affiché. **Réponses** répond aux CQ admissibles, même si vous aviez utilisé le CQ automatique auparavant. **Chasse DX** démarre ou reprend la chasse avec les priorités affichées et conserve une chasse ciblée déjà lancée. **CQ** utilise le sous-mode sélectionné ci-dessous. Armer depuis Réponses ou CQ arrête une chasse en cours après confirmation.
 
-Cochez **Activer le CQ automatique** pour accéder aux trois modes. Choisissez **CQ et appels directs** pour appeler au plus toutes les 30 s. Dans **Alterner CQ et réponses**, AutoPilot réserve un cycle sur deux aux réponses ordinaires et espace les CQ d’au moins 60 s. Une chasse active suspend les CQ.
+Vérifiez **Mode de départ** avant de confirmer. Changer d’onglet pendant l’attente de la fréquence annule la demande. Après armement, **Mode actif** reste affiché pendant la consultation des autres onglets. Désarmez pour choisir un autre mode. Sur Android, le sélecteur **Trafic** reste indépendant de l’onglet affiché sur le PC.
+
+Dans **CQ**, choisissez le mode et la recherche du TX DF. **Armer** depuis cet onglet applique le choix confirmé. **Appliquer** l’enregistre sans armer. **Annuler** rétablit le choix précédent. Ces changements conservent les exclusions ROS de la session.
+
+Choisissez **CQ et appels directs** pour appeler au plus toutes les 30 s. Dans **Alterner CQ et réponses**, AutoPilot réserve un cycle sur deux aux réponses ordinaires et espace les CQ d’au moins 60 s. Une chasse active suspend les CQ.
 
 En **MIX**, AutoPilot traite les décodages locaux selon vos règles de réponse. S’il n’y a aucun candidat admissible à la fin de la collecte, il peut lancer un CQ. Un décodage encore en cours ou une fenêtre de décision dépassée fait attendre le prochain créneau. Aucun spot seul ne déclenche de réponse.
 
@@ -139,9 +143,9 @@ En **CQ et appels directs**, les spots PSK Reporter restent visibles. Ni un indi
 
 Si une station répond directement dans la période suivant un CQ confirmé, son ancien échange avec une autre station ne bloque plus la réponse. Un échange concurrent pendant la même période, un abandon de QSO ou une exclusion restent bloquants. Le compagnon R1 utilise **Quick Call** même si **Hold Tx Freq** est décoché.
 
-**Fréquences principales uniquement.** En CQ et en alternance, les réponses, la rotation et la chasse restent aussi sur les fréquences principales FT8. Les fréquences personnalisées sont ignorées dans ces deux modes. Sur 20 m, par exemple, AutoPilot utilise **14,074 MHz** et exclut 14,090 MHz. Si le cadran est sur une secondaire, choisissez la bande de départ pour rejoindre sa principale avant le premier appel. Avec **Actuelle**, l’armement est refusé. Un passage manuel sur une secondaire désarme AutoPilot. Pour revenir aux réponses ordinaires, décochez **Activer le CQ automatique**, puis cliquez sur **Appliquer**.
+**Fréquences principales uniquement.** En CQ, MIX et alternance, les réponses, la rotation et la chasse restent aussi sur les fréquences principales FT8. Les fréquences personnalisées sont ignorées dans ces trois modes. Sur 20 m, par exemple, AutoPilot utilise **14,074 MHz** et exclut 14,090 MHz. Si le cadran est sur une secondaire, choisissez la bande de départ pour rejoindre sa principale avant le premier appel. Avec **Actuelle**, l’armement est refusé. Un passage manuel sur une secondaire désarme AutoPilot. Pour reprendre les réponses ordinaires, désarmez et réarmez depuis **Réponses**.
 
-Il faut le [compagnon AP1-CQ1](docs/AP1-CQ1.md) sur ce PC, en FT8 standard, avec le bon indicatif, le locator, le premier onglet des messages et le Tx6 standard « CQ INDICATIF LOCATOR ». Vérifiez la fréquence, l’antenne et la puissance avant d’armer. Si le compagnon ne convient pas, désactivez le CQ automatique.
+Il faut le [compagnon AP1-CQ1](docs/AP1-CQ1.md) sur ce PC, en FT8 standard, avec le bon indicatif, le locator, le premier onglet des messages et le Tx6 standard « CQ INDICATIF LOCATOR ». Vérifiez la fréquence, l’antenne et la puissance avant d’armer. Si le compagnon ne convient pas, restez désarmé et vérifiez la version AP1.
 
 **Choix du TX DF (v1.0.36).** Après l’armement ou un changement de bande, comptez au moins une minute d’écoute. Avant chaque CQ, AutoPilot exige au moins deux périodes paires et deux impaires avec un décodage fiable, dont la période qui vient de finir. Une période déjà commencée à l’arrivée sur la bande ne compte pas. L’historique de deux minutes peut couvrir une période supplémentaire de 15 s lors de la bascule, car le poste n’écoute pas pendant ses propres émissions.
 
