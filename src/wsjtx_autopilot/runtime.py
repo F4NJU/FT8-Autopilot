@@ -59,6 +59,7 @@ from wsjtx_autopilot.runtime_support.models import (
 )
 from wsjtx_autopilot.runtime_support.swr import SwrRecovery, SwrRecoveryMixin
 from wsjtx_autopilot.runtime_support.watchdogs import _WATCHDOG_HALT_CONFIRM_TIMEOUT, WatchdogMixin
+from wsjtx_autopilot.tx_incidents import TxRecorder
 from wsjtx_autopilot.tx_trace import TxTrace
 from wsjtx_autopilot.worked.bands import BandResolver
 from wsjtx_autopilot.worked.service import WorkedTodayService
@@ -258,6 +259,7 @@ class AutopilotRuntime(
         self.last_qso_notice = ""
         self.session_diagnostics = SessionDiagnostics()
         self.tx_trace = None
+        self.tx_recorder = TxRecorder()
         self.last_live_decode = None
         self.cq = CqCycle()
         self.engine.add_event_listener(self.note_engine_event)
@@ -413,6 +415,7 @@ class AutopilotRuntime(
 
     def wsjtx_disconnected(self) -> None:
         """Drop stale WSJT-X state while keeping learned profiles and SWR exclusions."""
+        self.tx_recorder.finish(self._last_runtime_at, "disconnected")
         self.last_live_decode = self.tx_trace = None
         self.engine.dx.notice = None
         self.history_event("disconnected")
@@ -582,6 +585,7 @@ class AutopilotRuntime(
         if armed:
             self._session_was_armed = True
             if not was_armed:
+                self.tx_recorder.finish(self._last_runtime_at, "interrupted")
                 self.tx_trace = None
                 if self.config.autocq_enabled:
                     self.cq.start_band(self._last_runtime_at or datetime.now(timezone.utc))
@@ -705,10 +709,12 @@ class AutopilotRuntime(
     ) -> IntendedAction | None:
         self._last_runtime_at = now
         self.control.poll()
+        self.tx_recorder.sample(self, now)
         if getattr(self.control, "armed", False):
             self._session_was_armed = True
         elif self._session_was_armed:
             self._clear_session_actions()
+            self.tx_recorder.finish(now, "interrupted")
         if not getattr(self.control, "armed", False):
             self._alc_low_run = (None, 0)
             self._clear_rotation_clock()
@@ -785,6 +791,7 @@ class AutopilotRuntime(
         elif isinstance(packet, StatusPacket):
             if (self.status.dial_frequency, self.status.mode, self.status.instance_id) != (
                     packet.dial_frequency, packet.mode, packet.header.instance_id):
+                self.tx_recorder.finish(now, "interrupted")
                 self.last_live_decode = self.tx_trace = None
                 if self.engine.dx.notice and self.engine.dx.notice[0] == "local":
                     self.engine.dx.notice = None
@@ -818,6 +825,7 @@ class AutopilotRuntime(
                 period=period,
                 local_grid=packet.de_grid,
             )
+            self.tx_recorder.sample(self, now)
             if self.config.autocq_enabled and getattr(self.control, "armed", False) and not self._primary_ft8():
                 # Allow RX on the old dial only while the explicit start QSY is being confirmed.
                 starting = dial and dial.source == "arm" and not packet.tx_enabled and not packet.transmitting
@@ -1141,6 +1149,7 @@ class AutopilotRuntime(
         sent = self.control.send_cq_once(self.status.instance_id, status.dial_frequency, audio, slot, now)
         self.tx_trace = TxTrace(now, "CQ", self.status.instance_id, status.dial_frequency,
                                 ActionOutcome.SENT if sent else ActionOutcome.FAILED)
+        self.tx_recorder.start(self.tx_trace, "cq")
         if not sent:
             self.arm_failure = "CQ non confirmé par AP1. Vérifie le poste avant de réarmer."
             self.fail_safe_disarm("cq_send_failed", "cq_once")
@@ -1642,6 +1651,7 @@ class AutopilotRuntime(
         else:
             self.control.disarm(reason)
         self.cancel_swr_recovery()
+        self.tx_recorder.finish(self._last_runtime_at, "cq_unconfirmed" if reason == "cq_unconfirmed" else "interrupted")
 
     def _band_transition_pending(self) -> bool:
         """Whether a requested band change still needs confirmation or operator action."""

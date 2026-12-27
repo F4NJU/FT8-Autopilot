@@ -1,8 +1,14 @@
 # Changelog de FT8 AutoPilot
 
-## À paraître
+## [v1.0.40](https://github.com/F4NJU/FT8-Autopilot/releases/tag/v1.0.40) — 27 décembre 2026
 
-- **Décisions** suit le mode, l’attente, les refus, Enable Tx, le TX et le retour RX signalés par WSJT-X. Le PTT est affiché si disponible. Le ZIP anonymisé ajoute les étapes sous forme de booléens.
+### Chasse DX, diagnostic TX et simulation
+
+- La **Chasse DX multibande** conserve le dernier spot de chaque indicatif sur chaque bande. Le choix tient compte de vos priorités, de la fraîcheur et des exclusions. Un décodage local reste obligatoire avant tout appel.
+- Le suivi des **incidents TX** conserve automatiquement jusqu’à cinq chronologies par session dans le diagnostic anonymisé. Le suivi est passif et ne relance jamais une émission.
+- La **simulation personnalisée** applique vos filtres, priorités et cibles DX actuels. Elle vérifie les doublons en lecture seule dans le carnet local en excluant les QSO postérieurs au créneau rejoué.
+
+- Sur PC et Android, **Décisions** suit le mode, l’attente, les refus, Enable Tx, le TX et le retour RX signalés par WSJT-X. Le PTT est affiché si disponible. Le ZIP anonymisé ajoute les étapes sous forme de booléens.
 - **Chasse DX** distingue un décodage local récent des spots par bande. L’état HamQTH indique les retards et une connexion MQTT silencieuse est relancée pendant la chasse.
 - **Bilan** ajoute le rendement des CQ et les QSO terminés ou abandonnés par bande. La simulation rejoue les choix de réponse sur ALL.TXT sans commande radio.
 - **Android** propose une veille en lecture seule avec notification permanente et arrêt explicite. Elle ne renouvelle pas l’armement distant. L’accès privé via Tailscale est conservé.

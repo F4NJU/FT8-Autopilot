@@ -15,6 +15,7 @@ from typing import Any
 
 from wsjtx_autopilot import __version__
 from wsjtx_autopilot.config import AppPaths
+from wsjtx_autopilot.tx_incidents import MARKER, validated_incident
 
 LOGGER = logging.getLogger(__name__)
 REDACTED = "***REDACTED***"
@@ -33,6 +34,7 @@ class DiagnosticContext:
     mode: str = "unknown"
     database_schema_version: int = 1
     feature_flags: dict[str, bool] = field(default_factory=dict)
+    tx_incidents: tuple[str, ...] = ()
     tx_flags: dict[str, bool] = field(default_factory=dict)
     pending_direct_calls: list[dict[str, object]] = field(default_factory=list)
     adaptive: dict[str, object] = field(default_factory=dict)
@@ -135,7 +137,7 @@ def sanitize(value: Any) -> Any:
     return value
 
 
-def _event_counts(path: Path) -> dict[str, int]:
+def _event_counts(path: Path, captures=None) -> dict[str, int]:
     """Only fixed keys and counts leave the log, never a line or an identifier."""
     events = Counter()
     patterns = {
@@ -155,6 +157,11 @@ def _event_counts(path: Path) -> dict[str, int]:
         stream.seek(max(0, path.stat().st_size - 2_000_000))
         for raw in stream:
             line = raw.decode("utf-8", errors="replace")
+            if captures is not None and MARKER in line:
+                incident = validated_incident(line.partition(MARKER)[2])
+                if incident:
+                    captures.append(incident)
+                    del captures[:-5]
             for key, pattern in patterns.items():
                 if pattern in line:
                     events[key] += 1
@@ -200,7 +207,15 @@ def export_diagnostic(
     logs = sorted(paths.log_dir.glob("FT8-AutoPilot_*.log"), key=lambda path: path.stat().st_mtime, reverse=True)
     if current:
         logs = [current] + [path for path in logs if path != current]
-    summary = {key: _event_counts(path) for key, path in zip(("current", "previous"), logs)}
+    summary, captures = {}, {}
+    for key, path in zip(("current", "previous"), logs):
+        captures[key] = []
+        summary[key] = _event_counts(path, captures[key])
+    # A busy session can have more than 2 MB of decodes after the incident.
+    memory = [event for raw in context.tx_incidents[-5:] if (event := validated_incident(raw))]
+    if memory and len(memory) > len(captures.get("current", [])):
+        captures["current"] = memory
+    diagnostic["tx_incidents"] = captures
     with zipfile.ZipFile(destination, "w") as archive:
         for name, result in (("diagnostic.json", diagnostic), ("settings-sanitized.json", safe_settings),
                              ("event-counts.json", summary)):

@@ -91,6 +91,8 @@ def test_export_contains_only_anonymous_counts_and_allowed_settings(tmp_path: Pa
     session.context.wsjtx_instance = "WSJT-X F4NJU"
     session.context.wsjtx_endpoint = "192.168.10.12:2300"
     session.context.adaptive = {"station": "S51DD"}
+    logging.getLogger("test").warning('[TX-CAPTURE] ["no_tx",[[-30,"reply"],[0,"tx_disabled"]]]')
+    logging.getLogger("test").warning('[TX-CAPTURE] ["no_tx",[[0,"S51DD"]]]')
     session.context.tx_flags = {"sent": True, "enable_tx": False, "tx_seen": "private-key", "S51DD": True}
     flush_logs()
     settings = {"local_callsign": "F4NJU", "api_token": "do-not-export", "autolog_wave": True,
@@ -108,6 +110,9 @@ def test_export_contains_only_anonymous_counts_and_allowed_settings(tmp_path: Pa
         exported_settings = json.loads(archive.read("settings-sanitized.json"))
     assert diagnostic["wsjtx_version"] == "2.7.0"
     assert diagnostic["pending_direct_count"] == 1
+    assert diagnostic["tx_incidents"]["current"] == [
+        {"cause": "no_tx", "seconds_before_failure": [[-30, "reply"], [0, "tx_disabled"]]}
+    ]
     assert diagnostic["tx"] == {"sent": True, "enable_tx": False}
     assert exported_settings == {"autolog_wave": True}
 

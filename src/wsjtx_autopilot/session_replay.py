@@ -2,7 +2,10 @@
 from __future__ import annotations
 
 import logging
+import sqlite3
 from collections import defaultdict
+from contextlib import closing, nullcontext
+from copy import deepcopy
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from math import isfinite
@@ -10,9 +13,14 @@ from pathlib import Path
 from threading import get_ident
 
 from .config import AppConfig
+from .engine.cq import CqEligibility
 from .engine.decision import DecisionEngine
-from .engine.models import DecodeEvent, EngineEventKind, OriginalDecode
+from .engine.dxcc import CtyDatResolver, FallbackDxccResolver, PrefixDxccResolver
+from .engine.models import DecodeEvent, EngineEventKind, OriginalDecode, StationProfile, WorkedCheck
 from .engine.parser import parse_ft8_message
+from .engine.scoring import CandidateScorer, ScoringPreferences
+from .worked.bands import BandResolver
+from .worked.store import normalize_callsign
 
 BLOCK = 128 * 1024
 
@@ -66,7 +74,72 @@ def _read(path: Path, end=None):
         yield utc, hz, fields[2], snr, dt, df, fields[7].strip()
 
 
-def simulate(path: Path, local: str, direct_only=False, end=None) -> list[Window]:
+@dataclass(frozen=True)
+class ReplayProfile:
+    # Only selection inputs cross threads. No API credentials, radio, or live database connection.
+    config: AppConfig
+    preferences: ScoringPreferences
+    database: Path
+    priorities: tuple[str, ...] = ()
+    dx_targets: str | None = None
+    dx_order: str = "personal,dxcc,special"
+    worked: frozenset[str] | None = None
+    confirmed: frozenset[str] | None = None
+
+    @classmethod
+    def capture(cls, runtime, scorer, database):
+        cfg, engine = runtime.config, runtime.engine
+        dx = engine.dx
+        targets = sorted(dx.targets) + [p + "*" for p in dx.prefixes] + ["@" + g for g in dx.grids]
+        config = AppConfig(local_callsign=cfg.local_callsign, allow_dupes=cfg.allow_dupes,
+                           exclude_previously_worked_calls=cfg.exclude_previously_worked_calls,
+                           respond_to_cq_dx=cfg.respond_to_cq_dx, cty_dat_path=cfg.cty_dat_path)
+        return cls(config, deepcopy(scorer.preferences), Path(database), tuple(engine.session_priorities),
+                   ",".join(targets) if dx.running else None, ",".join(dx.order),
+                   frozenset(dx.worked) if dx.worked is not None else None,
+                   frozenset(dx.confirmed) if dx.confirmed is not None else None)
+
+
+class ReplaySelection:
+    """Apply a frozen scoring policy to each slot and consult only prior QSOs."""
+
+    def __init__(self, profile, db):
+        self.profile = profile
+        self.db = db
+        self.bands = BandResolver()
+        cfg = profile.config
+        resolver = FallbackDxccResolver(CtyDatResolver(cfg.cty_dat_path)) if cfg.cty_dat_path else PrefixDxccResolver()
+        self.scorer = CandidateScorer(deepcopy(profile.preferences), resolver)
+        self.eligibility = CqEligibility(StationProfile(cfg.local_callsign, resolver.resolve(cfg.local_callsign)),
+                                         resolver, cfg.respond_to_cq_dx)
+        db.execute("PRAGMA query_only=ON")
+        db.execute("SELECT logged_at_utc FROM worked_qso LIMIT 0")
+
+    def lookup(self, call, frequency, at):
+        band = self.bands.resolve(frequency) if frequency else None
+        if not band:
+            return WorkedCheck(None, False)
+        history = self.profile.config.exclude_previously_worked_calls
+        query = "SELECT 1 FROM worked_qso WHERE callsign=? AND logged_at_utc<?"
+        args = [normalize_callsign(call), at.isoformat()]
+        if not history:
+            query += " AND qso_date_utc=? AND band=?"
+            args.extend((at.date().isoformat(), band))
+        duplicate = self.db.execute(query + " LIMIT 1", args).fetchone() is not None
+        return WorkedCheck(band, duplicate, "history" if history and duplicate else "today")
+
+    def engine(self, sink):
+        p = self.profile
+        engine = DecisionEngine(p.config, self.lookup, self.scorer, sink, self.eligibility)
+        engine.session_priorities = list(p.priorities)
+        if p.dx_targets is not None:
+            engine.dx.configure(True, p.dx_targets, p.dx_order)
+            engine.dx.special = self.scorer.preferences.special_calls
+            engine.dx.worked, engine.dx.confirmed = p.worked, p.confirmed
+        return engine
+
+
+def simulate(path: Path, local: str, direct_only=False, end=None, profile=None) -> list[Window]:
     # Hide simulated decisions from live station logs, without muting other threads.
     thread = get_ident()
     def live(record):
@@ -87,26 +160,34 @@ def simulate(path: Path, local: str, direct_only=False, end=None) -> list[Window
                     del rx[utc, hz]
                     break
                 rx[utc, hz].append((snr, dt, df, text))
-        config = AppConfig(local_callsign=local.strip().upper())
-        rows = []
-        for utc, hz in sorted(rx)[-120:]:
-            # Treat each slot independently as an idle station. No fabricated prior QSO state.
-            events = []
-            engine = DecisionEngine(config, event_sink=events.append)
-            for snr, dt, df, text in reversed(rx[utc, hz]):
-                parsed = parse_ft8_message(text)
-                if not parsed:
-                    continue
-                source = OriginalDecode("offline", 2, utc.time(), snr, dt, df, "~", text, False, True, None)
-                event = DecodeEvent(parsed, utc, "FT8", snr, hz, 15, f"{df}|{text}", source)
-                engine.note_station_working_other(event)
-                engine.observe(event, utc)
-            action = engine.decide(utc + timedelta(seconds=1), direct_only=direct_only)
-            rejected = tuple((e.station, e.reason) for e in events if e.kind == EngineEventKind.CANDIDATE_REFUSED
-                             and e.reason not in ("duplicate decode", "exchange not actionable"))
-            rows.append(Window(utc, hz, len(rx[utc, hz]), action.station if action else "",
-                               action.original_decode.delta_frequency if action and action.original_decode else None,
-                               rejected, tx.get((utc + timedelta(seconds=15), hz), "")))
-        return rows
+        connection = (closing(sqlite3.connect(profile.database.resolve().as_uri() + "?mode=ro", uri=True, timeout=1))
+                      if profile else nullcontext())
+        with connection as db:
+            selection = ReplaySelection(profile, db) if profile else None
+            return _decide(rx, tx, local, direct_only, selection)
     finally:
         logger.removeFilter(live)
+
+
+def _decide(rx, tx, local, direct_only, selection):
+    config = AppConfig(local_callsign=local.strip().upper())
+    rows = []
+    for utc, hz in sorted(rx)[-120:]:
+        # Treat each slot independently as an idle station. No fabricated prior QSO state.
+        events = []
+        engine = selection.engine(events.append) if selection else DecisionEngine(config, event_sink=events.append)
+        for snr, dt, df, text in reversed(rx[utc, hz]):
+            parsed = parse_ft8_message(text)
+            if not parsed:
+                continue
+            source = OriginalDecode("offline", 2, utc.time(), snr, dt, df, "~", text, False, True, None)
+            event = DecodeEvent(parsed, utc, "FT8", snr, hz, 15, f"{df}|{text}", source)
+            engine.note_station_working_other(event)
+            engine.observe(event, utc)
+        action = engine.decide(utc + timedelta(seconds=1), direct_only=direct_only)
+        rejected = tuple((e.station, e.reason) for e in events if e.kind == EngineEventKind.CANDIDATE_REFUSED
+                         and e.reason not in ("duplicate decode", "exchange not actionable"))
+        rows.append(Window(utc, hz, len(rx[utc, hz]), action.station if action else "",
+                           action.original_decode.delta_frequency if action and action.original_decode else None,
+                           rejected, tx.get((utc + timedelta(seconds=15), hz), "")))
+    return rows

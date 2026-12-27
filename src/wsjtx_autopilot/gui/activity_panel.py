@@ -243,6 +243,8 @@ class ActivityPanelMixin:
             elif enabled:
                 parts.append(tr("Enable Tx observé"))
             parts.append(f"PTT {ptt}")
+        if count := snapshot.get("tx_incidents"):
+            parts.append(tr("Incidents TX dans le diagnostic · {}", count))
         return " · ".join(parts)
 
     def _refusal_lines(self, snapshot):

@@ -1,4 +1,4 @@
-"""Read-only comparison of local ALL.TXT slots. No connection to the station worker."""
+"""Read-only ALL.TXT comparison using a detached copy of the active preferences."""
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -31,10 +31,21 @@ class Task(QRunnable):
 
 
 class SimulationDialog(ToolDialog):
+    request_profile = Signal()
+
     def __init__(self, parent):
         super().__init__(parent, "Simulation hors ligne", (940, 565))
         self.path = None
-        self.body.addWidget(hint("Aucune commande radio. Chaque période est simulée séparément, station libre, sans carnet ni spots."))
+        self.body.addWidget(hint("Chaque période est simulée séparément, station libre. Aucune commande radio ni écriture au carnet."))
+        self.personal = QCheckBox("Mes filtres, mes priorités et mon carnet local")
+        worker = getattr(parent, "_worker", None)
+        self.personal.setChecked(worker is not None)
+        self.personal.setEnabled(worker is not None)
+        self.waiting = False
+        if worker is not None:
+            self.request_profile.connect(worker.snapshot_replay)
+            worker.replay_profile.connect(self.start_profile)
+        self.body.addWidget(self.personal)
         bar = QHBoxLayout()
         self.body.addLayout(bar)
         self.open_file = QPushButton("Ouvrir ALL.TXT")
@@ -89,11 +100,31 @@ class SimulationDialog(ToolDialog):
             return
         self.busy(True)
         self.note.setText(self.language("Simulation en cours…"))
-        self.task = Task(self.path, self.parent()._settings.local_callsign, self.direct.isChecked(), end)
+        self.end = end
+        self.waiting = self.personal.isChecked()
+        if self.waiting:
+            self.request_profile.emit()
+        else:
+            self.launch(None)
+
+    @Slot(object)
+    def start_profile(self, profile):
+        if not self.waiting:
+            return
+        self.waiting = False
+        if profile is None:
+            self.busy(False)
+            self.note.setText(self.language("Profil indisponible. Relance le moteur ou décoche les réglages personnels."))
+            return
+        self.launch(profile)
+
+    def launch(self, profile):
+        self.task = Task(self.path, self.parent()._settings.local_callsign, self.direct.isChecked(), self.end, profile)
         self.task.signals.ready.connect(self.ready)
         QThreadPool.globalInstance().start(self.task)
 
     def busy(self, state):
+        self.personal.setEnabled(not state and getattr(self.parent(), "_worker", None) is not None)
         for widget in (self.open_file, self.direct, self.until, self.run_button):
             widget.setEnabled(not state)
 
@@ -102,7 +133,7 @@ class SimulationDialog(ToolDialog):
         self.busy(False)
         self.rows = rows
         if not rows:
-            self.note.setText(self.language("Lecture impossible." if rows is None else "Aucune période RX FT8 dans cet extrait."))
+            self.note.setText(self.language("Lecture impossible. Vérifie ALL.TXT et le carnet local." if rows is None else "Aucune période RX FT8 dans cet extrait."))
             return
         self.grid.setRowCount(len(rows))
         for i, row in enumerate(rows):

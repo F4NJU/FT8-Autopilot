@@ -6,17 +6,17 @@
 
 [**Télécharger l’installateur Windows**](https://github.com/F4NJU/FT8-Autopilot/releases/latest/download/FT8-AutoPilot-Setup.exe) · [Télécharger l’APK Android](https://github.com/F4NJU/FT8-Autopilot/releases/latest/download/FT8-AutoPilot-Android.apk) · [Dernière release et somme SHA-256](https://github.com/F4NJU/FT8-Autopilot/releases/latest) · [Changelog](CHANGELOG.md)
 
-Le moteur intégré est un fork non officiel de WSJT-X Improved PLUS. [Télécharger les sources modifiées AP1-CQ1-R1](https://github.com/F4NJU/FT8-Autopilot/releases/download/v1.0.39/AP1-CQ1-source.zip) · [Crédits et licences](docs/THIRD_PARTY.md)
+Le moteur intégré est un fork non officiel de WSJT-X Improved PLUS. [Télécharger les sources modifiées AP1-CQ1-R1](https://github.com/F4NJU/FT8-Autopilot/releases/download/v1.0.40/AP1-CQ1-source.zip) · [Crédits et licences](docs/THIRD_PARTY.md)
 
 [Présentation rapide](#présentation-rapide) · [Guide rapide](#guide-rapide) · [Présentation complète](#présentation-complète) · [Guide complet](#guide-complet)
 
 ## Présentation rapide
 
-**À paraître** · Le diagnostic suit chaque commande jusqu’au TX signalé. Le bilan mesure les réponses à vos CQ et permet de rejouer un extrait de WSJT-X. Android propose une veille facultative en lecture seule. Ces fonctions sont dans les sources, en attente de publication.
+**Nouveautés de la v1.0.40** · La Chasse DX garde chaque bande disponible pour une même cible. Si une commande reste sans émission, le diagnostic conserve les événements qui l’ont précédée. Vous pouvez aussi rejouer vos décodages avec vos filtres et votre carnet. Android ajoute une veille facultative en lecture seule.
 
-**Nouveautés de la v1.0.39** · Le pilotage Android ajoute le changement de bande en réception, la rotation personnalisée et le contrôle ROS. Ces commandes nécessitent la v1.0.39 sur le téléphone et le PC. Sur PC, **Armer** suit l’onglet affiché. Le CQ compare les séquences paires et impaires. Les diagnostics d’attente sont visibles sur PC et Android. La chasse DX fonctionne sans clé afu.tools.
+**Depuis la v1.0.39** · Le pilotage Android ajoute le changement de bande en réception, la rotation personnalisée et le contrôle ROS. Ces commandes nécessitent la v1.0.39 sur le téléphone et le PC. Sur PC, **Armer** suit l’onglet affiché. Le CQ compare les séquences paires et impaires. Les diagnostics d’attente sont visibles sur PC et Android. La chasse DX fonctionne sans clé afu.tools.
 
-**Android · [v1.0.39 WIP](https://github.com/F4NJU/FT8-Autopilot/releases/tag/v1.0.39)** · Le téléphone peut surveiller et piloter FT8 AutoPilot sur le PC. Le PC reste connecté au poste. [Configurer la liaison](#pilotage-android).
+**Android · [v1.0.40 WIP](https://github.com/F4NJU/FT8-Autopilot/releases/tag/v1.0.40)** · Le téléphone peut surveiller et piloter FT8 AutoPilot sur le PC. Le PC reste connecté au poste. [Configurer la liaison](#pilotage-android).
 
 FT8 AutoPilot choisit à qui répondre parmi les stations décodées par WSJT-X et suit chaque QSO jusqu’au message final. Vous définissez les priorités, les bandes autorisées et le moment où les réponses automatiques peuvent commencer.
 
@@ -32,7 +32,7 @@ En FT8, choisissez la bande de départ dès l’écran principal. Vous pouvez en
 
 ## Guide rapide
 
-Dans la version de développement, si le poste reste silencieux après armement, ouvrez **Décisions**. Pour examiner une ancienne session, choisissez **Bilan → Simulation → Ouvrir ALL.TXT**.
+Si le poste reste silencieux après armement, ouvrez **Décisions**. Pour examiner une ancienne session, choisissez **Bilan → Simulation → Ouvrir ALL.TXT**. Laissez la case des réglages personnels cochée pour appliquer vos critères actuels.
 
 Sur Android v1.0.39, **Bandes** déplace le poste immédiatement en réception. **Départ** choisit la bande du prochain armement. **Rotation** définit les bandes à parcourir ensuite.
 
@@ -63,7 +63,7 @@ Pour découvrir l’interface sans connecter le poste, lancez `FT8-AutoPilot.exe
 
 ## Présentation complète
 
-Dans la version de développement, **Rendement CQ et QSO** sépare les réponses reçues à vos CQ des contacts que vous engagez. Les indicatifs spéciaux affichent la bande et l’âge du dernier décodage local. La veille Android signale les changements d’état même quand le tableau de bord est masqué.
+**Rendement CQ et QSO** sépare les réponses reçues à vos CQ des contacts que vous engagez. Les indicatifs spéciaux affichent la bande et l’âge du dernier décodage local. La veille Android signale les changements d’état même quand le tableau de bord est masqué.
 
 Dans la v1.0.39, les filtres de réponse et les priorités sont accessibles pendant la session. Le contrôle ROS sépare la consultation, la mesure avec porteuse et la réinitialisation sans réarmement. La confirmation sur PC indique le mode choisi. Une fois armé, vous pouvez consulter les autres onglets sans changer le trafic.
 
@@ -167,15 +167,19 @@ Si aucun emplacement ne convient, le CQ attend. En v1.0.39, après deux minutes 
 
 **Diagnostic sur cinq minutes.** Le panneau compte les CQ dont WSJT-X a signalé le passage en émission puis le retour en réception sur la bande en cours. Il indique le dernier motif d’attente. Survolez le bilan pour voir le détail par motif et les plages estimées entre 500 et 2 500 Hz. La fin du décodage est mesurée par rapport à la limite du créneau FT8, en millisecondes. Une valeur positive indique une fin tardive. Un tiret indique une mesure indisponible. Le statut TX ne mesure pas la puissance rayonnée. En v1.0.39, le PC et le téléphone indiquent le temps minimal d’écoute restant, le prochain créneau envisagé, le signal voisin du TX DF et la meilleure marge par parité. Par exemple, **40/90 Hz** signifie 40 Hz disponibles pour 90 requis. Une nouvelle occupation ou une protection peut encore annuler l’émission.
 
-### Diagnostic et simulation · à paraître
+### Diagnostic et simulation · v1.0.40
 
 **Décisions** indique le mode actif et la raison de l’attente. La dernière commande est repérée par l’heure UTC et l’indicatif ou la mention CQ. Vérifiez le refus éventuel, puis **Enable Tx**, le passage en émission et le retour en réception signalés par WSJT-X. Après 31 secondes sans TX correspondant, vérifiez Quick Call et AP1. **PTT —** signifie que la mesure manque. Contrôlez la puissance sur le poste. Le ZIP anonymisé inclut ces étapes sous forme de témoins oui/non, sans indicatif ni texte des messages.
+
+**Incidents TX.** Une commande refusée, en échec ou interrompue, un CQ non confirmé ou une réponse sans TX observé après 31 s déclenchent une capture locale. Le compteur dans **Décisions** indique combien de captures sont disponibles en mémoire. Le ZIP de diagnostic regroupe jusqu’à cinq incidents par session pour la session en cours et les traces disponibles de la précédente. Chaque incident contient au plus 32 événements sur 90 s, avec des temps relatifs et des codes prédéfinis. Aucune relance TX, aucun envoi automatique.
 
 Dans **Bilan → Rendement CQ et QSO**, un CQ compte après le passage TX puis RX confirmé par WSJT-X. Le taux indique la part des CQ suivis d’au moins un appel direct valide au créneau suivant. Plusieurs réponses au même CQ comptent une seule fois. Les colonnes QSO terminés et abandons suivent les tentatives de réponse d’AutoPilot. Un échange en cours reste hors des abandons. Les nouveaux compteurs ne reconstituent pas les anciens CQ ou abandons depuis l’ADIF.
 
 Dans **Bilan → Simulation**, ouvrez le fichier local ALL.TXT du répertoire des journaux WSJT-X. Pour viser une ancienne session, indiquez une fin UTC au format AAMMJJ_HHMMSS, puis **Rejouer**. Comparez les 120 dernières périodes RX FT8 jusqu’à cette heure avec le TX inscrit au créneau suivant sur le même cadran. Sélectionnez une ligne pour voir les refus. Cochez **Appels directs uniquement** pour écarter les CQ reçus.
 
-La simulation examine chaque période séparément avec votre indicatif, les règles de sélection de base et une station supposée libre. Elle ne reconstitue ni les filtres personnels, ni le carnet, ni les spots, ni les mesures du poste. Elle ne commande pas la radio. Une session réelle déjà armée continue indépendamment.
+**Mes filtres, mes priorités et mon carnet local** applique une copie des réglages actuels, y compris les priorités de session et les cibles de la Chasse DX active. Le contrôle des doublons lit uniquement les QSO locaux antérieurs au créneau simulé, selon vos règles de bande et de date. Décochez cette option pour comparer avec les règles de base.
+
+Chaque période est indépendante et suppose la station libre. Les réglages et confirmations DXCC sont ceux disponibles au lancement du test. La simulation ne reconstitue pas les anciens spots, les mesures du poste ou le déroulement complet d’un QSO. Elle ne commande pas la radio et ne modifie pas le carnet. Une session déjà armée continue indépendamment.
 
 ### Rotation des bandes
 
@@ -208,13 +212,15 @@ Si la confirmation manque à l’expiration du délai (cinq secondes par défaut
 
 ### Chasse DX et QSL
 
-**À paraître** · Dans les indicatifs spéciaux, **DÉCODÉ ICI** expire après 60 secondes et disparaît dès un changement de fréquence, de mode ou une déconnexion. Les spots PSK Reporter expirent séparément par bande selon la durée configurée. Survolez la ligne pour voir les heures UTC. Le bandeau de chasse indique l’âge du dernier contrôle HamQTH réussi et signale les retards. Un ancien signalement ne vaut jamais décodage local.
+**v1.0.40** · Dans les indicatifs spéciaux, **DÉCODÉ ICI** expire après 60 secondes et disparaît dès un changement de fréquence, de mode ou une déconnexion. Les spots PSK Reporter expirent séparément par bande selon la durée configurée. Survolez la ligne pour voir les heures UTC. Le bandeau de chasse indique l’âge du dernier contrôle HamQTH réussi et signale les retards. Un ancien signalement ne vaut jamais décodage local.
 
 **Chasse DX → DXCC → Actualiser Wavelog** lit le profil choisi. Chaque entité compte une fois par bande et une fois au total. Une confirmation vaut pour la bande du QSO correspondant. Sélectionnez une ligne pour voir les entités à confirmer. L’identification repose sur le fichier CTY local ou les préfixes. Les QSO non classés sont comptés à part. Cette vue n’envoie rien.
 
 1. Dans **Chasse DX → Priorités**, saisissez par exemple `3Y0K, TM*, EA8, Japan` pour suivre un indicatif, un préfixe, une entité DXCC et un pays. La liste peut rester vide. Ajoutez `@JN` pour tout le champ ou `@JN29` pour un carré. Le signe @ distingue un locator d’un préfixe. Un spot distant utilise le locator de la station émettrice. L’appel exige toujours un décodage local.
 2. Choisissez l’ordre de priorité. Par défaut, la **liste personnelle** passe avant les **DXCC manquants**, puis les **indicatifs spéciaux**. Parmi les DXCC, une entité jamais contactée passe avant une entité travaillée mais non confirmée.
 3. Cliquez sur **Démarrer la chasse**. L’armement reste séparé. **Pause** permet de modifier la liste. **Arrêter** rétablit les réglages de réponse habituels.
+
+**Une cible sur plusieurs bandes.** La chasse conserve le dernier spot de chaque couple indicatif et bande. Elle privilégie votre ordre de priorité, puis le spot le plus récent, puis l’ordre des bandes autorisées en cas d’égalité. Si le 15 m est exclu pour ROS, un spot encore valide sur 20 m reste utilisable. Le signal reçu par un observateur distant ne remplace jamais un décodage local avant l’appel.
 
 Les appels directs restent prioritaires. AutoPilot attend la fin du QSO avant de changer de bande, puis écoute la cible pendant **1 minute**. Sans décodage exploitable, la rotation reprend et le même indicatif ne peut plus provoquer de déplacement pendant **5 minutes**. Vous pouvez toujours lui répondre si vous le décodez localement.
 
@@ -281,7 +287,7 @@ Configurez le poste, le port CAT et le débit dans **Préférences → Radio**. 
 
 L’appli recherche une mise à jour au démarrage et propose aussi un contrôle manuel. Une fois désarmé, confirmez le téléchargement. L’appli vérifie le SHA-256, le nom du paquet, la version et la signature avant de proposer l’installation. Android peut demander d’autoriser cette source et de confirmer l’installation.
 
-#### Alertes en arrière-plan · à paraître
+#### Alertes en arrière-plan · v1.0.40
 
 Mettez à jour le PC et le téléphone. Autorisez les notifications Android, puis activez **Alertes en arrière-plan** sur le téléphone connecté. Une notification permanente permet d’arrêter la veille. Elle consulte la station environ toutes les quatre secondes et signale les QSO, cibles DX, défauts ROS, retours RX non confirmés, désarmements et pertes de liaison. Android ou une coupure réseau peuvent retarder les alertes.
 

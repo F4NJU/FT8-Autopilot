@@ -29,10 +29,10 @@ class HuntMixin:
                 or (spot.frequency_hz is not None and BandResolver().resolve(spot.frequency_hz) != band)
                 or dx.cooldown.get(call, now) > now or not dx.priority(call, spot.transmitter_grid)[0]):
             return False
-        previous = dx.spots.get(call)
+        previous = dx.spots.get((call, band))
         if previous and previous.observed_at >= spot.observed_at:
             return False
-        dx.spots[call] = spot
+        dx.spots[call, band] = spot
         return True
 
     def _run_dx_watch(self, now):
@@ -69,19 +69,21 @@ class HuntMixin:
             return False
         dx.prune(now, self.config.pskreporter_mqtt_spot_max_age_seconds)
         choices = []
-        for call, spot in dx.spots.items():
+        for (call, band), spot in dx.spots.items():
             if (not 0 <= (now - spot.observed_at).total_seconds() <= self.config.pskreporter_mqtt_spot_max_age_seconds
                     or spot.band == current or spot.band in self._swr_excluded_bands
                     or spot.band not in self.config.allowed_auto_hop_bands or not self._scheduled_band_allowed(spot.band, now)):
                 continue
             rank, reason = dx.priority(call, spot.transmitter_grid)
             if rank:
-                choices.append((rank, spot.observed_at, call, reason))
-        for _, _, call, reason in sorted(choices, reverse=True):
-            spot = dx.spots[call]
+                # Reports come from different receivers. Their SNR is not the local SNR.
+                order = self.config.allowed_auto_hop_bands.index(band)
+                choices.append((rank, spot.observed_at, -order, call, band, reason))
+        for _, _, _, call, band, reason in sorted(choices, reverse=True):
+            spot = dx.spots[call, band]
             frequency = self._remote_spot_frequency(spot, spot.band)
             if not frequency or not self.engine.dx_remote_allowed(call, frequency, now):
-                dx.spots.pop(call, None)
+                dx.spots.pop((call, band), None)
                 continue
             if (self.ftx1_band_drive is not None or self.config.ftx1_auto_apply_band_profiles) and (
                     not self.config.ftx1_auto_apply_band_profiles or self.ftx1_band_drive is None

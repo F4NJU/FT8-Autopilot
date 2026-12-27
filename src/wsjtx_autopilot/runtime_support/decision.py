@@ -117,6 +117,8 @@ class DecisionMixin:
         outcome = self.control.execute(action, now)
         reason = getattr(self.control, "last_rejection", "") if outcome == ActionOutcome.REJECTED_LOCAL else ""
         self.tx_trace = TxTrace(now, action.station, self.status.instance_id, self.status.dial_frequency, outcome, reason or "")
+        kind = {ActionKind.DIRECT_REPLY: "direct", ActionKind.RARE_REPLY: "rare"}.get(action.kind, "reply")
+        self.tx_recorder.start(self.tx_trace, kind)
         return outcome
 
     def _execute_action(self, action: IntendedAction, now: datetime) -> None:

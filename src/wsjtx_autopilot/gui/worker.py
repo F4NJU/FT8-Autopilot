@@ -60,6 +60,7 @@ class BackendWorker(QObject):
     diagnostics_changed = Signal(object)
     station_checked = Signal(object)
     report_ready = Signal(int, object)
+    replay_profile = Signal(object)
     profile_result = Signal(bool)
     restore_ready = Signal(bool)
     launch_problem = Signal(bool)
@@ -100,6 +101,15 @@ class BackendWorker(QObject):
             or radio.pending_tx_audio_attenuation is not None or radio._pending_dial_frequency is not None
         )
         self.restore_ready.emit(not busy)
+
+    @Slot()
+    def snapshot_replay(self):
+        from wsjtx_autopilot.session_replay import ReplayProfile
+
+        profile = None
+        if self._runtime and self._scorer:
+            profile = ReplayProfile.capture(self._runtime, self._scorer, self._paths.database_path)
+        self.replay_profile.emit(profile)
 
     @Slot(int)
     def station_report(self, days):

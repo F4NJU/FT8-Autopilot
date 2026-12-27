@@ -6,17 +6,17 @@
 
 [**Download the Windows installer**](https://github.com/F4NJU/FT8-Autopilot/releases/latest/download/FT8-AutoPilot-Setup.exe) · [Download the Android APK](https://github.com/F4NJU/FT8-Autopilot/releases/latest/download/FT8-AutoPilot-Android.apk) · [Latest release and SHA-256 checksum](https://github.com/F4NJU/FT8-Autopilot/releases/latest) · [Changelog](CHANGELOG.en.md)
 
-The bundled engine is an unofficial fork of WSJT-X Improved PLUS. [Download the modified AP1-CQ1-R1 source code](https://github.com/F4NJU/FT8-Autopilot/releases/download/v1.0.39/AP1-CQ1-source.zip) · [Credits and licenses](docs/THIRD_PARTY.md)
+The bundled engine is an unofficial fork of WSJT-X Improved PLUS. [Download the modified AP1-CQ1-R1 source code](https://github.com/F4NJU/FT8-Autopilot/releases/download/v1.0.40/AP1-CQ1-source.zip) · [Credits and licenses](docs/THIRD_PARTY.md)
 
 [Quick overview](#quick-overview) · [Quick start](#quick-start) · [Full overview](#full-overview) · [Full guide](#full-guide)
 
 ## Quick overview
 
-**Coming next** · Follow each command through to the TX reported by WSJT-X, measure how often your CQs get a reply and replay a WSJT-X session. Android adds optional read-only monitoring. These features are in the source tree pending release.
+**New in v1.0.40** · DX Hunt keeps each available band for the same target. If a command produces no observed TX, diagnostics retain the preceding events. Replay your decodes with your filters and logbook. Android adds optional read-only monitoring.
 
-**New in v1.0.39** · Android adds receive-only band changes, custom rotation and SWR checks. These controls require v1.0.39 on both phone and PC. On Windows, **Arm** uses the visible tab. CQ compares even and odd sequences. Waiting diagnostics are available on Windows and Android. DX Hunt works without an afu.tools key.
+**Since v1.0.39** · Android adds receive-only band changes, custom rotation and SWR checks. These controls require v1.0.39 on both phone and PC. On Windows, **Arm** uses the visible tab. CQ compares even and odd sequences. Waiting diagnostics are available on Windows and Android. DX Hunt works without an afu.tools key.
 
-**Android · [v1.0.39 WIP](https://github.com/F4NJU/FT8-Autopilot/releases/tag/v1.0.39)** · Monitor and control FT8 AutoPilot from your phone. The Windows PC stays connected to the radio. [Set up remote control](#android-remote-control).
+**Android · [v1.0.40 WIP](https://github.com/F4NJU/FT8-Autopilot/releases/tag/v1.0.40)** · Monitor and control FT8 AutoPilot from your phone. The Windows PC stays connected to the radio. [Set up remote control](#android-remote-control).
 
 FT8 AutoPilot selects stations to reply to from the messages WSJT-X decodes and follows each QSO through the final exchange. You set the priorities, choose the bands and decide when automatic replies can begin.
 
@@ -32,7 +32,7 @@ In FT8, you can select a starting band from the main window. Stay on that band, 
 
 ## Quick start
 
-In the development build, open **Decisions** if the station stays silent after arming. To review a past session, select **Report → Simulation → Open ALL.TXT**.
+Open **Decisions** if the station stays silent after arming. To review a past session, select **Report → Simulation → Open ALL.TXT**. Leave the personal settings box checked to apply your current criteria.
 
 On Android v1.0.39, **Bands** changes the dial now in RX. **Start** sets the band for the next arm. **Rotation** chooses the bands to visit afterwards.
 
@@ -63,7 +63,7 @@ To explore the interface without connecting the radio, run `FT8-AutoPilot.exe --
 
 ## Full overview
 
-In the development build, **CQ and QSO results** separates answers to your own CQs from the contacts you initiate. Special calls show the band and age of the latest local decode. Android can notify you of changes while the dashboard is in the background.
+**CQ and QSO results** separates answers to your own CQs from the contacts you initiate. Special calls show the band and age of the latest local decode. Android can notify you of changes while the dashboard is in the background.
 
 Version 1.0.39 adds live reply filters and priorities. The SWR panel separates read-only inspection, testing with a carrier and resetting without arming. The Windows confirmation shows the selected mode. Once armed, you can browse other tabs without changing the session.
 
@@ -167,15 +167,19 @@ If no suitable tone is available, CQ waits. In v1.0.39, two minutes of failed cl
 
 **Five-minute diagnostics.** The panel counts CQs for which WSJT-X reported both TX and a return to RX on the current band. It displays the latest slot outcome. Hover over the summary to see counts by reason and estimated clear ranges between 500 and 2,500 Hz. Decode end is measured in milliseconds relative to the FT8 slot boundary. A positive value means decoding finished late. A dash means no measurement is available. TX status does not measure radiated power. In v1.0.39, the PC and phone show the minimum listening time remaining, the next possible slot, the nearest signal to the TX DF and the best clearance per parity. For example, **40/90 Hz** means 40 Hz available with 90 Hz required. New activity or a safety check may still prevent TX.
 
-### Diagnostics and simulation · coming next
+### Diagnostics and simulation · v1.0.40
 
 **Decisions** shows the active mode and why the station is waiting. The latest command includes the UTC time and callsign or CQ. Check for a rejection, then look for **Enable Tx**, TX and the return to RX reported by WSJT-X. After 31 seconds without a matching TX, check Quick Call and AP1. **PTT —** means the reading is unavailable. Check output power on the radio. The anonymous ZIP includes yes/no indicators for these steps without callsigns or message text.
+
+**TX incidents.** A rejected, failed or interrupted command, an unconfirmed CQ or a reply without observed TX after 31 seconds triggers a local capture. **Decisions** shows the number held in memory. The diagnostic ZIP includes up to five incidents per session for the current session and available records from the previous one. Each contains at most 32 events over 90 seconds, with relative times and predefined codes. No TX retry or automatic upload.
 
 In **Report → CQ and QSO results**, a CQ counts after WSJT-X reports TX then RX. The rate measures the share of CQs followed by at least one valid direct caller in the next slot. Multiple callers count once per CQ. Completed and abandoned attempts refer to replies sent by AutoPilot. An ongoing exchange is excluded from abandonments. The new counters do not infer historical CQs or abandonments from ADIF.
 
 In **Report → Simulation**, open the local ALL.TXT file from the WSJT-X log directory. To review an older session enter a UTC end time in YYMMDD_HHMMSS format and select **Replay**. Compare the last 120 FT8 RX slots up to that time with the TX recorded in the next slot on the same dial. Select a row to inspect rejections. Choose **Direct callers only** to exclude incoming CQs.
 
-The simulation evaluates each slot independently with your callsign, basic selection rules and an idle station. It cannot reconstruct personal filters, logbook history, spots or rig readings. It sends no radio commands. Any armed live session continues independently.
+**My filters, priorities and local logbook** applies a copy of current settings, including session priorities and active DX Hunt targets. Duplicate checks only read local QSOs logged before the simulated slot, following your band and date rules. Clear this option to compare with basic selection.
+
+Each slot is independent and assumes an idle station. Settings and DXCC confirmations reflect the start of the replay. Historical spots, rig readings and full QSO sequences are not reconstructed. Replay sends no radio commands and never writes to the logbook. An armed live session continues independently.
 
 ### Band rotation
 
@@ -208,13 +212,15 @@ If confirmation is missing after the timeout (five seconds by default), **Retryi
 
 ### DX Hunt and QSLs
 
-**Coming next** · In special calls, **LOCAL DECODE** expires after 60 seconds and clears on a dial change, mode change or disconnect. PSK Reporter spots expire independently by band using your configured timeout. Hover over the row for UTC times. The hunt status shows the age of the last successful HamQTH check and flags delays. A prior spot never counts as a local decode.
+**v1.0.40** · In special calls, **LOCAL DECODE** expires after 60 seconds and clears on a dial change, mode change or disconnect. PSK Reporter spots expire independently by band using your configured timeout. Hover over the row for UTC times. The hunt status shows the age of the last successful HamQTH check and flags delays. A prior spot never counts as a local decode.
 
 **DX Hunt → DXCC → Refresh Wavelog** reads the selected profile. Each entity counts once per band and once overall. A confirmation applies to the band of the matching QSO. Select a row to see which entities still need confirmation. Identification uses the local CTY file or prefix rules. Unclassified QSOs are counted separately. This view does not send anything.
 
 1. Under **DX Hunt → Priorities**, enter targets such as `3Y0K, TM*, EA8, Japan` to track a callsign, a prefix, a DXCC entity and a country. You can leave the list empty. Add `@JN` for the whole field or `@JN29` for a single square. The @ distinguishes a grid from a prefix. A remote spot uses the transmitting station’s locator. A local decode is still required to call.
 2. Set the priority order. By default, **Watchlist** comes first, followed by **Missing DXCCs** and **Special callsigns**. Among DXCC entities, those you have never worked take priority over those you have worked but have yet to confirm.
 3. Click **Start hunting**. Arming is a separate step. Click **Pause** to edit the list or **Stop** to restore your usual reply settings.
+
+**One target on several bands.** The hunt keeps the latest spot for each callsign and band. It uses your priorities first, then the freshest report, then the configured band order to break ties. If 15 m is excluded for SWR, a valid 20 m spot remains available. A report from another receiver never replaces the local decode required before calling.
 
 Direct calls still take priority. AutoPilot waits for the current QSO to end before changing bands, then listens for the target for **1 minute**. If it gets no usable decode, rotation resumes and the same callsign cannot trigger another band change for **5 minutes**. You can still reply if you decode the station locally.
 
@@ -281,7 +287,7 @@ Set the radio, CAT port and baud rate under **Preferences → Radio**. Audio con
 
 The app checks for updates at launch and also offers a manual check. Disarm and confirm the download. The app checks SHA-256, package name, version and signing identity before offering installation. Android may ask you to allow this source and confirm installation.
 
-#### Background alerts · coming next
+#### Background alerts · v1.0.40
 
 Update both the PC and the phone. Allow Android notifications and enable **Background alerts** on the connected phone. Use the ongoing notification to stop monitoring. The service checks the station roughly every four seconds for logged QSOs, DX targets, SWR faults, unconfirmed returns to RX, disarms and lost links. Android or network outages may delay alerts.
 

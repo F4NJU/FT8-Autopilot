@@ -2,7 +2,11 @@
 
 Les essais automatisés utilisent un poste simulé. Pour l’essai sur l’air, restez devant le poste, vérifiez l’antenne et la puissance, et gardez la commande de désarmement accessible. Arrêtez à la première anomalie. Ne débranchez rien en émission et ne provoquez pas de ROS élevé.
 
-## À paraître · diagnostic, Chasse DX, bilan et Android
+## v1.0.40 · diagnostic, Chasse DX, bilan et Android
+
+- [ ] Pour un indicatif signalé sur deux bandes, vérifier qu’une bande déjà exclue laisse l’autre disponible. Le QSY doit attendre la fin du QSO. Aucun appel sans décodage local. Après une minute sans décodage, vérifier la pause de cinq minutes pour cet indicatif sur toutes les bandes.
+- [ ] Si une commande reste sans TX, relever le compteur dans **Décisions**, exporter le ZIP et vérifier dans la rubrique « tx_incidents » de diagnostic.json la cause et les secondes avant l’incident. Contrôler l’absence d’indicatifs et de messages. Ne pas provoquer de défaut en émission.
+- [ ] Rejouer le même extrait avec puis sans les réglages personnels. Vérifier un seuil SNR, une cible prioritaire et un doublon. Un QSO enregistré après le créneau ne doit pas faire écarter la station à cette heure-là.
 
 - [ ] En RX, ouvrir **Bilan → Simulation** sur ALL.TXT. Rejouer une ancienne période UTC, comparer une réponse directe et un CQ, puis contrôler le TX inscrit au créneau suivant. La simulation seule ne doit produire ni TX, ni QSY, ni enregistrement de QSO.
 - [ ] Pendant un échange supervisé, comparer **Décisions** au mode armé, à Enable Tx, au TX puis RX de WSJT-X et au PTT du poste si disponible. En cas d’écart, conserver l’heure UTC, la bande et le ZIP anonymisé.

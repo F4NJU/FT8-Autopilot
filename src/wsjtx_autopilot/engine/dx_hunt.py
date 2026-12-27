@@ -48,8 +48,8 @@ class DxHunt:
         if self.last_pruned is None or now - self.last_pruned >= timedelta(seconds=1):
             self.last_pruned = now
             self.cooldown = {call: until for call, until in self.cooldown.items() if until > now}
-            self.spots = {call: spot for call, spot in self.spots.items()
-                          if 0 <= (now - spot.observed_at).total_seconds() <= max_age and call not in self.cooldown}
+            self.spots = {key: spot for key, spot in self.spots.items()
+                          if 0 <= (now - spot.observed_at).total_seconds() <= max_age and spot.callsign not in self.cooldown}
 
     def priority(self, call, grid=None):
         if not self.running:
@@ -74,14 +74,19 @@ class DxHunt:
                 return rank, "special"
         return 0, ""
 
+    def forget_call(self, call):
+        # A local decode or a completed watch supersedes all reports for this target.
+        for key in [key for key in self.spots if key[0] == call]:
+            del self.spots[key]
+
     def finish(self, now):
         call = self.listening.callsign
         self.cooldown[call] = now + timedelta(minutes=5)
-        self.spots.pop(call, None)
+        self.forget_call(call)
         self.listening = self.started = None
 
     def local(self, call, now, grid=None):
-        self.spots.pop(call, None)
+        self.forget_call(call)
         if self.listening and self.listening.callsign == call:
             self.finish(now)
         if not self.listening:

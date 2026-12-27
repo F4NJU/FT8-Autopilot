@@ -1,8 +1,14 @@
 # FT8 AutoPilot changelog
 
-## Unreleased
+## [v1.0.40](https://github.com/F4NJU/FT8-Autopilot/releases/tag/v1.0.40) — December 27, 2026
 
-- **Decisions** tracks the mode, wait reason, rejections, Enable Tx, TX and RX reported by WSJT-X, plus PTT where available. Anonymous diagnostics include boolean indicators.
+### DX Hunt, TX diagnostics and replay
+
+- **Multiband DX Hunt** keeps the latest spot per callsign and band. Selection respects your priorities, report age and exclusions. Calling still requires a local decode.
+- **TX diagnostics** automatically retain up to five timelines per session in anonymous diagnostics. Monitoring is passive and never retries a transmission.
+- **Personal replay** applies current filters, priorities and DX targets. It checks duplicates against the read-only local logbook using only QSOs logged before each replayed slot.
+
+- On PC and Android, **Decisions** tracks the mode, wait reason, rejections, Enable Tx, TX and RX reported by WSJT-X, plus PTT where available. Anonymous diagnostics include boolean indicators.
 - **DX Hunt** distinguishes fresh local decodes from per-band spots. HamQTH delays are visible and a silent MQTT connection is restarted during a hunt.
 - **Report** adds CQ response rates, completed QSOs and abandoned attempts by band. Offline simulation replays reply selection from ALL.TXT without radio commands.
 - **Android** adds optional read-only monitoring with an ongoing notification and a stop action. It cannot extend remote arming. Private access through Tailscale is unchanged.

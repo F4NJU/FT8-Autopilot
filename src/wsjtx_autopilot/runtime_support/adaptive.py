@@ -340,6 +340,7 @@ class AdaptiveMixin:
     def note_engine_event(self, event: EngineEvent) -> None:
         """Record a decision outcome without changing the decision itself."""
         if event.kind is EngineEventKind.CANDIDATE_SELECTED:
+            self.tx_recorder.note(self._last_runtime_at, "selected")
             self.session_diagnostics.candidates_selected += 1
             self.session_diagnostics.note(f"Sélection : {event.station}")
             return
@@ -348,6 +349,7 @@ class AdaptiveMixin:
         reason = event.reason.strip()
         if reason.lower() in {"exchange not actionable", "duplicate decode", "stale"}:
             return
+        self.tx_recorder.decision(self._last_runtime_at, reason)
         self.session_diagnostics.candidates_refused += 1
         refusals = self.session_diagnostics.refusals
         refusals[:] = [(call, why) for call, why in refusals if call != event.station][-2:]
@@ -364,11 +366,13 @@ class AdaptiveMixin:
     def session_diagnostic_snapshot(self) -> dict[str, object]:
         result = self.session_diagnostics.snapshot()
         result["tx_wait"] = waiting_reason(self)
+        result["tx_incidents"] = len(self.tx_recorder.incidents)
         result["tx_mode"] = "dx" if self._hunt_active or self.engine.dx.running else self.config.cq_mode
         if self.tx_trace:
             result["tx_trace"] = self.tx_trace.snapshot(self._last_runtime_at)
         if log := current_logging_session():
             trace = self.tx_trace
+            log.context.tx_incidents = tuple(self.tx_recorder.incidents)
             log.context.tx_flags = dict(
                 armed=bool(getattr(self.control, "armed", False)), cq=self.config.autocq_enabled,
                 dx=self.engine.dx.running, fresh_decode=bool(self.last_live_decode and self._last_runtime_at

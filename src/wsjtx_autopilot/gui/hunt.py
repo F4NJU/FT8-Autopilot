@@ -240,7 +240,7 @@ class PskReporterMqttPoller(QThread):
                         if spot.band in discovery_bands:
                             pending_discovery = spot
                             if self.dx_enabled:
-                                key = spot.callsign
+                                key = spot.callsign, spot.band
                                 if key in batch or len(batch) < 512:
                                     if key not in batch or spot.observed_at > batch[key].observed_at:
                                         batch[key] = spot
