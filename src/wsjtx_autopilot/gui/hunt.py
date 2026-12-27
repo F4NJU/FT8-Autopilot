@@ -4,6 +4,7 @@ import socket
 import ssl
 import struct
 import time
+from dataclasses import replace
 from datetime import datetime, timezone
 from threading import Lock
 from uuid import uuid4
@@ -34,6 +35,7 @@ from wsjtx_autopilot.special_calls import (
     parse_spot,
     subscription_topic,
 )
+from wsjtx_autopilot.special_calls.public_dx import DxSources
 from wsjtx_autopilot.wavelog import WavelogApiError, WavelogLotwCatalog, WavelogV2Client
 
 from .language import Language
@@ -42,31 +44,36 @@ from .language import Language
 class SpecialCallPoller(QThread):
     completed = Signal(object)
 
-    def __init__(self, catalog: SpecialCallCatalog, api_key: str, lookback_minutes: int, allowed_bands: list[str], local_grid: str = "") -> None:
+    def __init__(self, catalog: SpecialCallCatalog, api_key: str, lookback_minutes: int,
+                 allowed_bands: list[str], local_grid: str = "", *, previous=None, calendar=None) -> None:
         super().__init__()
         self._catalog = catalog
-        self._api_key = api_key
-        self._lookback_minutes = lookback_minutes
         self._allowed_bands = list(allowed_bands)
         self._local_grid = local_grid
+        extra = AfuToolsProvider(
+            api_key, lookback_minutes=lookback_minutes, timeout_seconds=5.0,
+            cancelled=self.isInterruptionRequested, allowed_bands=self._allowed_bands,
+        ) if api_key.strip() else None
+        self.sources = DxSources(
+            catalog.cache_path.with_name("dx-calendar.ics"), self._allowed_bands, lookback_minutes,
+            extra=extra, previous=previous, cancelled=self.isInterruptionRequested, calendar=calendar,
+        )
 
     def run(self) -> None:
+        if not self._allowed_bands:
+            self.sources.calendar = {}
+            self.completed.emit(SpecialCallSnapshot(datetime.now(timezone.utc), warning="no-bands"))
+            return
         try:
-            snapshot = self._catalog.refresh(
-                AfuToolsProvider(
-                    self._api_key,
-                    lookback_minutes=self._lookback_minutes,
-                    timeout_seconds=5.0,
-                    cancelled=self.isInterruptionRequested,
-                    allowed_bands=self._allowed_bands,
-                ),
-                self._allowed_bands,
-                self._local_grid,
-            )
-        except SpecialCallProviderError as exc:
-            snapshot = self._catalog.load_cache(self._allowed_bands, str(exc), self._local_grid)
-        except Exception as exc:  # keep any provider defect away from radio control
-            snapshot = self._catalog.load_cache(self._allowed_bands, f"Actualisation impossible : {exc}", self._local_grid)
+            if self.sources.previous is None:
+                self.sources.previous = self._catalog.load_cache(self._allowed_bands, local_grid=self._local_grid)
+            snapshot = self._catalog.refresh(self.sources, self._allowed_bands, self._local_grid)
+        except SpecialCallProviderError:
+            snapshot = self.sources.previous
+        except Exception:
+            snapshot = SpecialCallSnapshot(datetime.now(timezone.utc), stale=True, warning="DX")
+            if self.sources.previous is not None:
+                snapshot = replace(self.sources.previous, stale=True, warning="DX")
         self.completed.emit(snapshot)
 
 
@@ -191,6 +198,7 @@ class PskReporterMqttPoller(QThread):
             last_ping = time.monotonic()
             last_discovery_emit = last_batch = 0.0
             batch = {}
+            last_special = {}
             pending_discovery: PskReporterSpot | None = None
             self.state_changed.emit("MQTT PSK Reporter connecté")
             while not self.isInterruptionRequested():
@@ -198,8 +206,10 @@ class PskReporterMqttPoller(QThread):
                 if current_generation != generation:
                     generation = current_generation
                     batch.clear()
-                    desired = {subscription_topic(callsign) for callsign in callsigns}
-                    desired.update(band_subscription_topic(band) for band in discovery_bands)
+                    last_special.clear()
+                    # Band subscriptions already include the announced calls.
+                    desired = ({band_subscription_topic(band) for band in discovery_bands} if discovery_bands
+                               else {subscription_topic(callsign) for callsign in callsigns})
                     for topic in sorted(subscribed - desired):
                         packet_id = (packet_id % 65535) + 1
                         _mqtt_send(sock, 0xA2, struct.pack("!H", packet_id) + _mqtt_utf8(topic.encode()))
@@ -222,7 +232,11 @@ class PskReporterMqttPoller(QThread):
                         # special-call view.  That used to flood the GUI and
                         # delay the Hamlib safety polling.
                         if spot.callsign in callsigns:
-                            self.spot_received.emit(spot)
+                            # Many receivers may report the same FT8 transmission.
+                            key = spot.callsign, spot.band
+                            if key not in last_special or spot.observed_at > last_special[key]:
+                                last_special[key] = spot.observed_at
+                                self.spot_received.emit(spot)
                         if spot.band in discovery_bands:
                             pending_discovery = spot
                             if self.dx_enabled:
@@ -343,6 +357,7 @@ class HuntPanel(QWidget):
         layout.addLayout(toolbar)
 
         self.status = QLabel("En attente de la première actualisation.")
+        self.status.setTextFormat(Qt.TextFormat.PlainText)
         self.status.setWordWrap(True)
         layout.addWidget(self.status)
         self.table = QTableWidget(0, 8)
@@ -386,9 +401,12 @@ class HuntPanel(QWidget):
 
     def _show_report(self):
         snapshot = self._snapshot
+        if snapshot.warning == "no-bands":
+            self.status.setText(self.language("Choisissez au moins une bande dans Préférences → Bandes pour recevoir les spots DX."))
+            return
         stamp = snapshot.generated_at.astimezone(timezone.utc).strftime("%H:%M UTC")
         stale = " — CACHE" if snapshot.stale else ""
-        warning = f" — {self.language.message(snapshot.warning)}" if snapshot.warning else ""
+        warning = " — " + self.language("Indisponible · {}", snapshot.warning) if snapshot.warning else ""
         self.status.setText(
             self.language("{} station(s) FT8 vérifiée(s) — mise à jour {}", len(snapshot.activities), stamp) + stale + warning
             + (f" — {snapshot.attribution}" if snapshot.attribution else "")
@@ -477,7 +495,10 @@ class HuntPanel(QWidget):
                 if column != 1:
                     item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
                 item.setData(Qt.ItemDataRole.UserRole, activity.callsign)
-                item.setToolTip(self.language.message("\n".join(activity.evidence) or "Activité FT8 vérifiée"))
+                details = self.language.message("\n".join(activity.evidence) or "Activité FT8 vérifiée")
+                if activity.sources:
+                    details += "\n" + self.language("Sources · {}", ", ".join(activity.sources))
+                item.setToolTip(details)
                 self.table.setItem(row, column, item)
         self.table.setSortingEnabled(True)
         self.hunt_button.setEnabled(not self.demo and bool(activities) and not self.stop_button.isEnabled())

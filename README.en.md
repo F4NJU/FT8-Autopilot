@@ -12,7 +12,7 @@ The bundled engine is an unofficial fork of WSJT-X Improved PLUS. [Download the 
 
 ## Quick overview
 
-**In development · v1.0.39** · Android adds receive-only band changes, custom rotation and SWR checks. These controls require v1.0.39 on both phone and PC. On Windows, **Arm** uses the visible tab. CQ compares even and odd sequences. Waiting diagnostics are available on Windows and Android.
+**In development · v1.0.39** · Android adds receive-only band changes, custom rotation and SWR checks. These controls require v1.0.39 on both phone and PC. On Windows, **Arm** uses the visible tab. CQ compares even and odd sequences. Waiting diagnostics are available on Windows and Android. DX Hunt works without an afu.tools key.
 
 **Android · [v1.0.38 WIP](https://github.com/F4NJU/FT8-Autopilot/releases/tag/v1.0.38)** · Monitor and control FT8 AutoPilot from your phone. The Windows PC stays connected to the radio. [Set up remote control](#android-remote-control).
 
@@ -47,6 +47,8 @@ To learn FTX-1 profiles, enable Hamlib, SWR protection, automatic ALC control an
 5. **Choose a starting band** using **Start** above **Arm**. Leave it on **Current** if the radio is already on the right frequency or you are using FT4. In FT8, you can select a band to switch to when you arm AutoPilot.
 6. **Before you start**, check the antenna, power and TX audio level. Click **Arm**, check the proposed frequency if switching bands, then confirm. Watch the first exchange and compare both frequency displays when changing bands. With ALC control enabled, wait for the return to receive mode before checking the correction. Click **Disarm** to take back control. To finish the current contact first, click **Stop after this QSO**.
 
+**For keyless DX hunting** in v1.0.39, choose allowed bands in **Preferences → Bands**. Open **DX Hunt → Special callsigns → Refresh** to view activity. Set priorities before starting the hunt.
+
 | WSJT-X AP1 tab | Setting |
 | --- | --- |
 | **Reporting** | UDP server `127.0.0.1`, default port `2237` |
@@ -67,7 +69,7 @@ The Android dashboard shows RX/TX, band, AP1, the current QSO, recent decodes an
 | --- | --- |
 | **Replies** | Ranks stations, applies exclusions and follows the QSO. Click QRZ to open the current station’s profile. |
 | **CQ** | Select CQ, alternate or MIX mode. Monitor confirmed transmissions, waits and available audio ranges. |
-| **DX Hunt** | Gives priority to FT8 targets decoded locally. A PSK Reporter spot can direct the radio to another band once the current QSO ends. The watchlist also accepts grid squares. |
+| **DX Hunt** | Gives priority to FT8 targets decoded locally. A spot from PSK Reporter or HamQTH can direct the radio to another band once the current QSO ends. The watchlist also accepts grid squares. |
 | **FT8 starting band** | Sets up a frequency change for the next time you arm AutoPilot. You can choose a band independently of the rotation list. |
 | **Band rotation** | Tries the other TX period if allowed, then looks for activity on your selected bands or follows a schedule. With Hamlib, both the radio and WSJT-X must confirm the new frequency. Scheduled bands can have individual UTC windows. |
 | **Radio** | Monitors power, adjusts the audio level and protects against high SWR, depending on the radio and the readings Hamlib provides. The profile stores a stable level for each band. |
@@ -200,7 +202,19 @@ Direct calls still take priority. AutoPilot waits for the current QSO to end bef
 
 To identify countries, AutoPilot uses the `cty.dat` file selected under **Log and tools → Logbook**, if available, together with a built-in prefix list.
 
-The [afu.tools key](https://afu.tools/api) is used only for the special callsign catalog. Enter it under **Preferences → Replies → Special callsigns and DX Hunt**. Double-clicking a station or selecting **Track all** switches from mixed hunting to exclusive tracking. The live [PSK Reporter](https://www.mqtt.pskreporter.info/band.html) FT8 feed works without this key.
+**DX Hunt sources · upcoming v1.0.39.** The PC can run without a spotting account or API key. Missing DXCC priorities still use your Wavelog logbook.
+
+| Source | How it is used |
+| --- | --- |
+| [PSK Reporter](https://www.mqtt.pskreporter.info/band.html) | Live FT8 reports on allowed bands during a hunt. Transmitter locators support grid targets. |
+| [HamQTH](https://www.hamqth.com/developers) | On refresh and about once a minute during mixed hunting, the PC checks up to 200 recent digital spots. It keeps explicit FT8 reports whose frequency matches the band. |
+| [Public afu.tools calendar](https://afu.tools/en/api) | Current DX announcements, cached for 12 hours. An announcement alone never grants priority. Hover over a row to see original sources. |
+
+**Special callsigns** combines observations into one row per callsign after matching a current announcement to an FT8 report. Hover over a row for bands, UTC times and sources. Spots outside the calendar can still match personal or DXCC targets. Double-click a station or select **Track all** to switch to exclusive tracking.
+
+If a feed fails, the panel identifies it. The saved calendar can be used for up to seven days within the activity dates. Valid observations remain visible. Cached history alone cannot trigger a new band change. A fresh spot can direct listening to an allowed FT8 frequency. Only an eligible local decode permits a reply.
+
+An existing [afu.tools key](https://afu.tools/en/api) remains optional and adds historical data. Leave it empty under **Preferences → Replies → Special callsigns and DX Hunt** to use public feeds only. The history setting limits the observations kept. The cluster may cover a shorter period.
 
 After [setting up Wavelog](#logbooks-and-missing-qsos), open **DX Hunt → Pending QSLs**. Select a callsign and click **QRZ** to open its profile. **Requested today** records today’s date without sending a request. Double-click a date or note to edit it. Once Wavelog records a confirmation by any method, the entry disappears at the next sync. Notes stay on this PC.
 

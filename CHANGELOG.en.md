@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Keyless DX Hunt · v1.0.39
+
+- The public afu.tools calendar is matched against FT8 spots from HamQTH and PSK Reporter. An existing key remains optional for additional history.
+- Mixed hunting checks HamQTH about once a minute. Duplicate reports are merged and the source is shown while listening. Band permissions, safety checks and the local decode requirement still apply.
+- Other sources continue if a feed fails. History is never replayed as a new spot.
+- Station checks remain pending for following a target after a QSO and resuming rotation when no local decode arrives.
+
 ### CQ, diagnostics and AP1 companion · v1.0.39
 
 - Automatic CQ search evaluates even and odd periods separately. Minimum clearance remains 90 Hz on the TX sequence and 150 Hz on both sequences for fixed TX DF.

@@ -79,6 +79,7 @@ class DxPanel(QTabWidget):
         self.notice = self.log = self.notes = None
         self.state = "idle"
         self.online = False
+        self.cluster_online = False
 
         watch = QWidget()
         layout = QVBoxLayout(watch)
@@ -264,11 +265,13 @@ class DxPanel(QTabWidget):
         status = tr("Chasse en pause" if self.mode == "pause" else "Chasse inactive")
         if self.running:
             status = tr("En veille · PSK Reporter" if self.online else "Décodages locaux · MQTT hors ligne")
+            if self.cluster_online:
+                status += " · HamQTH"
             if self.notice:
-                kind, call, reason, stamp = self.notice
+                kind, call, reason, stamp, *sources = self.notice
                 age = max(0, int((datetime.now(timezone.utc) - stamp).total_seconds()))
                 if kind == "listen":
-                    status = tr("{} · {} · PSK Reporter · {} s", call, tr(REASONS[reason]), age)
+                    status = f"{call} · {tr(REASONS[reason])} · {sources[0] if sources else 'PSK Reporter'} · {age} s"
                 elif kind == "local" and age < 60:
                     status = tr("{} · {} · WSJT-X · {} s", call, tr(REASONS[reason]), age)
                 elif kind == "timeout" and age < 300:

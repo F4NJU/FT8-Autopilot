@@ -4,8 +4,13 @@ from __future__ import annotations
 
 import sqlite3
 from copy import deepcopy
+from dataclasses import replace
+from datetime import datetime, timezone
 
 from wsjtx_autopilot.config import AppPaths
+from wsjtx_autopilot.special_calls import SpecialCallCatalog
+from wsjtx_autopilot.special_calls.public_dx import combine
+from wsjtx_autopilot.worked.bands import BandResolver
 
 from .dx import DxPoller, Notes
 from .hunt import PskReporterMqttPoller, SpaceWeatherPoller, SpecialCallPoller, WavelogLotwPoller
@@ -129,33 +134,102 @@ class IntegrationPanelMixin:
         detail = self.language(" · {} indicatif(s) non résolu(s)", unresolved) if unresolved else ""
         self.statusBar().showMessage(self.language("Wavelog LoTW · {} DXCC validés{}{}", entities, detail, suffix), 7000)
 
-    def _refresh_special_calls(self) -> None:
-        if self._special_call_poller is not None and self._special_call_poller.isRunning():
+    def _refresh_cluster(self):
+        if (not self.dx_panel.running or self._preview or self.logbooks.closing
+                or not self._settings.allowed_auto_hop_bands):
+            return
+        if self._cluster_at and (datetime.now(timezone.utc) - self._cluster_at).total_seconds() < 55:
+            self.dx_spots_received.emit(self._cluster_spots)
+            return
+        self._refresh_special_calls(cluster_only=True)
+
+    def _refresh_special_calls(self, *, cluster_only=False) -> None:
+        if self._special_call_poller is not None:
+            if not cluster_only:
+                self._refresh_special_pending = True
             return
         paths = AppPaths.from_environment().ensure_directories()
-        from wsjtx_autopilot.special_calls import SpecialCallCatalog
-
-        self.hunt_panel.refresh_button.setEnabled(False)
-        self.hunt_panel.status.setText(self.language("Vérification des calendriers DX, clusters et PSK Reporter…"))
+        panel = self.hunt_panel
+        if not cluster_only:
+            panel.refresh_button.setEnabled(False)
+            panel.status.setText(self.language("Vérification des calendriers DX, clusters et PSK Reporter…"))
         self._special_call_poller = SpecialCallPoller(
             SpecialCallCatalog(paths.data_dir / "special_calls.json"),
-            self._settings.special_calls_api_key,
+            "" if cluster_only else self._settings.special_calls_api_key,
             self._settings.special_calls_lookback_minutes,
             self._settings.allowed_auto_hop_bands,
             self._local_grid,
+            previous=panel._snapshot if panel._has_snapshot else None,
+            calendar=self._dx_calendar if cluster_only and self._dx_calendar else None,
         )
         self._special_call_poller.completed.connect(self._special_calls_updated)
         self._special_call_poller.finished.connect(self._special_call_poller.deleteLater)
         self._special_call_poller.start()
 
+    def _watched_calls(self):
+        return tuple(sorted(set(self.hunt_panel.all_callsigns()) | self._dx_calendar.keys()))
+
+    def _with_live_spots(self, snapshot):
+        now = datetime.now(timezone.utc)
+        bands = self._settings.allowed_auto_hop_bands
+        minutes = self._settings.special_calls_lookback_minutes
+        self._dx_live = {key: spot for key, spot in self._dx_live.items()
+                         if spot.band in bands and 0 <= (now - spot.observed_at).total_seconds() <= minutes * 60}
+        activities = combine(snapshot.activities, self._dx_calendar, self._dx_live.values(), bands, now, minutes)
+        ranked = SpecialCallCatalog.visible_ranked(activities, bands, now, self._local_grid)
+        return replace(snapshot, activities=ranked)
+
     def _special_calls_updated(self, snapshot) -> None:
+        poller, self._special_call_poller = self._special_call_poller, None
+        if self.logbooks.closing:
+            return
+        sources = poller.sources
+        if self._refresh_special_pending:
+            self._refresh_special_pending = False
+            self._refresh_special_calls()
+            return
+        if sources.calendar is not None:
+            self._dx_calendar = sources.calendar
+        self._cluster_at = datetime.now(timezone.utc)
+        self._cluster_spots = sources.spots
+        self.dx_panel.cluster_online = sources.cluster_ok
         self.hunt_panel.refresh_button.setEnabled(True)
+        snapshot = self._with_live_spots(snapshot)
         self.hunt_panel.set_snapshot(snapshot)
-        self.special_calls_updated_requested.emit(tuple(snapshot.activities))
+        self.special_calls_updated_requested.emit(snapshot.activities)
+        if self.dx_panel.running and sources.cluster_ok:
+            self.dx_spots_received.emit(sources.spots)
         if self._pskreporter_mqtt is not None:
-            self._pskreporter_mqtt.set_callsigns(self.hunt_panel.all_callsigns())
+            self._pskreporter_mqtt.set_callsigns(self._watched_calls())
             self._pskreporter_mqtt.set_discovery_bands(self._unconfirmed_dxcc_discovery_bands())
-        self._special_call_poller = None
+
+    def _special_psk_spot(self, spot):
+        # A first live report can verify a scheduled call even during a cluster outage.
+        now = datetime.now(timezone.utc)
+        if (spot.band not in self._settings.allowed_auto_hop_bands
+                or not 0 <= (now - spot.observed_at).total_seconds() <= self._settings.pskreporter_mqtt_spot_max_age_seconds
+                or (spot.frequency_hz is not None and BandResolver().resolve(spot.frequency_hz) != spot.band)):
+            return
+        panel = self.hunt_panel
+        existing = next((row for row in panel._snapshot.activities if row.callsign == spot.callsign), None)
+        if not existing and spot.callsign not in self._dx_calendar:
+            return
+        key = spot.callsign, spot.band
+        previous = self._dx_live.get(key)
+        if previous and previous.observed_at >= spot.observed_at:
+            return
+        self._dx_live[key] = spot
+        if not existing or spot.band not in existing.bands or "PSK Reporter" not in existing.sources:
+            snapshot = self._with_live_spots(panel._snapshot)
+            if not any(row.callsign == spot.callsign for row in snapshot.activities):
+                return
+            panel.set_snapshot(snapshot)
+            self.special_calls_updated_requested.emit(snapshot.activities)
+            if self.dx_panel.running:
+                self.dx_spots_received.emit((spot,))
+        panel.note_remote_spot(spot)
+        self._add_rare_mqtt_spot(spot)
+        self.remote_spot_received.emit(spot)
 
     def _refresh_space_weather(self) -> None:
         if self._space_weather_poller is not None and self._space_weather_poller.isRunning():
@@ -214,18 +288,16 @@ class IntegrationPanelMixin:
     def _start_pskreporter_mqtt(self) -> None:
         if self._pskreporter_mqtt is not None and self._pskreporter_mqtt.isRunning():
             self._pskreporter_mqtt.dx_enabled = self.dx_panel.running
-            self._pskreporter_mqtt.set_callsigns(self.hunt_panel.all_callsigns())
+            self._pskreporter_mqtt.set_callsigns(self._watched_calls())
             self._pskreporter_mqtt.set_discovery_bands(self._unconfirmed_dxcc_discovery_bands())
             return
         self._pskreporter_mqtt = PskReporterMqttPoller(
-            self.hunt_panel.all_callsigns(),
+            self._watched_calls(),
             self._unconfirmed_dxcc_discovery_bands(),
         )
         self._pskreporter_mqtt.dx_enabled = self.dx_panel.running
         self._pskreporter_mqtt.dx_batch.connect(self._worker.dx_spots)
-        self._pskreporter_mqtt.spot_received.connect(self.hunt_panel.note_remote_spot)
-        self._pskreporter_mqtt.spot_received.connect(self._add_rare_mqtt_spot)
-        self._pskreporter_mqtt.spot_received.connect(self.remote_spot_received)
+        self._pskreporter_mqtt.spot_received.connect(self._special_psk_spot)
         self._pskreporter_mqtt.discovery_spot_received.connect(self.unconfirmed_dxcc_remote_spot_received)
         self._pskreporter_mqtt.state_changed.connect(self.hunt_panel.set_mqtt_state)
         self._pskreporter_mqtt.state_changed.connect(self._dx_mqtt_status)

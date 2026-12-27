@@ -2,6 +2,13 @@
 
 ## À paraître
 
+### Chasse DX sans clé · v1.0.39
+
+- Le calendrier public afu.tools est croisé avec les spots FT8 HamQTH et PSK Reporter. Une clé existante reste facultative pour l’historique.
+- La chasse mixte vérifie HamQTH environ chaque minute. Les doublons sont regroupés et la source du signalement apparaît pendant l’écoute. Les bandes autorisées, les protections et l’exigence d’un décodage local sont conservées.
+- En cas de panne, les autres sources continuent de fonctionner. Le cache ne sert pas de nouveau spot.
+- À vérifier en station, le suivi d’une cible sur une autre bande après un QSO et le retour à la rotation sans décodage.
+
 ### CQ, diagnostics et compagnon AP1 · v1.0.39
 
 - En recherche automatique, les périodes paires et impaires sont analysées séparément. La marge minimale reste de 90 Hz sur la séquence TX et de 150 Hz sur les deux en TX DF fixe.

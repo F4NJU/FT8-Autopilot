@@ -86,6 +86,7 @@ class MainWindow(
     reset_swr_safety_requested = Signal()
     dx_mode_requested = Signal(str, str, str)
     dx_log_received = Signal(object)
+    dx_spots_received = Signal(object)
     hunt_requested = Signal(object, str)
     hunt_stop_requested = Signal()
     special_calls_updated_requested = Signal(object)
@@ -123,6 +124,11 @@ class MainWindow(
         self._dx_retry.setSingleShot(True)
         self._dx_retry.timeout.connect(self._start_pskreporter_mqtt)
         self._special_call_poller: SpecialCallPoller | None = None
+        self._refresh_special_pending = False
+        self._dx_calendar = {}
+        self._dx_live = {}
+        self._cluster_at = None
+        self._cluster_spots = ()
         self._wavelog_lotw_poller: WavelogLotwPoller | None = None
         self._space_weather_poller: SpaceWeatherPoller | None = None
         self._pskreporter_mqtt: PskReporterMqttPoller | None = None
@@ -171,6 +177,7 @@ class MainWindow(
         self.reset_swr_safety_requested.connect(self._worker.reset_swr_safety)
         self.dx_mode_requested.connect(self._worker.dx_mode)
         self.dx_log_received.connect(self._worker.dx_log)
+        self.dx_spots_received.connect(self._worker.dx_spots)
         self._worker.dx_changed.connect(self.dx_panel.set_notice)
         self.hunt_requested.connect(self._worker.start_hunt)
         self.hunt_stop_requested.connect(self._worker.stop_hunt)
@@ -212,6 +219,9 @@ class MainWindow(
         if self._store.path.with_name("android-link.dat").is_file():
             self._open_mobile(restore=True)
         self._update_reply_mode_summary()
+        self._cluster_timer = QTimer(self)
+        self._cluster_timer.setInterval(60_000)
+        self._cluster_timer.timeout.connect(self._refresh_cluster)
         self._special_refresh_timer = QTimer(self)
         self._special_refresh_timer.timeout.connect(self._refresh_special_calls)
         self._restart_special_refresh_timer()
@@ -939,6 +949,11 @@ class MainWindow(
 
     def _reconcile_reply_pollers(self, previous: UserSettings) -> None:
         settings = self._settings
+        if self.dx_panel.running and not self._cluster_timer.isActive():
+            self._cluster_timer.start()
+            self._refresh_cluster()
+        elif not self.dx_panel.running:
+            self._cluster_timer.stop()
         needs_mqtt = self.dx_panel.running or settings.pskreporter_mqtt_enabled or settings.wavelog_unconfirmed_dxcc_only
         was_mqtt = previous.pskreporter_mqtt_enabled or previous.wavelog_unconfirmed_dxcc_only
         if needs_mqtt and (not was_mqtt or self._pskreporter_mqtt is None):
@@ -991,6 +1006,7 @@ class MainWindow(
             self.mobile_dialog.shutdown()
         LOGGER.info("[SHUTDOWN] requested")
         self.logbooks.closing = True
+        self._cluster_timer.stop()
         self._special_refresh_timer.stop()
         self._wavelog_refresh_timer.stop()
         self._space_weather_refresh_timer.stop()

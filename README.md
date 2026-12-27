@@ -12,7 +12,7 @@ Le moteur intégré est un fork non officiel de WSJT-X Improved PLUS. [Télécha
 
 ## Présentation rapide
 
-**En préparation · v1.0.39** · Le pilotage Android ajoute le changement de bande en réception, la rotation personnalisée et le contrôle ROS. Ces commandes nécessitent la v1.0.39 sur le téléphone et le PC. Sur PC, **Armer** suit l’onglet affiché. Le CQ compare les séquences paires et impaires. Les diagnostics d’attente sont visibles sur PC et Android.
+**En préparation · v1.0.39** · Le pilotage Android ajoute le changement de bande en réception, la rotation personnalisée et le contrôle ROS. Ces commandes nécessitent la v1.0.39 sur le téléphone et le PC. Sur PC, **Armer** suit l’onglet affiché. Le CQ compare les séquences paires et impaires. Les diagnostics d’attente sont visibles sur PC et Android. La chasse DX fonctionne sans clé afu.tools.
 
 **Android · [v1.0.38 WIP](https://github.com/F4NJU/FT8-Autopilot/releases/tag/v1.0.38)** · Le téléphone peut surveiller et piloter FT8 AutoPilot sur le PC. Le PC reste connecté au poste. [Configurer la liaison](#pilotage-android).
 
@@ -47,6 +47,8 @@ Pour apprendre les profils du FTX-1, activez Hamlib et les trois options de la r
 5. **Choisissez le départ** au-dessus d’**Armer**. Laissez **Actuelle** si le poste est déjà sur la bonne fréquence ou si vous utilisez le FT4. En mode FT8, vous pouvez sélectionner une bande pour y passer à l’armement.
 6. **Pour commencer**, vérifiez l’antenne, la puissance et le niveau audio TX. Cliquez sur **Armer**, vérifiez la fréquence proposée en cas de changement, puis confirmez. Surveillez le premier échange et comparez les deux fréquences affichées au changement de bande. Si la régulation ALC est active, attendez le retour en réception pour vérifier la correction. Cliquez sur **Désarmer** pour reprendre la main. Pour finir le contact en cours, cliquez sur **Arrêter après ce QSO**.
 
+**Pour chasser sans clé** en v1.0.39, cochez les bandes autorisées dans **Préférences → Bandes**. Ouvrez **Chasse DX → Indicatifs spéciaux → Actualiser** pour consulter les activités. Réglez ensuite vos priorités avant de démarrer la chasse.
+
 | Dans WSJT-X AP1 | Réglage |
 | --- | --- |
 | **Reporting** | Serveur UDP `127.0.0.1`, port `2237` par défaut |
@@ -67,7 +69,7 @@ Le tableau de bord Android affiche l’état RX/TX, la bande, AP1, le QSO, les d
 | --- | --- |
 | **Réponses** | Classe les stations, applique les exclusions et suit le QSO. Le bouton QRZ ouvre la fiche du correspondant sur demande. |
 | **CQ** | Choisissez le CQ pur, l’alternance ou MIX. Suivez les émissions confirmées, les attentes et les plages audio disponibles. |
-| **Chasse DX** | Donne la priorité aux cibles FT8 décodées localement. Un signalement PSK Reporter peut orienter l’écoute vers une autre bande après le QSO. La liste personnelle accepte aussi les carrés Maidenhead. |
+| **Chasse DX** | Donne la priorité aux cibles FT8 décodées localement. Un signalement de PSK Reporter ou de HamQTH peut orienter l’écoute vers une autre bande après le QSO. La liste personnelle accepte aussi les carrés Maidenhead. |
 | **Départ FT8** | Prépare un changement de fréquence à l’armement. Le choix reste indépendant des bandes de rotation. |
 | **Rotation** | Essaie l’autre cycle TX si vous l’autorisez, puis cherche de l’activité sur les bandes choisies ou suit un ordre programmé. Avec Hamlib, le poste et WSJT-X doivent confirmer la nouvelle fréquence. Chaque bande programmée peut avoir son propre créneau UTC. |
 | **Radio** | Selon le poste et les mesures fournies par Hamlib, surveille la puissance, régule le niveau audio et protège la station en cas de ROS élevé. Le profil mémorise un niveau stable pour chaque bande. |
@@ -200,7 +202,19 @@ Les appels directs restent prioritaires. AutoPilot attend la fin du QSO avant de
 
 Pour identifier les pays, AutoPilot utilise le fichier `cty.dat` de **Journal et outils → Carnet de trafic** si vous en avez choisi un, avec une liste de préfixes intégrée en complément.
 
-La [clé afu.tools](https://afu.tools/api) sert uniquement au catalogue des indicatifs spéciaux. Saisissez-la dans **Préférences → Réponses → Indicatifs spéciaux et chasse DX**. Un double-clic sur une station ou **Suivre tout** remplace la chasse mixte par un suivi exclusif. Le flux de spots FT8 en direct de [PSK Reporter](https://www.mqtt.pskreporter.info/band.html) fonctionne sans cette clé.
+**Sources de la chasse DX · v1.0.39 en préparation.** Le PC peut fonctionner sans compte de spots ni clé API. La priorité aux DXCC manquants continue d’utiliser votre carnet Wavelog.
+
+| Source | Utilisation |
+| --- | --- |
+| [PSK Reporter](https://www.mqtt.pskreporter.info/band.html) | Spots FT8 en direct sur les bandes autorisées pendant la chasse. Le locator de l’émetteur permet de suivre les carrés. |
+| [HamQTH](https://www.hamqth.com/developers) | À chaque actualisation, et environ une fois par minute en chasse mixte, le PC consulte jusqu’à 200 spots numériques récents. Il garde les mentions explicites de FT8 dont la fréquence correspond à la bande. |
+| [Calendrier public afu.tools](https://afu.tools/en/api) | Annonces DX en cours, mises en cache 12 h. Une annonce seule ne donne aucune priorité. Les sources d’origine figurent dans l’infobulle de chaque ligne. |
+
+**Indicatifs spéciaux** regroupe les observations par indicatif après recoupement d’une annonce active et d’un signalement FT8. Survolez la ligne pour voir les bandes, heures UTC et sources. Un spot hors calendrier peut toujours servir pour une cible personnelle ou un DXCC recherché. Le suivi exclusif se lance par double-clic ou avec **Suivre tout**.
+
+En cas de panne, la source indisponible est signalée. Le calendrier déjà téléchargé peut servir pendant sept jours au maximum, dans les dates de l’activité. Les observations encore valides restent visibles. Le cache ne déclenche aucun nouveau déplacement à lui seul. Un spot récent peut orienter l’écoute vers une fréquence FT8 autorisée. Seul un décodage local admissible permet de répondre.
+
+Une [clé afu.tools](https://afu.tools/en/api) existante reste facultative et complète l’historique. Dans **Préférences → Réponses → Indicatifs spéciaux et chasse DX**, laissez le champ vide pour utiliser uniquement les flux publics. La durée d’historique limite les observations conservées, sans garantir que le cluster fournisse toute cette période.
 
 Après avoir [configuré Wavelog](#carnets-et-rattrapage), ouvrez **Chasse DX → QSL en attente**. Sélectionnez un indicatif et cliquez sur **QRZ** pour ouvrir sa fiche. **Demandée aujourd’hui** inscrit la date sans envoyer de demande. Double-cliquez sur une date ou une note pour la modifier. Une confirmation dans Wavelog, quel que soit le moyen, retire la ligne à la prochaine synchronisation. Les notes restent locales.
 

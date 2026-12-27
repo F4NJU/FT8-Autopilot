@@ -2,6 +2,13 @@
 
 Les essais automatisés utilisent un poste simulé. Pour l’essai sur l’air, restez devant le poste, vérifiez l’antenne et la puissance, et gardez la commande de désarmement accessible. Arrêtez à la première anomalie. Ne débranchez rien en émission et ne provoquez pas de ROS élevé.
 
+## Chasse DX sans clé · v1.0.39
+
+- [ ] En RX, vérifier les bandes autorisées puis actualiser **Chasse DX → Indicatifs spéciaux** avec une configuration sans clé. Vérifier les dates, les crédits au survol et l’absence de doublons. Une liste vide est possible sans activité FT8 récente.
+- [ ] Vérifier que la chasse mixte affiche la source de l’écoute. Pour une cible sur une autre bande, finir le QSO avant tout QSY et vérifier qu’aucun appel à la cible ne part sans décodage local de WSJT-X.
+- [ ] Sans décodage local, vérifier la reprise après une minute et le délai de cinq minutes avant un nouvel essai. En CQ pur, un spot seul ne doit déclencher ni déplacement ni réponse.
+- [ ] En cas de problème, conserver le journal de session, l’indicatif, la bande, la source et l’heure UTC. Ne pas joindre de clé ou de fichier de réglages.
+
 ## CQ et compagnon AP1 · v1.0.39
 
 - [ ] En RX avec un WSJT-X externe ancien, vérifier le voyant orange. Annuler puis confirmer **Utiliser la version intégrée**. Vérifier que le programme externe reste ouvert. Le fermer en RX, relancer AutoPilot et vérifier **AP1-CQ1-R1** en vert et le profil habituel.

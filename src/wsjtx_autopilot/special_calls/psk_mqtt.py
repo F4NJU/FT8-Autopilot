@@ -25,6 +25,7 @@ class PskReporterSpot:
     receiver: str = ""
     transmitter_grid: str = ""
     receiver_grid: str = ""
+    source: str = "PSK Reporter"
 
 
 def subscription_topic(callsign: str) -> str:

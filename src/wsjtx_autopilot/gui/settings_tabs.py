@@ -284,8 +284,9 @@ class SettingsTabsMixin:
         form.addRow("Cycles sans progression", self.max_no_progress)
         form.addRow("Répétitions du 73", self.max_final_retries)
 
-        form = page.group("Indicatifs spéciaux et chasse DX", "API afu.tools clé rare FT8", folded=True)
-        self.special_calls_api_key = _secret(s.special_calls_api_key, "Clé gratuite afu.tools")
+        form = page.group("Indicatifs spéciaux et chasse DX", "API afu.tools clé rare FT8 HamQTH", folded=True)
+        self.special_calls_api_key = _secret(s.special_calls_api_key, "Facultative · historique enrichi")
+        self.special_calls_api_key.setToolTip("Sans clé, AutoPilot croise le calendrier afu.tools et les spots FT8 de HamQTH et PSK Reporter.")
         self.special_calls_refresh = _number(s.special_calls_refresh_minutes, 5, 1440, " min")
         self.special_calls_lookback = _number(s.special_calls_lookback_minutes, 60, 2880, " min")
         form.addRow("Clé API afu.tools", self.special_calls_api_key)

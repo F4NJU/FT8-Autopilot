@@ -15,7 +15,7 @@ class SpecialCallCatalog:
 
     def refresh(self, provider, allowed_bands: tuple[str, ...] | list[str], local_grid: str = "") -> SpecialCallSnapshot:
         snapshot = provider.fetch()
-        activities = self._visible_ranked(snapshot.activities, allowed_bands, snapshot.generated_at, local_grid)
+        activities = self.visible_ranked(snapshot.activities, allowed_bands, snapshot.generated_at, local_grid)
         result = replace(snapshot, activities=activities)
         self._save(result)
         return result
@@ -26,11 +26,11 @@ class SpecialCallCatalog:
             snapshot = SpecialCallSnapshot.from_json(payload)
         except (OSError, json.JSONDecodeError, TypeError, ValueError):
             return SpecialCallSnapshot(datetime.now(timezone.utc), (), "", True, warning)
-        activities = self._visible_ranked(snapshot.activities, allowed_bands, datetime.now(timezone.utc), local_grid)
+        activities = self.visible_ranked(snapshot.activities, allowed_bands, datetime.now(timezone.utc), local_grid)
         return replace(snapshot, activities=activities, stale=True, warning=warning)
 
     @staticmethod
-    def _visible_ranked(
+    def visible_ranked(
         activities: tuple[SpecialCallActivity, ...],
         allowed_bands: tuple[str, ...] | list[str],
         now: datetime,
@@ -39,7 +39,9 @@ class SpecialCallCatalog:
         ranked = (
             rank_activity(activity, allowed_bands, now, local_grid)
             for activity in activities
-            if activity.ft8_verified and (activity.end is None or activity.end >= now)
+            if activity.ft8_verified and (activity.end is None or (activity.end.tzinfo and activity.end >= now))
+            and (activity.start is None or (activity.start.tzinfo and activity.start <= now))
+            and (activity.last_ft8_seen is None or (activity.last_ft8_seen.tzinfo and activity.last_ft8_seen <= now))
         )
         return tuple(sorted((item for item in ranked if item.best_band is not None), key=lambda item: (-item.path_score, item.callsign)))
 

@@ -93,8 +93,9 @@ class HuntMixin:
                 continue
             if self._request_band_change(spot.band, frequency, now, "dx"):
                 dx.listening = spot
-                dx.notice = ("listen", call, reason, spot.observed_at)
-                LOGGER.info("[DX] PSK Reporter target=%s reason=%s band=%s", call, reason, spot.band)
+                source = getattr(spot, "source", "PSK Reporter")
+                dx.notice = ("listen", call, reason, spot.observed_at, source)
+                LOGGER.info("[DX] %s target=%s reason=%s band=%s", source, call, reason, spot.band)
             return True
         return False
 
