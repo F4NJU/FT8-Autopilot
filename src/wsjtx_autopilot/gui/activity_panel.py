@@ -226,7 +226,12 @@ class ActivityPanelMixin:
             for item in recent[:3]:
                 station, sep, decision = str(item).partition(" · ")
                 lines.append(station + sep + self.language(decision) if sep else self.language.message(station))
-            self.session_diagnostic_log.setPlainText("\n".join(lines))
+            rejected = self._refusal_lines(snapshot)
+            self.session_diagnostic_log.setPlainText("\n".join(rejected + lines))
+
+    def _refusal_lines(self, snapshot):
+        return [self.language("Station écartée · {} · {}", call or "—", self.language.reason(reason))
+                for call, reason in snapshot.get("refusals", ())[:3]]
 
     def _add_rare_station_worked(self, callsign: str, band: str) -> None:
         key = (callsign.upper(), band.lower())
@@ -416,6 +421,7 @@ class ActivityPanelMixin:
             self._display_tx_state("—")
         self.statusBar().showMessage("Liaison UDP établie" if connected else "En attente de la liaison UDP avec WSJT-X")
         self.connection.setProperty("online", connected)
+        self.use_bundle.setEnabled(self._can_choose_bundle())
         self.connection.style().unpolish(self.connection)
         self.connection.style().polish(self.connection)
 
@@ -431,6 +437,7 @@ class ActivityPanelMixin:
         if armed:
             self._start_wait.stop()
         waiting = self._start_wait.isActive()
+        self.use_bundle.setEnabled(self._can_choose_bundle())
         self.cq_panel.set_locked(armed or waiting)
         self.start_band.setEnabled(not armed and not waiting)
         self.start_row.setVisible(not armed)
@@ -469,6 +476,7 @@ class ActivityPanelMixin:
             return
         self.tx_state.setText(self.language("TX prêt" if state == "TX ENABLED" else state))
         self.tx_state.setProperty("state", state)
+        self.use_bundle.setEnabled(self._can_choose_bundle())
         self.tx_state.style().unpolish(self.tx_state)
         self.tx_state.style().polish(self.tx_state)
 

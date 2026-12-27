@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### CQ, diagnostics and AP1 companion · v1.0.39
+
+- Automatic CQ search evaluates even and odd periods separately. Minimum clearance remains 90 Hz on the TX sequence and 150 Hz on both sequences for fixed TX DF.
+- Two minutes without a usable tone can advance an enabled rotation. Missing decodes alone cannot trigger an early move.
+- Windows and Android show wait times, clearances and rejection reasons. The next slot remains conditional.
+- Startup checks the WSJT-X path and bundled AP1 executable. On a warning, **Use bundled version** prepares the next startup without closing any programs.
+- Station checks remain pending on a crowded band, on the phone and with an older WSJT-X instance in receive mode.
+
 ### Windows arming · v1.0.39
 
 - Arm now follows the visible tab and names the mode before confirmation. Replies exits CQ, DX Hunt starts or resumes hunting, and CQ uses the selected submode.

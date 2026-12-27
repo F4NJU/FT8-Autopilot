@@ -7,6 +7,7 @@ manually started WSJT-X instance is never terminated or reconfigured.
 
 from __future__ import annotations
 
+import hashlib
 import logging
 import os
 import shutil
@@ -44,6 +45,24 @@ def bundled_wsjtx_executable(application_root: Path | None = None) -> Path | Non
     return next((candidate for candidate in candidates if candidate.is_file()), None)
 
 
+# Exact Windows binaries listed in docs/AP1-CQ1.json and docs/AP1-INVENTORY.json.
+EXPECTED_AP1_SHA256 = "c5de74e4c4a3f22372a7fe453c8d370873437c296d256df5bff7b9bc151687ec"
+LEGACY_AP1_SHA256 = "5679f3cbb22ed1ce89daee95b54a3df523877eb87ba4e40508d32cc99e7bb496"
+
+
+def executable_digest(path: Path) -> str:
+    try:
+        with path.open("rb") as stream:
+            return hashlib.file_digest(stream, "sha256").hexdigest()
+    except OSError:
+        return ""
+
+
+def verified_bundle() -> bool:
+    bundled = bundled_wsjtx_executable()
+    return bundled is not None and executable_digest(bundled) == EXPECTED_AP1_SHA256
+
+
 class ManagedProcess(Protocol):
     returncode: int | None
 
@@ -68,12 +87,15 @@ def discover_wsjtx_executable(configured_path: str = "") -> Path | None:
 
     configured = Path(configured_path.strip()).expanduser() if configured_path.strip() else None
     if configured is not None:
-        return configured if configured.is_file() else None
+        return configured if configured.name.lower() in ("wsjtx", "wsjtx.exe") and configured.is_file() else None
 
     candidates: list[Path] = []
     bundled = bundled_wsjtx_executable()
     if bundled is not None:
         candidates.append(bundled)
+    elif getattr(sys, "frozen", False):
+        # A damaged installation must not silently launch a stock WSJT-X.
+        return None
     for environment_name in ("ProgramFiles", "ProgramW6432", "ProgramFiles(x86)"):
         root = os.environ.get(environment_name)
         if root:
@@ -142,6 +164,15 @@ class WsjtxProcessManager:
                 "unavailable",
                 "WSJT-X est introuvable : indique son fichier wsjtx.exe dans les préférences.",
             )
+
+        # Respect custom builds. Only reject a known obsolete copy, an
+        # unreadable path, or a bundle that differs from our release manifest.
+        if executable.is_file():
+            digest = executable_digest(executable)
+            if executable == bundled_wsjtx_executable() and digest != EXPECTED_AP1_SHA256:
+                return WsjtxLaunchStatus("unavailable", "AP1 intégré absent ou modifié. Réinstallez FT8 AutoPilot.", executable)
+            if not digest or digest == LEGACY_AP1_SHA256:
+                return WsjtxLaunchStatus("unavailable", "Chemin WSJT-X illisible ou ancienne version AP1 détectée.", executable)
 
         if self.owns_process and self._executable == executable:
             return WsjtxLaunchStatus("running", "WSJT-X est lancé par AutoPilot.", executable)

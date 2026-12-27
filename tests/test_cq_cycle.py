@@ -850,3 +850,105 @@ def test_mix_saved_and_secondary_blocked(tmp_path):
     app, wire = radio("mix")
     app.handle(replace(status(""), dial_frequency=14_090_000), NOW, ENDPOINT)
     assert not app.arm_control() and 26 not in commands(wire)
+
+
+def test_separate_parities_prefer_wider_slot_and_recheck_before_cq():
+    cycle = CqCycle()
+    rx = replace(status(""), tx_df=1500)
+    cycle.update_status(rx, NOW - timedelta(seconds=70))
+    for age in (60, 45, 30, 15):
+        tones = range(500, 2501, 200) if age % 30 == 0 else [t for t in range(600, 2201, 200) if t != 1600]
+        for tone in tones:
+            _heard(cycle, age, tone)
+        if age == 30:
+            _heard(cycle, age, 1600)
+    cycle.update_status(rx, NOW)
+    stamp = NOW.timestamp()
+    assert cycle.diagnostics(NOW, True)["margins"] == (100, 300)
+    # Force the joint gap below 90 Hz while retaining a larger odd gap.
+    _heard(cycle, 15, 2400)
+    assert audio_channel(set(cycle.heard), -1, True) is None
+    assert cycle.channel(stamp, True) is None and cycle.next_at == stamp + 15
+    assert cycle.blocked_since is None
+    _heard(cycle, 0, 1700)
+    later = NOW + timedelta(seconds=15)
+    cycle.update_status(rx, later)
+    assert cycle.channel(stamp + 15, False) is None
+    assert cycle.channel(stamp + 15, True) == 1600
+    assert cycle.diagnostics(later, True)["margin"] == 200
+    # A weak, uncertain decode must veto the same tone on either parity.
+    _heard(cycle, 0, 1600, low_confidence=True)
+    assert all(1600 in seq for seq in cycle.occupancy(stamp + 15))
+    assert cycle.channel(stamp + 15, True) != 1600
+
+
+def test_identical_tone_on_two_parities_expires_independently():
+    cycle = CqCycle()
+    cycle.update_status(status(""), NOW - timedelta(seconds=125))
+    _heard(cycle, 120, 1575)
+    _heard(cycle, 15, 1575)
+    assert cycle.occupancy(NOW.timestamp()) == ({1575}, {1575})
+    cycle.prune(NOW.timestamp() + 2)
+    assert cycle.occupancy(NOW.timestamp() + 2) == (set(), {1575})
+    cycle.start_band(NOW)
+    assert cycle.occupancy(NOW.timestamp()) == (set(), set())
+
+
+@pytest.mark.parametrize("rotation", ["off", "auto", "timed", "excluded"])
+def test_busy_cq_hops_only_after_two_minutes_of_measured_congestion(rotation):
+    app, wire = radio()
+    populate(app)
+    bands = ("20m", "17m", "15m")
+    app.config = replace(app.config, automatic_band_hopping_enabled=rotation == "auto",
+                         allowed_auto_hop_bands=bands, forced_band_hopping_enabled=rotation in ("timed", "excluded"),
+                         forced_band_hop_bands=bands, forced_band_hop_interval_minutes=12)
+    app._swr_excluded_bands.add("17m")
+    if rotation == "excluded":
+        app._swr_excluded_bands.add("15m")
+    for step in range(5):
+        now = NOW + timedelta(seconds=step * 30)
+        for age in (60, 45, 30, 15):
+            for tone in range(500, 2501, 150):
+                _heard(app.cq, age - step * 30, tone)
+        app.cq.update_status(replace(status(""), decoding=False), now)
+        app._last_heartbeat_at = now
+        app._try_cq(now)
+        if step < 4:
+            assert app._pending_dial_frequency is None
+    pending = app._pending_dial_frequency
+    assert 26 not in commands(wire)
+    if rotation in ("timed", "auto"):
+        assert pending and pending.frequency_hz == 21_074_000
+    else:
+        assert pending is None
+    assert "17m" in app._swr_excluded_bands
+
+
+def test_congestion_clock_needs_continuous_observation_and_resets_on_qso():
+    app, _ = radio()
+    populate(app)
+    cycle = app.cq
+    cycle.heard = dict.fromkeys(range(500, 2501, 100), int(NOW.timestamp()) - 15)
+    assert cycle.channel(NOW.timestamp(), True) is None
+    assert cycle.blocked_since == NOW.timestamp()
+    stats = cycle.diagnostics(NOW, True)
+    assert stats["margin"] == 50 and stats["gaps"] == []
+    cycle.channel(NOW.timestamp() + 30, True)
+    assert cycle.blocked_since is None
+    cycle.channel(NOW.timestamp(), True)
+    cycle.answered()
+    assert cycle.blocked_since is None
+
+
+def test_countdown_and_recent_refusals_do_not_change_selection():
+    from wsjtx_autopilot.engine.models import EngineEvent, EngineEventKind
+
+    app, wire = radio()
+    assert app.arm_control()
+    for call in ("F1AAA", "F2AAA", "F3AAA", "F4AAA", "F3AAA"):
+        app.note_engine_event(EngineEvent(EngineEventKind.CANDIDATE_REFUSED, call, "worked today band=20m"))
+    app.handle(replace(status(""), decoding=False), NOW - timedelta(seconds=60), ENDPOINT)
+    data = app.session_diagnostic_snapshot()
+    assert [row[0] for row in data["refusals"]] == ["F3AAA", "F4AAA", "F2AAA"]
+    assert data["cq_stats"]["listen"] == 60 and data["cq_stats"]["opportunity"] == 60
+    assert 26 not in commands(wire)

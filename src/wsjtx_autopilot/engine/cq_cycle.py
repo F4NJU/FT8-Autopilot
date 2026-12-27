@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import datetime
 from itertools import pairwise
+from math import ceil
 
 from wsjtx_autopilot.wsjtx.models import DecodePacket, StatusPacket
 
@@ -23,6 +24,15 @@ def audio_channel(occupied: set[int], current: int, search: bool, *, keep: bool 
         return current
     if not search:
         return None
+    gap, best = best_channel(occupied)
+    return best if gap >= _MIN_SEARCH_HZ else None
+
+
+def best_channel(occupied: set[int]) -> tuple[int, int]:
+    """Report the actual maximum even when it fails the minimum clearance."""
+    def clearance(tone: int) -> int:
+        return min((abs(tone - other) for other in occupied), default=3000)
+
     # A maximum lies at a passband edge or halfway between adjacent decodes.
     # Include out-of-band tones when evaluating either edge.
     choices = [(clearance(edge), edge) for edge in (500, 2500)]
@@ -30,8 +40,7 @@ def audio_channel(occupied: set[int], current: int, search: bool, *, keep: bool 
         middle = (left + right) // 2
         if 500 <= middle <= 2500:
             choices.append((middle - left, middle))
-    gap, best = max(choices, key=lambda item: (item[0], -abs(1500 - item[1])))
-    return best if gap >= _MIN_SEARCH_HZ else None
+    return max(choices, key=lambda item: (item[0], -abs(1500 - item[1])))
 
 
 def audio_gaps(tones: set[int], minimum: int) -> list[tuple[int, int]]:
@@ -58,6 +67,9 @@ class CqCycle:
     status_at: float = 0
     listen_since: float = 0
     heard: dict[int, int] = field(default_factory=dict)
+    sequences: tuple[dict[int, int], dict[int, int]] = field(default_factory=lambda: ({}, {}))
+    blocked_since: int | None = None
+    blocked_last: int | None = None
     periods: set[int] = field(default_factory=set)
     last_wait_slot: int = 0
     next_at: float = 0
@@ -75,14 +87,47 @@ class CqCycle:
         self.outcomes = {t: r for t, r in self.outcomes.items() if slot - 300 < t <= slot}
         self.outcomes[slot] = reason
 
-    def diagnostics(self, now: datetime, search: bool) -> dict:
+    def occupancy(self, stamp: float) -> tuple[set[int], set[int]]:
+        # An unclassified tone vetoes both sequences. A station may use both.
+        cutoff = self._cutoff(stamp)
+        tones = {tone for tone, seen in self.heard.items() if cutoff <= seen <= stamp}
+        even, odd = ({tone for tone, seen in seq.items() if tone in tones and cutoff <= seen <= stamp}
+                     for seq in self.sequences)
+        unknown = tones - even - odd
+        return even | unknown, odd | unknown
+
+    def _cutoff(self, stamp: float) -> int:
+        extra = 15 if self.attempts == 3 and int(stamp) <= self.next_at else 0
+        return int(stamp) - _HISTORY_SECONDS - extra
+
+    def clear_block(self) -> None:
+        self.blocked_since = self.blocked_last = None
+
+    def diagnostics(self, now: datetime, search: bool, *, alternate: bool = False) -> dict:
         stamp = now.timestamp()
         outcomes = [reason for slot, reason in self.outcomes.items() if 0 <= stamp - slot < 300]
-        tones = {tone for tone, slot in self.heard.items() if 0 <= stamp - slot <= _HISTORY_SECONDS}
+        even, odd = self.occupancy(stamp)
+        tones = (odd if self.next_at % 30 else even) if search else even | odd
         gaps = audio_gaps(tones, _MIN_SEARCH_HZ if search else _PREFERRED_HZ)
-        best = audio_channel(tones, -1, True) if tones else None
-        margin = min(abs(best - tone) for tone in tones) if best is not None else None
-        return dict(outcomes=outcomes, gaps=gaps, margin=margin, decode_ms=self.decode_end_ms)
+        current = self.status.tx_df if self.status else None
+        nearest = min(tones, key=lambda tone: abs(tone - current)) if tones and current is not None else None
+        # Earliest possible boundary assuming each future listening period decodes.
+        boundary = int(stamp // 15) * 15
+        usable = {p for p in self.periods if self._cutoff(stamp) <= p < boundary}
+        first = max(boundary, ceil(self.listen_since / 15) * 15)
+        ready = first
+        for _ in range(5):
+            if ready - 15 in usable and all(sum(p % 30 == offset for p in usable) >= 2 for offset in (0, 15)):
+                break
+            usable.add(ready)
+            ready += 15
+        earliest = max(ready, self.next_at, boundary + (15 if stamp - boundary >= 0.8 else 0))
+        opportunity = earliest + (self.next_at - earliest) % (60 if alternate else 30)
+        return dict(outcomes=outcomes, gaps=gaps, decode_ms=self.decode_end_ms,
+                    margin=best_channel(tones)[0] if tones else None,
+                    margins=tuple(best_channel(seq)[0] if seq else None for seq in (even, odd)),
+                    current=current, nearest=nearest, minimum=_MIN_SEARCH_HZ if search else _PREFERRED_HZ,
+                    listen=ceil(max(0, ready - stamp)), opportunity=ceil(opportunity - stamp))
 
     def is_reply_period(self, packet: DecodePacket, now: datetime) -> bool:
         # Only the RX slot immediately following a confirmed transmission.
@@ -96,6 +141,9 @@ class CqCycle:
         self.last_tx_slot = 0
         self.decode_end_ms = self.decode_start = None
         self.heard.clear()
+        for seq in self.sequences:
+            seq.clear()
+        self.clear_block()
         self.periods.clear()
 
     def start_band(self, now: datetime) -> None:
@@ -141,17 +189,23 @@ class CqCycle:
         if (slot >= self.listen_since and not self.status.transmitting
                 and age <= 20 and not packet.low_confidence):
             self.periods.add(slot)
+            seq = self.sequences[(slot // 15) % 2]
+            seq[tone] = max(slot, seq.get(tone, slot))
+        else:
+            for seq in self.sequences:
+                seq[tone] = max(slot, seq.get(tone, slot))
         self.prune(stamp)
 
     def prune(self, stamp: float) -> None:
         # Three TX slots hide one sequence. Keep one extra RX period through
         # the changeover so we still require two real decodes on each parity.
-        extra = 15 if self.attempts == 3 and int(stamp) <= self.next_at else 0
-        cutoff = int(stamp) - _HISTORY_SECONDS - extra
+        cutoff = self._cutoff(stamp)
+        self.sequences = tuple({tone: seen for tone, seen in seq.items() if cutoff <= seen <= stamp}
+                               for seq in self.sequences)
         self.heard = {tone: seen for tone, seen in self.heard.items() if cutoff <= seen <= stamp}
         self.periods = {start for start in self.periods if cutoff <= start <= stamp}
 
-    def channel(self, stamp: float, search: bool) -> int | None:
+    def channel(self, stamp: float, search: bool, *, alternate: bool = False) -> int | None:
         self.prune(stamp)
         if stamp < self.next_at:
             self.notice = "CQ · pause"
@@ -160,17 +214,44 @@ class CqCycle:
         slot = int(stamp // 15) * 15
         if (not self.status or not self.heard or not 0 <= stamp - self.status_at <= 20
                 or slot - 15 not in self.periods):
+            self.clear_block()
             return None
         # The same sequence as our CQ is unobservable while we transmit.
         completed = [start for start in self.periods if start < slot]
         odd = sum((start // 15) % 2 for start in completed)
         if min(odd, len(completed) - odd) < 2:
+            self.clear_block()
             return None
-        audio = audio_channel(set(self.heard), self.status.tx_df, search,
-                              keep=self.status.tx_df == self.pending_audio)
-        if audio is None:
-            self.notice = "CQ · aucun écart de 90 Hz" if search else "CQ · TX DF fixe occupé"
-        return audio
+        current = self.status.tx_df
+        keep = current == self.pending_audio
+        audio = audio_channel(set(self.heard), current, search, keep=keep)
+        # Prefer a common gap for replies. On a crowded band compare TX sequences
+        # independently, then recheck the selected sequence at its actual boundary.
+        if search and (audio is None or not self.next_at):
+            here, other = self.occupancy(stamp)
+            if slot % 30:
+                here, other = other, here
+            if not here or not other:
+                self.clear_block()
+                return None
+            gap, opposite = best_channel(here)[0], best_channel(other)[0]
+            # Once both are comfortably clear, keep the default sequence.
+            better_start = not self.next_at and opposite > gap and gap < _PREFERRED_HZ
+            if opposite >= _MIN_SEARCH_HZ and (gap < _MIN_SEARCH_HZ or better_start):
+                self.next_at = slot + 15
+                self.notice = "CQ · changement de parité"
+                self.clear_block()
+                return None
+            if audio is None:
+                audio = audio_channel(here, current, True, keep=keep)
+        if audio is not None:
+            self.clear_block()
+            return audio
+        self.notice = "CQ · aucun écart de 90 Hz" if search else "CQ · TX DF fixe occupé"
+        if self.blocked_last is None or not 0 <= slot - self.blocked_last <= (60 if alternate else 30):
+            self.blocked_since = slot
+        self.blocked_last = slot
+        return None
 
     def on_parity(self, slot: int) -> bool:
         return (slot - self.next_at) % 30 == 0
@@ -181,11 +262,13 @@ class CqCycle:
         return phase >= 0 and phase % 60 < 16
 
     def answered(self) -> None:
+        self.clear_block()
         if self.attempts == 3:
             self.next_at -= 15  # Cancel the scheduled change of parity.
         self.attempts = 0
 
     def requested(self, slot: int, audio: int, alternate: bool) -> None:
+        self.clear_block()
         self.record(slot, "Commande envoyée")
         self.pending_slot, self.pending_audio = slot, audio
         self.tx_seen = False

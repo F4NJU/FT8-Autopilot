@@ -206,3 +206,24 @@ def test_phone_measurement_requires_idle_rx_and_pc_stop_does_not_arm(isolated, t
     finally:
         window._preview = True
         window.close()
+
+
+def test_phone_receives_localized_cq_margins_and_refusals(isolated):
+    window = MainWindow(preview=True)
+    panel = MobileDialog(window)
+    try:
+        stats = dict(outcomes=["CQ · aucun écart de 90 Hz"], gaps=[], margin=75, margins=(75, 67),
+                     decode_ms=40, nearest=1460, current=1500, minimum=90, listen=15, opportunity=30)
+        window._show_session_diagnostics(dict(cq=("CQ · écoute", 0), cq_stats=stats,
+                                              refusals=(("F1ABC", "working DL1ABC"),)))
+        text = panel.snapshot()["cq"]
+        assert "75/67 Hz" in text and "40/90 Hz" in text and "30 s" in text
+        assert "F1ABC" in text and "en QSO avec DL1ABC" in text
+        assert "F1ABC" in window.session_diagnostic_log.toPlainText()
+        window.language.choose("en")
+        assert "Possible slot in 30 s" in panel.snapshot()["cq"]
+        window._show_session_diagnostics({})
+        assert not panel.snapshot()["cq"]
+    finally:
+        panel.close()
+        window.close()

@@ -107,6 +107,7 @@ class SessionDiagnostics:
     autopilot_watchdogs: int = 0
     wsjtx_watchdogs: int = 0
     recent: list[str] | None = None
+    refusals: list[tuple[str, str]] = field(default_factory=list)
     report_pairs: dict[tuple, tuple[int, int]] = field(default_factory=dict)
 
     def note_reports(self, packet: QsoLoggedPacket) -> None:
@@ -148,6 +149,7 @@ class SessionDiagnostics:
             "wsjtx_watchdogs": self.wsjtx_watchdogs,
             "reply_success_percent": reply_success_percent,
             "recent": tuple(reversed(self.recent or [])),
+            "refusals": tuple(reversed(self.refusals)),
         }
 
 
@@ -1005,6 +1007,7 @@ class AutopilotRuntime(
             if action is None and (direct_only or mix) and packet is None:
                 self._try_cq(now)
         if action is not None:
+            self.cq.clear_block()
             LOGGER.info(
                 "[RUNTIME] requesting control action station=%s kind=%s implementation=%s armed=%s",
                 action.station,
@@ -1043,6 +1046,47 @@ class AutopilotRuntime(
             return True
         return not self.engine.dx_local_priority(now) and self.cq.reserves_alternate(now.timestamp())
 
+    def _rotate_busy_cq(self, now: datetime, slot: int) -> None:
+        since = self.cq.blocked_since
+        if (since is None or self.cq.blocked_last != slot or slot - since < 120
+                or not (self._timed_band_hopping_enabled() or self.config.automatic_band_hopping_enabled)
+                or self._forced_band_hop_pending_band or not self._forced_band_hop_safe()):
+            return
+        target = self._next_forced_band_hop_band(now)
+        if not target or target == self._blocked_alc_band:
+            return
+        read_dial = getattr(getattr(self.ftx1_band_drive, "cat", None), "read_frequency", None)
+        if callable(read_dial) and read_dial() != self.status.dial_frequency:
+            self._stop_off_primary()
+            return
+        frequency = self._band_frequency(target, "FT8")
+        if frequency and self._request_band_change(target, frequency, now, "forced"):
+            LOGGER.info("[CQ] No usable TX DF for %d s, rotating to %s", slot - since, target)
+            self.cq.clear_block()
+            self.cq.notice = "CQ · changement de bande"
+
+    def _cq_inhibit(self, now: datetime) -> str:
+        """Same instantaneous inhibit reason for the operator and the CQ decision."""
+        stamp = now.timestamp()
+        if (self._hamlib_tx_active or self._hamlib_swr_fault_latched or self._swr_recovery
+                or self._pending_watchdog_halt or self.ptt_unconfirmed or getattr(self.control, "profile_pending", False)):
+            return "Protection du poste"
+        status = self.cq.status
+        if (self._last_heartbeat_at is None or not 0 <= (now - self._last_heartbeat_at).total_seconds() <= 35
+                or not status or status.mode != "FT8" or status.tx_mode != "FT8" or status.special_operation_mode
+                or status.tx_watchdog or status.tx_enabled or status.transmitting
+                or status.de_call.upper() != self.config.local_callsign.upper()
+                or status.header.instance_id != self.status.instance_id or status.dial_frequency != self.status.dial_frequency
+                or not 0 <= stamp - self.cq.status_at <= 20):
+            return "AP1 indisponible ou occupé"
+        if status.decoding:
+            return "Décodage en cours"
+        band = BandResolver().resolve(status.dial_frequency)
+        if (not band or band in self._swr_excluded_bands or status.dial_frequency != self._band_frequency(band, "FT8")
+                or self._blocked_alc_band == band):
+            return "Bande indisponible"
+        return ""
+
     def _try_cq(self, now: datetime) -> None:
         stamp = now.timestamp()
         slot = int(stamp // 15) * 15
@@ -1060,28 +1104,12 @@ class AutopilotRuntime(
             if self.config.cq_mode == "mix":
                 self.cq.record(slot, "Collecte des décodages")
             return
-        if (self._hamlib_tx_active or self._hamlib_swr_fault_latched or self._swr_recovery
-                or self._pending_watchdog_halt or self.ptt_unconfirmed or self.control.profile_pending):
-            self.cq.record(slot, "Protection du poste")
+        if reason := self._cq_inhibit(now):
+            self.cq.record(slot, reason)
             return
         status = self.cq.status
-        if (self._last_heartbeat_at is None or not 0 <= (now - self._last_heartbeat_at).total_seconds() <= 35
-                or not status or status.mode != "FT8" or status.tx_mode != "FT8" or status.special_operation_mode
-                or status.tx_watchdog or status.tx_enabled or status.transmitting
-                or status.de_call.upper() != self.config.local_callsign.upper()
-                or status.header.instance_id != self.status.instance_id or status.dial_frequency != self.status.dial_frequency
-                or not 0 <= stamp - self.cq.status_at <= 20):
-            self.cq.record(slot, "AP1 indisponible ou occupé")
-            return
-        if status.decoding:
-            self.cq.record(slot, "Décodage en cours")
-            return
-        band = BandResolver().resolve(status.dial_frequency)
-        if (not band or band in self._swr_excluded_bands or status.dial_frequency != self._band_frequency(band, "FT8")
-                or self._blocked_alc_band == band):
-            self.cq.record(slot, "Bande indisponible")
-            return
-        audio = self.cq.channel(stamp, self.config.cq_free_audio)
+        assert status is not None
+        audio = self.cq.channel(stamp, self.config.cq_free_audio, alternate=self.config.cq_mode == "alternate")
         if audio is None:
             self.cq.record(slot, self.cq.notice)
             if self.cq.last_wait_slot != slot:
@@ -1090,6 +1118,7 @@ class AutopilotRuntime(
                     "[CQ] wait dial=%d slot=%d periods=%d tones=%d reason=%s",
                     status.dial_frequency, slot, len(self.cq.periods), len(self.cq.heard), self.cq.notice,
                 )
+                self._rotate_busy_cq(now, slot)
             return
         read_dial = getattr(getattr(self.ftx1_band_drive, "cat", None), "read_frequency", None)
         if callable(read_dial) and read_dial() != status.dial_frequency:
@@ -1101,7 +1130,8 @@ class AutopilotRuntime(
             return
         self.engine.clear_candidates()
         self.cq.requested(slot, audio, self.config.cq_mode == "alternate")
-        nearest = min(self.cq.heard, key=lambda tone: abs(tone - audio))
+        sequence = self.cq.occupancy(stamp)[(slot // 15) % 2] if self.config.cq_free_audio else self.cq.heard
+        nearest = min(sequence or self.cq.heard, key=lambda tone: abs(tone - audio))
         LOGGER.info(
             "[CQ] dial=%d previous=%d selected=%d nearest=%d clearance=%d periods=%d parity=%s attempt=%d",
             status.dial_frequency, status.tx_df, audio, nearest, abs(nearest - audio), len(self.cq.periods),

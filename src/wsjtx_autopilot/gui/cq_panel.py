@@ -42,7 +42,8 @@ class CqPanel(QWidget):
         layout.setContentsMargins(16, 10, 16, 10)
         layout.setSpacing(6)
         heading = QHBoxLayout()
-        heading.addWidget(QLabel("Mode à l’armement depuis CQ"))
+        self.heading = QLabel("Mode à l’armement depuis CQ")
+        heading.addWidget(self.heading)
         self.note = QLabel()
         self.note.setObjectName("infoText")
         heading.addStretch()
@@ -104,6 +105,17 @@ class CqPanel(QWidget):
         self.load(settings)
         self.show_session({})
 
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        # Keep the mode buttons and the live diagnosis readable at 820 × 540.
+        compact = event.size().height() < 260
+        for widget in (self.heading, self.note, self.description):
+            widget.setVisible(not compact)
+        self.layout().setSpacing(4 if compact else 8)
+        controls = self.free_audio.parentWidget().layout()
+        inset = 4 if compact else 10
+        controls.setContentsMargins(16, inset, 16, inset)
+
     def load(self, settings):
         # Replies / DX do not erase the last CQ submode.
         if settings.cq_mode in self.modes:
@@ -141,8 +153,9 @@ class CqPanel(QWidget):
 
     def refresh(self):
         mode, _ = self.selection
-        for button in self.modes.values():
+        for key, button in self.modes.items():
             button.setEnabled(not self.locked)
+            button.setToolTip(self.lang(MODES[key][2]))
         self.free_audio.setEnabled(not self.locked)
         self.apply.setEnabled(not self.locked and self.dirty)
         self.cancel.setEnabled(not self.locked and self.dirty)
@@ -160,15 +173,29 @@ class CqPanel(QWidget):
         state, tone, series, parity = self.values
         stats = snapshot.get("cq_stats")
         self.diagnostic.setVisible(bool(stats))
+        self.diagnostic.clear()
         if stats:
             outcomes = stats["outcomes"]
             gaps = stats["gaps"]
             delay = stats["decode_ms"]
             latest = self.lang(outcomes[-1]) if outcomes else "—"
-            self.diagnostic.setText(self.lang(
-                "CQ confirmés sur 5 min · {}    Dernier créneau · {}\nPlages libres · {}    Fin du décodage · {}",
-                outcomes.count("TX confirmé"), latest, len(gaps), f"{delay:+d} ms" if delay is not None else "—"))
-            details = [self.lang("Plages estimées d’après les décodages locaux (Hz)")]
+            lines = [self.lang("CQ confirmés sur 5 min · {}    Dernier créneau · {}", outcomes.count("TX confirmé"), latest)]
+            if stats.get("opportunity") is not None:
+                timing = []
+                if stats["listen"]:
+                    timing.append(self.lang("Écoute · encore au moins {} s", stats["listen"]))
+                timing.append(self.lang("Créneau possible dans {} s", stats["opportunity"]))
+                lines.append("    ".join(timing))
+            if stats.get("nearest") is not None:
+                current, nearest = stats["current"], stats["nearest"]
+                clearance = self.lang("TX DF {} Hz · voisin {} Hz · écart {}/{} Hz",
+                                      current, nearest, abs(current - nearest), stats["minimum"])
+                even, odd = (v if v is not None else "—" for v in stats["margins"])
+                lines.append(clearance + "    " + self.lang("Max. pair/impair · {}/{} Hz", even, odd))
+            self.diagnostic.setText("\n".join(lines))
+            details = [self.lang("Plages libres · {}    Fin du décodage · {}", len(gaps),
+                                 f"{delay:+d} ms" if delay is not None else "—"),
+                       self.lang("Plages estimées d’après les décodages locaux (Hz)")]
             details.extend(f"{low}–{high}" for low, high in gaps)
             if stats.get("margin") is not None:
                 details.append(self.lang("Meilleure marge · {} Hz", stats["margin"]))

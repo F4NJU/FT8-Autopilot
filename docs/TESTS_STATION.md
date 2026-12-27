@@ -2,6 +2,14 @@
 
 Les essais automatisés utilisent un poste simulé. Pour l’essai sur l’air, restez devant le poste, vérifiez l’antenne et la puissance, et gardez la commande de désarmement accessible. Arrêtez à la première anomalie. Ne débranchez rien en émission et ne provoquez pas de ROS élevé.
 
+## CQ et compagnon AP1 · v1.0.39
+
+- [ ] En RX avec un WSJT-X externe ancien, vérifier le voyant orange. Annuler puis confirmer **Utiliser la version intégrée**. Vérifier que le programme externe reste ouvert. Le fermer en RX, relancer AutoPilot et vérifier **AP1-CQ1-R1** en vert et le profil habituel.
+- [ ] Sur une principale FT8 chargée, comparer les décodages pairs et impairs au waterfall et à la marge du créneau choisi. Attendre deux périodes complètes de chaque parité. Vérifier 90 Hz minimum en automatique, 150 Hz sur les deux en fixe.
+- [ ] Comparer sur PC et téléphone le compteur d’écoute, le prochain créneau possible et les indicatifs écartés. Vérifier qu’un appel direct garde la priorité et qu’un spot seul ne déclenche rien en CQ pur.
+- [ ] En l’absence de TX DF pendant 2 min après écoute complète, vérifier le maintien sans rotation puis le QSY avec rotation, hors QSO, hors bande exclue et sans accord automatique. Vérifier le retour à l’écoute après le QSY.
+- [ ] En cas d’écart, conserver le journal AutoPilot, les lignes correspondantes de ALL.TXT, l’heure UTC, le TX DF et la bande.
+
 ## Commandes Android · v1.0.39
 
 - [ ] En réception, vérifier que **Bandes** change immédiatement le cadran sans accord et que **Départ** reste indépendant. Comparer WSJT-X et le poste.

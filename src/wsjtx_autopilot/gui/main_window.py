@@ -34,6 +34,7 @@ from wsjtx_autopilot.logbooks import LOG_FIELDS
 from wsjtx_autopilot.logging_setup import build_metadata, set_file_log_level
 from wsjtx_autopilot.updates import UpdateRelease, feedback_issue_url, version_key
 from wsjtx_autopilot.worked.bands import BandResolver
+from wsjtx_autopilot.wsjtx_process import verified_bundle
 
 from .about import AboutDialog
 from .activity_panel import ActivityPanelMixin
@@ -113,6 +114,7 @@ class MainWindow(
         self._start_wait = QTimer(self)
         self._start_wait.setSingleShot(True)
         self._start_wait.timeout.connect(self._start_wait_expired)
+        self._ap1_launch_problem = False
         self._ap1_available = False
         self._antenna_reset_available = False
         self._candidate_rows: dict[str, int] = {}
@@ -183,6 +185,7 @@ class MainWindow(
         self.remote_spot_received.connect(self._worker.update_hunt_remote_spot)
         self.unconfirmed_dxcc_remote_spot_received.connect(self._worker.update_unconfirmed_dxcc_remote_spot)
         self._worker.connection_changed.connect(self._show_connection)
+        self._worker.launch_problem.connect(self._launch_problem)
         self._worker.armed_changed.connect(self._show_armed)
         self._worker.swr_safety_triggered.connect(self._show_swr_safety_notification)
         self._worker.activity_received.connect(self._add_activity)
@@ -296,10 +299,13 @@ class MainWindow(
         self.mode.setObjectName("mode")
         self.band_status = QLabel("—")
         self.band_status.setObjectName("mode")
+        self.use_bundle = QPushButton("Utiliser la version intégrée")
+        self.use_bundle.clicked.connect(self._choose_bundle)
+        self.use_bundle.hide()
         self.ap1_status = QLabel("AP1 non détecté")
         self.ap1_status.setTextFormat(Qt.TextFormat.PlainText)
         self.ap1_status.setObjectName("adaptiveUnavailable")
-        for field in (self.mode, self.band_status, self.ap1_status):
+        for field in (self.mode, self.band_status, self.ap1_status, self.use_bundle):
             context.addWidget(field)
         context.addStretch()
         dial.addLayout(context)
@@ -565,6 +571,8 @@ class MainWindow(
 
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
+        if hasattr(self, "use_bundle"):
+            self._bundle_caption()
         if hasattr(self, "show_details"):
             self._fit_session_details()
 
@@ -581,6 +589,7 @@ class MainWindow(
         notice: str,
     ) -> None:
         self._last_qso = state, remote, remote_detail
+        self.use_bundle.setEnabled(self._can_choose_bundle())
         self._display_contact(*self._last_qso)
 
     def _open_current_qrz(self):
@@ -775,6 +784,37 @@ class MainWindow(
         dialog.showNormal()
         dialog.raise_()
         dialog.activateWindow()
+
+    def _launch_problem(self, problem: bool) -> None:
+        self._ap1_launch_problem = problem
+        self._show_ap1_revision((self._last_adaptive or {}).get("wsjtx_revision"))
+
+    def _can_choose_bundle(self) -> bool:
+        return (not self._preview and not self._armed and not self._start_wait.isActive()
+                and not self._mobile_measuring() and (not self._last_qso or self._last_qso[0] == "IDLE")
+                and (not self.connection.property("online") or self.tx_state.property("state") == "RX"))
+
+    def _choose_bundle(self) -> None:
+        if not self._can_choose_bundle():
+            return
+        if not verified_bundle():
+            Prompt.warning(self, "WSJT-X AP1", "AP1 intégré absent ou modifié. Réinstallez FT8 AutoPilot.")
+            return
+        buttons = QMessageBox.StandardButton
+        answer = Prompt.question(self, "WSJT-X AP1",
+                                 "Utiliser AP1 intégré au prochain démarrage ? Fermez ensuite WSJT-X en réception et relancez AutoPilot. Aucun processus ne sera arrêté.",
+                                 buttons.Yes | buttons.Cancel, buttons.Cancel)
+        if answer != buttons.Yes or not self._can_choose_bundle():
+            return
+        settings = replace(self._settings, launch_wsjtx_with_autopilot=True, wsjtx_executable_path="")
+        try:
+            self._store.save(settings)
+        except OSError:
+            self._show_error("Impossible d’enregistrer le choix de WSJT-X.")
+            return
+        # No backend restart here. It would reset session protections or close a managed WSJT-X.
+        self._settings = settings
+        self.statusBar().showMessage(self.language("AP1 intégré sélectionné. Fermez WSJT-X en réception et relancez AutoPilot."), 15000)
 
     def _apply_cq(self, mode: str, free_audio: bool) -> bool:
         if self._armed or self._start_wait.isActive() or self._mobile_measuring():

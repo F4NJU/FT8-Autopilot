@@ -2,6 +2,14 @@
 
 ## À paraître
 
+### CQ, diagnostics et compagnon AP1 · v1.0.39
+
+- En recherche automatique, les périodes paires et impaires sont analysées séparément. La marge minimale reste de 90 Hz sur la séquence TX et de 150 Hz sur les deux en TX DF fixe.
+- Deux minutes sans TX DF utilisable peuvent avancer la rotation si elle est active. Une bande sans décodages suffisants ne déclenche pas ce départ anticipé.
+- Le PC et Android précisent les délais, marges et raisons des refus. Le prochain créneau reste conditionnel.
+- Le lancement vérifie le chemin de WSJT-X et la copie AP1 fournie. En cas d’alerte, **Utiliser la version intégrée** prépare le prochain démarrage sans fermer de programme.
+- À vérifier en station sur bande chargée, sur le téléphone et avec une ancienne instance WSJT-X en réception.
+
 ### Armement sur PC · v1.0.39
 
 - Le bouton Armer suit l’onglet affiché et indique le mode avant confirmation. Réponses quitte le CQ, Chasse DX lance ou reprend la chasse et CQ utilise le sous-mode sélectionné.

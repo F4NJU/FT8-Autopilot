@@ -99,3 +99,69 @@ def test_warning_is_localized_and_clears_without_changing_station_controls(appli
         window.close()
         window.deleteLater()
         app.processEvents()
+
+
+def test_integrated_button_requires_idle_confirmation_and_keeps_settings(application, monkeypatch, tmp_path):
+    from PySide6.QtWidgets import QMessageBox
+
+    from wsjtx_autopilot.config import SettingsStore
+    from wsjtx_autopilot.gui import main_window
+
+    store = SettingsStore(tmp_path / "settings.json")
+    window = MainWindow(store, preview=True)
+    try:
+        window._settings = replace(window._settings, wsjtx_executable_path="E:/old/wsjtx.exe",
+                                   launch_wsjtx_with_autopilot=False, cq_mode="mix")
+        window._preview = False
+        window._show_armed(False)
+        window._show_connection(True)
+        window._display_tx_state("RX")
+        window._last_qso = ("IDLE", "", "")
+        window._show_ap1_revision("260818-AP1")
+        assert not window.use_bundle.isHidden()
+        window._display_tx_state("TX")
+        assert not window.use_bundle.isEnabled()
+        window._display_tx_state("RX")
+        window._show_armed(True)
+        assert not window.use_bundle.isEnabled()
+        window._show_armed(False)
+        monkeypatch.setattr(main_window, "verified_bundle", lambda: True)
+        buttons = QMessageBox.StandardButton
+        monkeypatch.setattr(main_window.Prompt, "question", lambda *args: buttons.Cancel)
+        window.use_bundle.click()
+        assert window._settings.wsjtx_executable_path
+        monkeypatch.setattr(main_window.Prompt, "question", lambda *args: buttons.Yes)
+        window.use_bundle.click()
+        saved = store.load()
+        assert saved.launch_wsjtx_with_autopilot and not saved.wsjtx_executable_path
+        assert saved.cq_mode == "mix"
+        window._show_ap1_revision(EXPECTED_REVISION)
+        assert window.use_bundle.isHidden()
+    finally:
+        window._preview = True
+        window.close()
+
+
+def test_preflight_obsolete_custom_and_modified_bundle(monkeypatch, tmp_path):
+    import wsjtx_autopilot.wsjtx_process as launch
+
+    assert launch.EXPECTED_AP1_SHA256 == json.loads(Path("docs/AP1-CQ1.json").read_text())["files"]["bin/wsjtx.exe"]
+    legacy = tmp_path / "old" / "wsjtx.exe"
+    legacy.parent.mkdir()
+    legacy.write_bytes(b"old companion")
+    embedded = tmp_path / "_internal/wsjtx-ap1/bin/wsjtx.exe"
+    embedded.parent.mkdir(parents=True)
+    embedded.write_bytes(b"valid companion")
+    monkeypatch.setenv("FT8_AUTOPILOT_APP_DIR", str(tmp_path))
+    monkeypatch.setattr(launch, "LEGACY_AP1_SHA256", launch.executable_digest(legacy))
+    monkeypatch.setattr(launch, "EXPECTED_AP1_SHA256", launch.executable_digest(embedded))
+    assert launch.verified_bundle()
+    manager = launch.WsjtxProcessManager(process_factory=lambda *_a, **_kw: pytest.fail("launched WSJT-X"),
+                                         external_process_running=lambda _: True)
+    assert manager.reconcile(True, str(legacy)).state == "unavailable"
+    assert manager.reconcile(True, "").state == "external"
+    assert manager.reconcile(True, str(Path(__file__))).state == "unavailable"
+    embedded.write_bytes(b"unexpected build")
+    assert not launch.verified_bundle()
+    assert manager.reconcile(True, "").state == "unavailable"
+    assert not manager.owns_process

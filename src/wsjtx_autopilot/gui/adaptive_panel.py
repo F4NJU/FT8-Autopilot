@@ -30,6 +30,10 @@ class AdaptivePanelMixin:
             tip = t("Révision reçue : {}. Révision attendue : {}.", actual or t("inconnue"), EXPECTED_REVISION)
             tip += "\n" + t("Terminez le QSO, désarmez AutoPilot et relancez le WSJT-X fourni avec l’application.")
             style = "ap1Warning"
+        self._bundle_caption()
+        self.use_bundle.setVisible(style == "ap1Warning" or self._ap1_launch_problem)
+        self.use_bundle.setEnabled(self._can_choose_bundle())
+        self.use_bundle.setToolTip(tip)
         self.ap1_status.setText(label)
         self.ap1_status.setToolTip(tip)
         self.ap1_status.setAccessibleDescription(tip)
@@ -38,6 +42,12 @@ class AdaptivePanelMixin:
             self.ap1_status.setMargin(4 if style == "ap1Warning" else 0)
             self.ap1_status.style().unpolish(self.ap1_status)
             self.ap1_status.style().polish(self.ap1_status)
+        self.ap1_status.setMinimumWidth(self.ap1_status.sizeHint().width())
+
+    def _bundle_caption(self):
+        full = self.language("Utiliser la version intégrée")
+        self.use_bundle.setText(full if self.width() >= 980 else self.language("AP1 intégré"))
+        self.use_bundle.setAccessibleName(full)
 
     def _mobile_measuring(self):
         result = (getattr(self, "_last_adaptive", None) or {}).get("mobile_radio") or {}

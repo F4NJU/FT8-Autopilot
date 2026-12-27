@@ -12,7 +12,7 @@ The bundled engine is an unofficial fork of WSJT-X Improved PLUS. [Download the 
 
 ## Quick overview
 
-**In development · v1.0.39** · Android adds receive-only band changes, custom rotation and SWR checks. These controls require v1.0.39 on both phone and PC. On Windows, **Arm** uses the visible tab.
+**In development · v1.0.39** · Android adds receive-only band changes, custom rotation and SWR checks. These controls require v1.0.39 on both phone and PC. On Windows, **Arm** uses the visible tab. CQ compares even and odd sequences. Waiting diagnostics are available on Windows and Android.
 
 **Android · [v1.0.38 WIP](https://github.com/F4NJU/FT8-Autopilot/releases/tag/v1.0.38)** · Monitor and control FT8 AutoPilot from your phone. The Windows PC stays connected to the radio. [Set up remote control](#android-remote-control).
 
@@ -43,7 +43,7 @@ To learn FTX-1 profiles, enable Hamlib, SWR protection, automatic ALC control an
 1. **Install [FT8 AutoPilot for Windows](https://github.com/F4NJU/FT8-Autopilot/releases/latest)**, then open **FT8 AutoPilot** from the Start menu. Versions before v1.0.19 still use the old shortcut name. The installer includes WSJT-X AP1-CQ1. On a fresh installation, AP1 starts minimized by default. Check the suggested callsign and UDP port in **Station setup** before starting.
 2. **Bring up the WSJT-X AP1 window** and check your callsign, grid locator, radio and audio devices. Configure the three settings in the table below.
 3. **In AutoPilot**, open **Preferences → Station**. Enter your own callsign and the same UDP port you use in WSJT-X. Under **Bands**, select **Manual**, then click **Save**.
-4. **Stay in receive mode.** Wait for the AP1 indicator to turn green. Check the frequency and incoming decodes. Open **Preferences → Log and tools → Diagnostics → Test station**. This check does not transmit or start an antenna tuning cycle.
+4. **Stay in receive mode.** Wait for the AP1 indicator to turn green. Check the frequency and incoming decodes. Open **Preferences → Log and tools → Diagnostics → Test station**. This check does not transmit or start an antenna tuning cycle. In v1.0.39, if AP1 appears in amber, click **Use bundled version** before arming.
 5. **Choose a starting band** using **Start** above **Arm**. Leave it on **Current** if the radio is already on the right frequency or you are using FT4. In FT8, you can select a band to switch to when you arm AutoPilot.
 6. **Before you start**, check the antenna, power and TX audio level. Click **Arm**, check the proposed frequency if switching bands, then confirm. Watch the first exchange and compare both frequency displays when changing bands. With ALC control enabled, wait for the return to receive mode before checking the correction. Click **Disarm** to take back control. To finish the current contact first, click **Stop after this QSO**.
 
@@ -83,7 +83,7 @@ The top panel shows the frequency, band, mode, UTC time and RX/TX state. The ban
 
 **AP1 indicator (v1.0.38).** The top panel shows the revision reported by the running WSJT-X instance. Hover over the orange exclamation mark to compare the reported and expected revisions. The warning does not change radio control or interrupt a QSO. **About** identifies the bundled companion.
 
-**Decisions** shows the three most recent events. Next to it, **Report** shows results for the current session, the current UTC day or the last 7, 30 or 90 days. QSOs imported from the ADIF log count toward the totals. Only replies sent by AutoPilot count toward the reply success rate.
+**Decisions** shows the three most recent events. In v1.0.39 it also lists up to three rejected callsigns with reasons, also shown on the phone. Next to it, **Report** shows results for the current session, the current UTC day or the last 7, 30 or 90 days. QSOs imported from the ADIF log count toward the totals. Only replies sent by AutoPilot count toward the reply success rate.
 
 ## Full guide
 
@@ -98,6 +98,8 @@ In **Preferences**, press **Ctrl+F** to find a setting such as `SWR`, `Wavelog` 
 The first time AutoPilot starts the bundled engine, it copies your existing WSJT-X settings into a separate AP1 profile if that profile does not already exist. Your original profile stays intact. AutoPilot closes only the instance it started.
 
 In **Preferences → Station → WSJT-X startup**, leave **Application** blank to use the bundled AP1 engine. To start WSJT-X yourself, clear **Start WSJT-X minimized with AutoPilot**. Check that the intended instance sends its decodes to the selected UDP port.
+
+**AP1 recovery · upcoming v1.0.39.** Before automatic startup, AutoPilot checks the path, recognizes the catalogued legacy AP1 executable and verifies the bundled build against its expected checksum. Other custom builds remain supported. The top panel confirms the connected revision. If a warning appears, finish the QSO and disarm. In RX, click **Use bundled version** (**Bundled AP1** on small screens) and confirm. Close WSJT-X yourself, restart AutoPilot and check the green indicator. The button saves the choice without closing the running instance. Reinstall AutoPilot if the bundled copy is missing or modified.
 
 ### Choosing who to work
 
@@ -139,7 +141,7 @@ In **MIX**, AutoPilot processes local decodes under your reply rules. If no elig
 
 In **CQ and direct callers**, PSK Reporter spots remain visible. Neither a rare callsign nor an unconfirmed DXCC entity triggers a band change. AutoPilot only replies to stations calling you directly, even if you have temporarily prioritized another callsign. Scheduled rotation continues even when no TX DF is clear. Starting a hunt manually suspends this mode. Spot tracking remains available in MIX, in alternate mode and when automatic CQ is disabled.
 
-**After three unanswered CQs**, AutoPilot listens for 30 s following the end of the third TX slot and switches from even periods (seconds 00 and 30) to odd periods (15 and 45), or vice versa. Alternate mode keeps its additional 30 s cycle for ordinary replies. An eligible direct caller takes priority, resets the counter and cancels the planned switch. After a band change, the first series starts on even periods again.
+**After three unanswered CQs**, AutoPilot listens for 30 s following the end of the third TX slot and switches from even periods (seconds 00 and 30) to odd periods (15 and 45), or vice versa. Alternate mode keeps its additional 30 s cycle for ordinary replies. An eligible direct caller takes priority, resets the counter and cancels the planned switch. Even periods remain the default after a band change. In v1.0.39, automatic search may select odd periods when even periods are crowded.
 
 A direct reply in the receive period following a confirmed CQ overrides an earlier observation of that caller working someone else. A conflicting exchange in the same period, a cooldown after an abandoned QSO or an exclusion still blocks it. The R1 companion uses **Quick Call** even with **Hold Tx Freq** off.
 
@@ -147,13 +149,15 @@ A direct reply in the receive period following a confirmed CQ overrides an earli
 
 Use [AP1-CQ1](docs/AP1-CQ1.md) locally in standard FT8 mode with the correct callsign and grid, the first message tab and the standard “CQ CALL GRID” Tx6. Check frequency, antenna and power before arming. If the companion is incompatible, stay disarmed and check your AP1 version.
 
-**Choosing the TX DF (v1.0.36).** Allow at least a minute of listening after arming or changing bands. Before each CQ, AutoPilot requires reliable decodes in at least two even and two odd periods, including the most recently completed period. A period already in progress on arrival does not count. The two-minute history can include one extra 15 s period during the switch because the radio cannot listen while transmitting.
+**Choosing the TX DF.** Allow at least a minute of listening after arming or changing bands. Before each CQ, AutoPilot requires reliable decodes in at least two even and two odd periods, including the most recently completed period. A period already in progress on arrival does not count. The two-minute history can include one extra 15 s period during the switch because the radio cannot listen while transmitting.
 
 The TX DF stays between 500 and 2,500 Hz. For the first CQ, AutoPilot keeps the current setting if it is **at least 150 Hz** from every decoded signal. A fixed TX DF always requires this clearance. If clearance is insufficient and **Find a clear audio frequency for CQ** is enabled, AutoPilot picks the point farthest from the signals, with **at least 90 Hz** of clearance. It then keeps the previous CQ tone as long as those 90 Hz remain available, even across a parity change. Uncertain or late decodes can rule out a frequency.
 
-If no suitable tone is available, CQ waits. The display indicates whether the fixed TX DF is busy or the search found no tone with 90 Hz of clearance. The log records waits and frequency choices. Keep an eye on the waterfall because AutoPilot only sees decodes from WSJT-X. Failure to confirm TX or the return to RX triggers a safety stop.
+**Search by parity · upcoming v1.0.39.** AutoPilot prefers a gap clear on both sequences. If the best even clearance is below 150 Hz, a larger usable odd gap can delay the first CQ by 15 s. When no common gap qualifies, the 90 Hz minimum applies to the transmit sequence. An opposite-period signal can therefore appear at the same spot on the waterfall. Uncertain, partial or late decodes block both sequences. AutoPilot checks again before transmitting. Fixed TX DF still requires 150 Hz on both sequences.
 
-**Five-minute diagnostics.** The panel counts CQs for which WSJT-X reported both TX and a return to RX on the current band. It displays the latest slot outcome. Hover over the summary to see counts by reason and estimated clear ranges between 500 and 2,500 Hz. Decode end is measured in milliseconds relative to the FT8 slot boundary. A positive value means decoding finished late. A dash means no measurement is available. TX status does not measure radiated power.
+If no suitable tone is available, CQ waits. In v1.0.39, two minutes of failed clearance checks with sufficient decodes can trigger a move to the next eligible band if rotation is enabled. UTC windows, SWR exclusions, receive checks and primary frequencies still apply. Without an eligible alternative, CQ keeps listening. Missing decodes alone cannot trigger this shortcut. The display indicates whether the fixed TX DF is busy or the search found no tone with 90 Hz of clearance. The log records waits and frequency choices. Keep an eye on the waterfall because AutoPilot only sees decodes from WSJT-X. Failure to confirm TX or the return to RX triggers a safety stop.
+
+**Five-minute diagnostics.** The panel counts CQs for which WSJT-X reported both TX and a return to RX on the current band. It displays the latest slot outcome. Hover over the summary to see counts by reason and estimated clear ranges between 500 and 2,500 Hz. Decode end is measured in milliseconds relative to the FT8 slot boundary. A positive value means decoding finished late. A dash means no measurement is available. TX status does not measure radiated power. In v1.0.39, the PC and phone show the minimum listening time remaining, the next possible slot, the nearest signal to the TX DF and the best clearance per parity. For example, **40/90 Hz** means 40 Hz available with 90 Hz required. New activity or a safety check may still prevent TX.
 
 ### Band rotation
 
@@ -196,7 +200,7 @@ Direct calls still take priority. AutoPilot waits for the current QSO to end bef
 
 To identify countries, AutoPilot uses the `cty.dat` file selected under **Log and tools → Logbook**, if available, together with a built-in prefix list.
 
-The [afu.tools key](https://afu.tools/api) is used only for the special callsign catalog. Enter it under **Preferences → Replies → Special callsigns and DX Hunt**. Double-clicking a station or selecting **Track all** switches from mixed hunting to exclusive tracking.
+The [afu.tools key](https://afu.tools/api) is used only for the special callsign catalog. Enter it under **Preferences → Replies → Special callsigns and DX Hunt**. Double-clicking a station or selecting **Track all** switches from mixed hunting to exclusive tracking. The live [PSK Reporter](https://www.mqtt.pskreporter.info/band.html) FT8 feed works without this key.
 
 After [setting up Wavelog](#logbooks-and-missing-qsos), open **DX Hunt → Pending QSLs**. Select a callsign and click **QRZ** to open its profile. **Requested today** records today’s date without sending a request. Double-click a date or note to edit it. Once Wavelog records a confirmation by any method, the entry disappears at the next sync. Notes stay on this PC.
 
@@ -261,7 +265,7 @@ If arming fails, follow the message about the mode, PTT, SWR, CAT, dial or TX pr
 | Symptom | What to check first |
 | --- | --- |
 | **AP1 not detected** or no decodes | Check the WSJT-X instance, address and UDP port in the [quick start](#quick-start). |
-| **!** next to AP1 | Finish any QSO and disarm AutoPilot. Close the other WSJT-X instance, launch the bundled companion and wait for **AP1-CQ1-R1** in green. |
+| **!** next to AP1 | Finish any QSO and disarm AutoPilot. In v1.0.39, select **Use bundled version**. Close WSJT-X in RX, restart AutoPilot and wait for **AP1-CQ1-R1** in green. |
 | Stations visible but no replies | Check both WSJT-X checkboxes, the armed state, filters and recent **Decisions**. |
 | Start refused or frequency unconfirmed | Check that WSJT-X is in FT8 mode, the radio is receiving and **Enable Tx** is off. Check the CAT or AP1 connection and any SWR exclusions. Compare the radio’s frequency with the WSJT-X display before arming again. |
 | Band unchanged | Read the reason for the delay in the main window. Check the allowed bands, ALC profiles and SWR exclusions. |

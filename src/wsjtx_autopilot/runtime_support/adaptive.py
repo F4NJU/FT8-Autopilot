@@ -348,6 +348,9 @@ class AdaptiveMixin:
         if reason.lower() in {"exchange not actionable", "duplicate decode", "stale"}:
             return
         self.session_diagnostics.candidates_refused += 1
+        refusals = self.session_diagnostics.refusals
+        refusals[:] = [(call, why) for call, why in refusals if call != event.station][-2:]
+        refusals.append((event.station, reason))
         if "working " in reason.lower():
             self.session_diagnostics.stations_busy += 1
             self.session_diagnostics.note(f"Écartée, déjà occupée : {event.station} ({reason})")
@@ -365,10 +368,23 @@ class AdaptiveMixin:
                 notice = "CQ suspendu · chasse"
             elif self._qso_in_progress():
                 notice = "CQ suspendu · QSO"
+            elif self._last_runtime_at and not self.cq.pending_slot:
+                now = self._last_runtime_at
+                if self._band_transition_pending() or self._rotation_settling(now):
+                    notice = "CQ · changement de bande"
+                elif self._outside_rotation_window(now):
+                    notice = "Bande indisponible"
+                else:
+                    notice = self._cq_inhibit(now) or notice
             result["cq"] = (notice, self.cq.pending_audio)
             result["cq_series"] = (self.cq.attempts, bool(self.cq.next_at % 30))
             if self._last_runtime_at:
-                result["cq_stats"] = self.cq.diagnostics(self._last_runtime_at, self.config.cq_free_audio)
+                stats = self.cq.diagnostics(self._last_runtime_at, self.config.cq_free_audio,
+                                            alternate=self.config.cq_mode == "alternate")
+                if (notice != self.cq.notice or self.cq.pending_slot or self.stop_after_qso
+                        or not self.config.autocall_enabled or self._band_transition_pending()):
+                    stats["opportunity"] = None
+                result["cq_stats"] = stats
         if self._last_runtime_at:
             result["waiting"] = tuple(
                 (entry["callsign"], int(entry["age_seconds"]), entry["band"], entry["waiting_for_refresh"])

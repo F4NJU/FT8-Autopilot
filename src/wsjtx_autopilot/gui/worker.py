@@ -62,6 +62,7 @@ class BackendWorker(QObject):
     report_ready = Signal(int, object)
     profile_result = Signal(bool)
     restore_ready = Signal(bool)
+    launch_problem = Signal(bool)
 
     def __init__(self, settings: UserSettings) -> None:
         super().__init__()
@@ -883,6 +884,7 @@ class BackendWorker(QObject):
             self._settings.wsjtx_executable_path,
         )
         LOGGER.info("[WSJTX] integrated lifecycle state=%s detail=%s", wsjtx_launch.state, wsjtx_launch.message)
+        self.launch_problem.emit(wsjtx_launch.state in {"unavailable", "failed"})
         if wsjtx_launch.state in {"unavailable", "failed"}:
             self.error.emit(wsjtx_launch.message)
         control = WsjtxUdpControl(

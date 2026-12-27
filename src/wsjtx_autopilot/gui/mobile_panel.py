@@ -287,6 +287,8 @@ class MobileDialog(ToolDialog):
         last = points[-1] if points else None
         bands = [w.start_band.itemData(i) for i in range(1, w.start_band.count())]
         notice = w.dx_panel.notice
+        session = w._last_session or {}
+        state = w.cq_panel.values[0].text() if session.get("cq") else ""
         data = {
             "version": __version__, "call": w._settings.local_callsign, "online": bool(w.connection.property("online")),
             "frequency": w.frequency.text(), "band": w.band_status.text(), "mode": w.mode.text(),
@@ -299,7 +301,8 @@ class MobileDialog(ToolDialog):
             "after": bool(a.get("stop_after_qso")), "priorities": list(a.get("session_priority") or ()),
             "station": "" if contact[0] == "IDLE" else contact[1], "detail": "" if contact[0] == "IDLE" else contact[2],
             "stage": contact[0], "logged": len(points), "last": last.callsign if last else "",
-            "cq": w.cq_panel.diagnostic.text()[:240], "control": self.allow.isChecked() and not w._preview,
+            "cq": "\n".join(filter(None, (state, w.cq_panel.diagnostic.text(), *w._refusal_lines(session))))[:560],
+            "control": self.allow.isChecked() and not w._preview,
             "decodes": list(w.mobile_decodes)[:32],
         }
         safety = a.get("antenna_safety") or {}
