@@ -7,6 +7,8 @@ from datetime import datetime, timedelta
 
 from wsjtx_autopilot.control.dry_run import DryRunControl
 from wsjtx_autopilot.engine.adaptive import AttemptOutcome
+from wsjtx_autopilot.engine.models import MessageKind
+from wsjtx_autopilot.engine.parser import parse_ft8_message
 from wsjtx_autopilot.engine.state import QsoState
 from wsjtx_autopilot.wsjtx.models import StatusPacket
 
@@ -17,7 +19,43 @@ _WATCHDOG_HALT_CONFIRM_TIMEOUT = timedelta(seconds=2)
 
 
 class WatchdogMixin:
-    def _maintain_qso_lifecycle(self, now: datetime) -> None:
+    def _repeat_limit_reached(self, now: datetime, *, tx_started: bool = False) -> bool:
+        """Count observed FT8 transmissions, never commands or repeated Status packets."""
+        session = self.engine.state.session
+        status = self.status
+        if (not getattr(self.control, "armed", False) or session.mode != "FT8" or status.mode != "FT8"
+                or status.instance_id != session.instance_id or status.dial_frequency != session.frequency
+                or status.dx_call.upper() != session.remote_callsign
+                or session.state not in (QsoState.CALLING_STATION, QsoState.QSO_ACTIVE)):
+            return False
+        calling = session.state is QsoState.CALLING_STATION and not session.incoming
+        limit = self.config.max_call_repeats if calling else self.config.max_exchange_repeats
+        if limit < 0 or (status.transmitting and not tx_started):
+            return False
+        # AP1 can clear the outgoing text during RX. Only a positive TX
+        # report with both callsigns can start a budget.
+        phase = session.tx_phase
+        if status.transmitting or status.tx_message.strip():
+            message = parse_ft8_message(status.tx_message)
+            if (not message or message.sender != session.local_callsign or message.addressee != session.remote_callsign
+                    or message.kind is MessageKind.SEVENTY_THREE):
+                return False
+            phase = ("CALL/" if calling else "QSO/") + message.kind.name
+        stamp = now.timestamp()
+        if status.transmitting:
+            slot = int((stamp + 1) // 15) * 15
+            if slot != session.tx_slot:
+                session.tx_count = session.tx_count + 1 if phase == session.tx_phase else 1
+                session.tx_slot, session.tx_phase = slot, phase
+                LOGGER.info("[WATCHDOG] remote=%s phase=%s tx=%d repeats_allowed=%d",
+                            session.remote_callsign, phase, session.tx_count, limit)
+            return False
+        if not session.tx_count or phase != session.tx_phase or session.tx_slot is None:
+            return False
+        # Give the peer the following RX slot. A new stage resets the budget.
+        return session.tx_count > limit and stamp >= session.tx_slot + 29.5
+
+    def _maintain_qso_lifecycle(self, now: datetime, *, tx_started: bool = False) -> None:
         session = self.engine.state.session
         if session.state is QsoState.IDLE or session.last_activity is None:
             return
@@ -40,10 +78,13 @@ class WatchdogMixin:
 
         if session.state is QsoState.DIRECT_REPLY_SENT:
             return
-        if session.no_progress_periods >= self.config.max_no_progress_periods:
+        repeats = self._repeat_limit_reached(now, tx_started=tx_started)
+        if repeats or session.no_progress_periods >= self.config.max_no_progress_periods:
             if self._watchdog_halt_failed:
                 return
             stage = session.progress_stage.name if session.progress_stage is not None else "UNKNOWN"
+            if repeats:
+                stage = f"{session.tx_phase} repeats={session.tx_count - 1}"
             LOGGER.error(
                 "[WATCHDOG] QSO stalled remote=%s stage=%s no_progress=%d/%d",
                 remote,
@@ -52,8 +93,10 @@ class WatchdogMixin:
                 self.config.max_no_progress_periods,
             )
             self.session_diagnostics.autopilot_watchdogs += 1
-            self.session_diagnostics.note(f"Watchdog AutoPilot : {remote or 'station inconnue'}")
-            halted = self._halt_tx(session.instance_id, "QSO stalled")
+            label = "Limite de répétitions FT8" if repeats else "Watchdog AutoPilot"
+            self.session_diagnostics.note(f"{label} : {remote or 'station inconnue'}")
+            reason = "FT8 repeat limit" if repeats else "QSO stalled"
+            halted = self._halt_tx(session.instance_id, reason)
             if not halted and not isinstance(self.control, DryRunControl):
                 self._disarm_control("halt_tx_failed_stalled_qso", "AutopilotRuntime._maintain_qso_lifecycle")
                 self._watchdog_halt_failed = True
@@ -63,13 +106,15 @@ class WatchdogMixin:
                     remote,
                 )
                 return
-            self.last_qso_notice = f"QSO abandoned - no progress ({remote}, {stage})"
+            self.last_qso_notice = (f"{label} : {remote}" if repeats
+                                    else f"QSO abandoned - no progress ({remote}, {stage})")
             if self.engine.abort_qso(
-                "QSO stalled",
+                reason,
                 now,
                 self.config.stalled_qso_cooldown_seconds,
             ):
-                self.note_adaptive_failure(remote, AttemptOutcome.STALLED, now)
+                outcome = AttemptOutcome.NO_RESPONSE if repeats and session.tx_phase.startswith("CALL/") else AttemptOutcome.STALLED
+                self.note_adaptive_failure(remote, outcome, now)
                 self._log_ready_for_next_qso()
             return
         inactivity = (now - session.last_activity).total_seconds()

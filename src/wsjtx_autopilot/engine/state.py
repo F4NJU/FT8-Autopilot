@@ -44,6 +44,10 @@ class QsoSession:
     reply_confirmed: bool = False
     reply_sent_at: datetime | None = None
     remote_cq_count: int = 0
+    incoming: bool = False
+    tx_phase: str = ""
+    tx_count: int = 0
+    tx_slot: int | None = None
     last_remote_cq_period: tuple[object, ...] | None = None
 
 
@@ -117,6 +121,7 @@ class QsoStateMachine:
         self.session.last_activity = event.observed_at
         self.session.report_received = event.parsed.report
         self.session.instance_id = event.original.instance_id if event.original is not None else None
+        self.session.incoming = True
         self.progress.start(progress_stage_for(event.parsed.kind), _period_key(event))
         self._sync_progress()
         self._transition(QsoState.DIRECT_CALL_RECEIVED, "direct exchange observed")
@@ -198,6 +203,7 @@ class QsoStateMachine:
             )
         if progress.progressed:
             self.session.remote_cq_count = 0
+            self.session.tx_count = 0
         if message.kind is MessageKind.REPORT:
             self.session.report_received = message.report
             if self.session.state is not QsoState.DIRECT_CALL_RECEIVED:

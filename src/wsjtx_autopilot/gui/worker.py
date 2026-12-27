@@ -9,9 +9,11 @@ from uuid import uuid4
 from PySide6.QtCore import QObject, QTimer, Signal, Slot
 
 from wsjtx_autopilot.config import AppPaths, SettingsStore, UserSettings
+from wsjtx_autopilot.config.settings import CQ_TIMING_FIELDS
 from wsjtx_autopilot.control.wsjtx_udp import WsjtxUdpControl
 from wsjtx_autopilot.discord_presence import DiscordPresencePublisher
 from wsjtx_autopilot.engine.cq import CqEligibility
+from wsjtx_autopilot.engine.cq_cycle import CqCycle
 from wsjtx_autopilot.engine.decision import DecisionEngine
 from wsjtx_autopilot.engine.dxcc import CtyDatResolver, FallbackDxccResolver, PrefixDxccResolver
 from wsjtx_autopilot.engine.models import EngineEvent, StationProfile
@@ -166,6 +168,19 @@ class BackendWorker(QObject):
             self._close_backend()
             self._wsjtx_process.stop()
             self.error.emit(str(exc))
+
+    @Slot(object)
+    def set_cq_timing(self, changes):
+        rt = self._runtime
+        if self.mobile.active or (rt and rt.control.armed) or set(changes) != set(CQ_TIMING_FIELDS):
+            return
+        self._settings = replace(self._settings, **changes)
+        if rt:
+            rt.config = replace(rt.config, **changes)
+            rt.engine.config = rt.config
+            previous = rt.cq
+            rt.cq = CqCycle.from_config(rt.config)
+            rt.cq.status, rt.cq.status_at = previous.status, previous.status_at
 
     @Slot(str, bool)
     def set_traffic(self, mode: str, free_audio: bool) -> None:

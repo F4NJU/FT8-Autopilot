@@ -14,6 +14,8 @@ The bundled engine is an unofficial fork of WSJT-X Improved PLUS. [Download the 
 
 **New in v1.0.40** · DX Hunt keeps each available band for the same target. If a command produces no observed TX, diagnostics retain the preceding events. Replay your decodes with your filters and logbook. Android adds optional read-only monitoring.
 
+**Coming next · FT8 traffic** · Set CQ timing and QSO repeat limits. A countdown shows the earliest possible CQ slot.
+
 **Coming next · FTX-1** · After a large automatic drive reduction, AutoPilot can relearn the band profile without clearing your settings.
 
 **Since v1.0.39** · Android adds receive-only band changes, custom rotation and SWR checks. These controls require v1.0.39 on both phone and PC. On Windows, **Arm** uses the visible tab. CQ compares even and odd sequences. Waiting diagnostics are available on Windows and Android. DX Hunt works without an afu.tools key.
@@ -33,6 +35,8 @@ In FT8, you can select a starting band from the main window. Stay on that band, 
 > **AutoPilot starts disarmed.** Once armed, it can initiate multiple transmissions in succession. You remain responsible for your transmissions and for complying with local regulations. An online spot alone never triggers a call.
 
 ## Quick start
+
+**Development build** · Disarm, open **CQ → CQ timing**, then set the listening time and series length. To answer direct callers only, select **CQ and direct callers** before arming.
 
 Open **Decisions** if the station stays silent after arming. To review a past session, select **Report → Simulation → Open ALL.TXT**. Leave the personal settings box checked to apply your current criteria.
 
@@ -64,6 +68,8 @@ To learn FTX-1 profiles, enable Hamlib, SWR protection, automatic ALC control an
 To explore the interface without connecting the radio, run `FT8-AutoPilot.exe --preview-ui` (v1.0.19 and later) or launch [Apercu-AutoPilot.cmd](Apercu-AutoPilot.cmd) from the source tree. The preview uses simulated data.
 
 ## Full overview
+
+**Coming next** · In **CQ and direct callers**, other stations’ CQs and QRZs remain in the decode list and help identify busy frequencies. AutoPilot no longer presents them as candidates. MIX still considers them for replies.
 
 **CQ and QSO results** separates answers to your own CQs from the contacts you initiate. Special calls show the band and age of the latest local decode. Android can notify you of changes while the dashboard is in the background. The upcoming ALC relearning feature distinguishes AP1-confirmed protective cuts from manual slider changes.
 
@@ -129,6 +135,12 @@ Under **Preferences → Replies**, choose **Normal score**, **Strongest signal**
 
 Distance uses your own grid and the grid in the decoded message. Unknown distances rank last. A nonzero **Minimum CQ distance** drops CQs when either grid is missing. Direct callers are still eligible. Country centres are never substituted.
 
+**Coming next · Preferences → Replies → FT8 calls and repeats**
+
+- Set repeats **after** the first transmission separately for the initial call and for each QSO stage. For example, 3 allows up to 4 transmissions. 0 allows just one. Both limits are off by default. Existing safeguards still apply.
+- AutoPilot counts TX starts reported by WSJT-X for this station. Progress resets the counter. At the limit, AutoPilot waits for a reply until near the end of the RX slot, then requests a stop before the next transmission. Final 73 retries after a repeated RRR or RR73 and cycles without progress retain their own limits.
+- **Maximum queued call age** keeps direct callers for 1 to 600 s from the latest decode (default 30 s). Choose 120 s for two minutes. After 15 s AutoPilot needs a fresh decode before replying.
+
 In the exclusions group, enter comma-separated callsigns. **Do not call** stops AutoPilot from initiating contact with these stations. **Ignore their direct calls** blocks incoming calls only. **Exclude both ways** keeps the previous blacklist. No priority overrides these exclusions.
 
 All three fields accept an exact callsign, a prefix (`DL*`), a suffix (`*/R`), an entity (`DXCC:EA8` or `DXCC:Canary Islands`) or a continent (`CONT:NA`). Use AF, AN, AS, EU, NA, OC or SA. Country and continent depend on local CTY data. Unknown stations remain eligible under those two criteria. Outgoing exclusions also apply to remote targets.
@@ -151,7 +163,9 @@ In **MIX**, AutoPilot processes local decodes under your reply rules. If no elig
 
 In **CQ and direct callers**, PSK Reporter spots remain visible. Neither a rare callsign nor an unconfirmed DXCC entity triggers a band change. AutoPilot only replies to stations calling you directly, even if you have temporarily prioritized another callsign. Scheduled rotation continues even when no TX DF is clear. Starting a hunt manually suspends this mode. Spot tracking remains available in MIX, in alternate mode and when automatic CQ is disabled.
 
-**After three unanswered CQs**, AutoPilot listens for 30 s following the end of the third TX slot and switches from even periods (seconds 00 and 30) to odd periods (15 and 45), or vice versa. Alternate mode keeps its additional 30 s cycle for ordinary replies. An eligible direct caller takes priority, resets the counter and cancels the planned switch. Even periods remain the default after a band change. In v1.0.39, automatic search may select odd periods when even periods are crowded.
+**Coming next · CQ → CQ timing** · Minimum initial listening per band is 30, 60, 90 or 120 s (default 60 s). Choose 1 to 20 CQs per series. Set the interval between CQ starts and the pause after the last TX slot from 30 to 600 s in 30 s steps. The next CQ must respect both delays and the new parity. **Earliest CQ** counts down in minutes and seconds assuming enough decodes. A dash means no estimate is available. A direct caller or a busy TX DF can still delay TX.
+
+**By default, after three unanswered CQs**, AutoPilot listens for 30 s following the end of the third TX slot and switches from even periods (seconds 00 and 30) to odd periods (15 and 45), or vice versa. Alternate mode keeps its additional 30 s cycle for ordinary replies. An eligible direct caller takes priority, resets the counter and cancels the planned switch. Even periods remain the default after a band change. In v1.0.39, automatic search may select odd periods when even periods are crowded.
 
 A direct reply in the receive period following a confirmed CQ overrides an earlier observation of that caller working someone else. A conflicting exchange in the same period, a cooldown after an abandoned QSO or an exclusion still blocks it. The R1 companion uses **Quick Call** even with **Hold Tx Freq** off.
 
@@ -159,7 +173,7 @@ A direct reply in the receive period following a confirmed CQ overrides an earli
 
 Use [AP1-CQ1](docs/AP1-CQ1.md) locally in standard FT8 mode with the correct callsign and grid, the first message tab and the standard “CQ CALL GRID” Tx6. Check frequency, antenna and power before arming. If the companion is incompatible, stay disarmed and check your AP1 version.
 
-**Choosing the TX DF.** Allow at least a minute of listening after arming or changing bands. Before each CQ, AutoPilot requires reliable decodes in at least two even and two odd periods, including the most recently completed period. A period already in progress on arrival does not count. The two-minute history can include one extra 15 s period during the switch because the radio cannot listen while transmitting.
+**Choosing the TX DF.** By default, allow at least one minute of listening after arming or changing bands. Each CQ requires reliable decodes in at least two periods per parity, including the most recently completed period. In the development build, the 30 s option reduces this minimum to one per parity. The most recent period is still mandatory. A period already in progress on arrival does not count. The two-minute history can include one extra 15 s period during the switch because the radio cannot listen while transmitting.
 
 The TX DF stays between 500 and 2,500 Hz. For the first CQ, AutoPilot keeps the current setting if it is **at least 150 Hz** from every decoded signal. A fixed TX DF always requires this clearance. If clearance is insufficient and **Find a clear audio frequency for CQ** is enabled, AutoPilot picks the point farthest from the signals, with **at least 90 Hz** of clearance. It then keeps the previous CQ tone as long as those 90 Hz remain available, even across a parity change. Uncertain or late decodes can rule out a frequency.
 

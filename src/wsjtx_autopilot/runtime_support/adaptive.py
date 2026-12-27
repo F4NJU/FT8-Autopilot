@@ -401,12 +401,14 @@ class AdaptiveMixin:
                 else:
                     notice = self._cq_inhibit(now) or notice
             result["cq"] = (notice, self.cq.pending_audio)
+            result["cq_limit"] = self.cq.series_limit
             result["cq_series"] = (self.cq.attempts, bool(self.cq.next_at % 30))
             if self._last_runtime_at:
                 stats = self.cq.diagnostics(self._last_runtime_at, self.config.cq_free_audio,
                                             alternate=self.config.cq_mode == "alternate")
                 if (notice != self.cq.notice or self.cq.pending_slot or self.stop_after_qso
-                        or not self.config.autocall_enabled or self._band_transition_pending()):
+                        or not self.config.autocall_enabled or self._band_transition_pending()
+                        or self.engine.direct_waiting(self._last_runtime_at)):
                     stats["opportunity"] = None
                 result["cq_stats"] = stats
         if self._last_runtime_at:

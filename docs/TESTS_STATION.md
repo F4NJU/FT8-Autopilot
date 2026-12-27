@@ -2,6 +2,14 @@
 
 Les essais automatisés utilisent un poste simulé. Pour l’essai sur l’air, restez devant le poste, vérifiez l’antenne et la puissance, et gardez la commande de désarmement accessible. Arrêtez à la première anomalie. Ne débranchez rien en émission et ne provoquez pas de ROS élevé.
 
+## À paraître · Rythme CQ et répétitions FT8
+
+- [ ] Sur banc, vérifier les réglages par défaut (60 s, 30 s, 3 CQ, 30 s). Passer à 30 s d’écoute, 60 s d’intervalle, 5 CQ et 180 s de pause. Relancer le logiciel et contrôler les quatre valeurs.
+- [ ] Comparer **CQ au plus tôt** avec les créneaux UTC. Vérifier la dernière période RX, les deux parités, le refus sur TX DF occupé et la bascule après la pause. Un appel direct admissible annule la bascule. En alternance, conserver un cycle pour les réponses.
+- [ ] En **CQ et appels directs**, vérifier qu’un CQ prioritaire ou un spot ne déclenche ni réponse ni annonce de candidat. Vérifier la réponse à un appel adressé à la station. En MIX, un CQ admissible doit redevenir candidat.
+- [ ] Sur banc, essayer 3 répétitions d’appel, 2 par étape, 1 pour le 73 et 120 s d’attente. Contrôler les TX dans ALL.TXT, le passage à l’étape suivante après une réponse tardive, l’arrêt en RX avant la répétition de trop et la reprise après abandon. Vérifier qu’un appel conservé depuis plus de 15 s nécessite un nouveau décodage.
+- [ ] En cas d’écart, conserver le journal AutoPilot, l’extrait ALL.TXT, l’heure UTC, le mode et la révision AP1. Masquer les données privées avant partage.
+
 ## À paraître · FTX-1 et réapprentissage ALC
 
 - [ ] En trafic normal et sous surveillance, si une forte baisse automatique se produit, vérifier la confirmation d’AP1 puis le compteur **Réapprentissage ALC**. Ne pas provoquer de saturation ni de ROS élevé.
@@ -93,11 +101,11 @@ Les essais de la v1.0.24 ci-dessous restent à faire. Si un ROS élevé apparaî
 - [ ] **Spots en CQ et appels directs**, sans chasse active, simuler un spot PSK Reporter sur 15 m pendant l’écoute du 20 m. Tester un indicatif rare et un DXCC non confirmé, y compris quand le TX DF est occupé. Vérifier que le spot reste visible, sans QSY ni réponse à son CQ local, même avec une priorité temporaire. Vérifier qu’un appel direct admissible passe et que la rotation suit la bande prévue à l’échéance.
 - [ ] **Changement de mode**, vérifier que le suivi des spots reste disponible avec le CQ automatique désactivé et en alternance. Lancer une chasse manuelle, puis l’arrêter et vérifier le retour au mode CQ sans suivi automatique des spots.
 
-- [ ] **Séries sans réponse**, en simulation ou sur banc avec réception FT8 et charge adaptée, vérifier trois CQ à 00, 30, 00 s puis deux créneaux RX complets. Le CQ suivant peut partir à 45 s, puis à 15 et 45 s, avant retour aux créneaux pairs. Comparer les lignes `[CQ]` du journal (parité et numéro d’essai) à WSJT-X. Vérifier aussi l’alternance avec un cycle supplémentaire de 30 s pour les réponses ordinaires.
+- [ ] **Séries sans réponse avec les réglages par défaut**, en simulation ou sur banc avec réception FT8 et charge adaptée, vérifier trois CQ à 00, 30, 00 s puis deux créneaux RX complets. Le CQ suivant peut partir à 45 s, puis à 15 et 45 s, avant retour aux créneaux pairs. Comparer les lignes `[CQ]` du journal (parité et numéro d’essai) à WSJT-X. Vérifier aussi l’alternance avec un cycle supplémentaire de 30 s pour les réponses ordinaires.
 - [ ] **Réponse au troisième CQ**, vérifier qu’un appel direct admissible est traité avant tout nouveau CQ et annule le changement de parité. Après un QSY, attendre une nouvelle écoute et un premier CQ pair.
 - [ ] **Stabilité du TX DF**, en recherche automatique, vérifier que le dernier TX DF est conservé même si un meilleur emplacement apparaît, y compris au changement de parité. À 90 Hz d’écart il reste disponible. À 89 Hz, AutoPilot doit se déplacer ou attendre.
 
-- [ ] **Après un QSY en milieu de période**, vérifier qu’aucun CQ ne part au bout de 25 s. Attendre au moins deux périodes paires et deux impaires décodées intégralement, avec un décodage fiable dans la dernière. Vérifier également après réarmement.
+- [ ] **Après un QSY en milieu de période avec l’écoute par défaut**, vérifier qu’aucun CQ ne part au bout de 25 s. Attendre au moins deux périodes paires et deux impaires décodées intégralement, avec un décodage fiable dans la dernière. Vérifier également après réarmement.
 - [ ] **TX DF avant chaque CQ**, comparer le waterfall et la ligne `[CQ]` du journal. Un signal à 454 Hz entendu 90 s plus tôt doit encore interdire 500 Hz. Recherche désactivée, le TX DF doit rester silencieux sous 150 Hz d’écart.
 - [ ] **Recherche automatique en bande chargée**, vérifier que le CQ utilise le plus grand espace libre si la marge de 150 Hz manque, avec au moins 90 Hz de chaque côté. En simulation, entre 2 266 et 2 461 Hz, vérifier le choix de 2 363 Hz. Si la meilleure marge est de 89 Hz, contrôler l’attente à l’écran et la ligne `[CQ] wait` dans le journal. Aucun ordre CQ ne doit partir.
 

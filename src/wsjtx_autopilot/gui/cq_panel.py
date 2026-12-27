@@ -5,6 +5,7 @@ from PySide6.QtCore import Signal
 from PySide6.QtWidgets import (
     QButtonGroup,
     QCheckBox,
+    QFormLayout,
     QFrame,
     QHBoxLayout,
     QLabel,
@@ -14,12 +15,46 @@ from PySide6.QtWidgets import (
 )
 
 from .instruments import symbol
+from .settings_tabs import _choice, _number
+from .station_tools import ToolDialog
 
 MODES = {
     "cq": ("CQ et appels directs", "station", "Un CQ toutes les 30 s au maximum. Seuls les appels directs reçoivent une réponse."),
     "mix": ("MIX", "bands", "Répondre aux CQ locaux admissibles. Si aucun ne convient, appeler CQ."),
     "alternate": ("Alterner CQ et réponses", "bands", "Un cycle pour appeler CQ, le suivant pour répondre aux autres stations."),
 }
+
+
+class CqTimingDialog(ToolDialog):
+    def __init__(self, parent, settings):
+        super().__init__(parent, "Rythme CQ", (460, 335))
+        form = QFormLayout()
+        self.body.addLayout(form)
+
+        def seconds(value, maximum):
+            return _choice([(f"{n} s", n) for n in range(30, maximum + 1, 30)], value)
+
+        self.listen = seconds(settings.cq_listen_seconds, 120)
+        self.interval = seconds(settings.cq_interval_seconds, 600)
+        self.limit = _number(settings.cq_series_limit, 1, 20)
+        self.pause = seconds(settings.cq_pause_seconds, 600)
+        form.addRow("Écoute initiale par bande", self.listen)
+        form.addRow("Intervalle minimum entre deux CQ", self.interval)
+        form.addRow("CQ sans réponse par série", self.limit)
+        form.addRow("Pause minimum après la série", self.pause)
+        hint = QLabel("Après la pause, la parité change. Il faut un décodage fiable sur chaque parité à 30 s, deux sinon. En alternance, les CQ restent espacés d’au moins 60 s.")
+        hint.setWordWrap(True)
+        hint.setObjectName("status")
+        self.body.addWidget(hint)
+        buttons = self.footer()
+        apply = QPushButton("Appliquer")
+        apply.clicked.connect(self.accept)
+        buttons.addWidget(apply)
+        self.language.apply(self)
+
+    def changes(self):
+        return dict(cq_listen_seconds=self.listen.currentData(), cq_interval_seconds=self.interval.currentData(),
+                    cq_series_limit=self.limit.value(), cq_pause_seconds=self.pause.currentData())
 
 
 class CqPanel(QWidget):
@@ -69,6 +104,8 @@ class CqPanel(QWidget):
         self.free_audio.setToolTip("TX DF fixe · 150 Hz de marge. Recherche automatique · 90 Hz minimum.")
         row.addWidget(self.free_audio)
         row.addStretch()
+        self.timing = QPushButton("Rythme CQ")
+        row.addWidget(self.timing)
         self.cancel = QPushButton("Annuler")
         self.apply = QPushButton("Appliquer")
         self.apply.setObjectName("cqApply")
@@ -93,6 +130,15 @@ class CqPanel(QWidget):
             column.addWidget(value)
             strip.addLayout(column, weight)
             self.values.append(value)
+        clock = QVBoxLayout()
+        clock.setSpacing(3)
+        title = QLabel("CQ au plus tôt")
+        title.setObjectName("panelTitle")
+        self.countdown = QLabel("—")
+        self.countdown.setObjectName("metric")
+        clock.addWidget(title)
+        clock.addWidget(self.countdown)
+        strip.addLayout(clock, 2)
         root.addWidget(live, 1)
         self.diagnostic = QLabel()
         self.diagnostic.setObjectName("cqHint")
@@ -157,6 +203,7 @@ class CqPanel(QWidget):
             button.setEnabled(not self.locked)
             button.setToolTip(self.lang(MODES[key][2]))
         self.free_audio.setEnabled(not self.locked)
+        self.timing.setEnabled(not self.locked)
         self.apply.setEnabled(not self.locked and self.dirty)
         self.cancel.setEnabled(not self.locked and self.dirty)
         description = MODES[mode][2]
@@ -174,6 +221,7 @@ class CqPanel(QWidget):
         stats = snapshot.get("cq_stats")
         self.diagnostic.setVisible(bool(stats))
         self.diagnostic.clear()
+        self.countdown.setText("—")
         if stats:
             outcomes = stats["outcomes"]
             gaps = stats["gaps"]
@@ -181,6 +229,8 @@ class CqPanel(QWidget):
             latest = self.lang(outcomes[-1]) if outcomes else "—"
             lines = [self.lang("CQ confirmés sur 5 min · {}    Dernier créneau · {}", outcomes.count("TX confirmé"), latest)]
             if stats.get("opportunity") is not None:
+                minutes, seconds = divmod(stats["opportunity"], 60)
+                self.countdown.setText(f"{minutes:02d}:{seconds:02d}")
                 timing = []
                 if stats["listen"]:
                     timing.append(self.lang("Écoute · encore au moins {} s", stats["listen"]))
@@ -210,5 +260,5 @@ class CqPanel(QWidget):
         attempts, odd = snapshot.get("cq_series", (0, False))
         state.setText(self.lang(notice, audio))
         tone.setText(f"{audio} Hz" if audio else "—")
-        series.setText(f"{attempts} / 3")
+        series.setText(f"{attempts} / {snapshot.get('cq_limit', 3)}")
         parity.setText(self.lang("Impaire" if odd else "Paire"))

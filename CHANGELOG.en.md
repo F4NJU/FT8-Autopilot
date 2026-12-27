@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### CQ timing and FT8 repeats
+
+- **CQ → CQ timing** controls initial listening, CQ spacing, series length and pause. The panel shows the earliest possible CQ and progress through the series. Defaults are unchanged.
+- In **CQ and direct callers**, CQ and QRZ decodes still inform TX DF selection without appearing as candidates.
+- **Replies → FT8 calls and repeats** groups queued caller age, optional initial call and exchange repeat limits, cycles without progress and 73 retries. Replies still require a fresh decode.
+
 ### FTX-1 · ALC relearning
 
 - After an automatic drive cut of at least 1.2 dB relative to the reference, three stable in-range transmissions can validate the new AP1-confirmed level. The dashboard shows progress.

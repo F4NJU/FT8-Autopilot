@@ -13,6 +13,9 @@ if TYPE_CHECKING:
     from . import AppConfig
 
 
+CQ_TIMING_FIELDS = ("cq_series_limit", "cq_pause_seconds", "cq_interval_seconds", "cq_listen_seconds")
+
+
 class DirectCallPolicy(StrEnum):
     ALWAYS_PRIORITY = "always_priority"
     NORMAL = "normal"
@@ -56,6 +59,12 @@ class UserSettings:
     ignore_incoming: set[str] = field(default_factory=set)
     cq_mode: str = "off"
     cq_free_audio: bool = False
+    cq_series_limit: int = 3
+    cq_pause_seconds: int = 30
+    cq_interval_seconds: int = 30
+    cq_listen_seconds: int = 60
+    max_call_repeats: int = -1
+    max_exchange_repeats: int = -1
     blacklist: set[str] = field(default_factory=set)
     ignore_minutes: int = 10
     cty_dat_path: str | None = None
@@ -156,6 +165,14 @@ class UserSettings:
         if self.cq_mode not in ("off", "cq", "alternate", "mix"):
             self.cq_mode = "off"
         self.cq_free_audio = self.cq_free_audio is True
+        self.cq_series_limit = min(20, max(1, int(self.cq_series_limit)))
+        for key in ("cq_pause_seconds", "cq_interval_seconds"):
+            seconds = int(getattr(self, key))
+            setattr(self, key, min(600, max(30, (seconds + 29) // 30 * 30)))
+        if self.cq_listen_seconds not in (30, 60, 90, 120):
+            self.cq_listen_seconds = 60
+        self.max_call_repeats = min(20, max(-1, int(self.max_call_repeats)))
+        self.max_exchange_repeats = min(20, max(-1, int(self.max_exchange_repeats)))
         self.blacklist = {value.strip().upper() for value in self.blacklist if value.strip()}
         self.discord_application_id = "".join(character for character in str(self.discord_application_id) if character.isdigit())
         if not self.discord_application_id:
@@ -318,6 +335,12 @@ class UserSettings:
             autocq_enabled=self.cq_mode != "off",
             cq_mode=self.cq_mode,
             cq_free_audio=self.cq_free_audio,
+            cq_series_limit=self.cq_series_limit,
+            cq_pause_seconds=self.cq_pause_seconds,
+            cq_interval_seconds=self.cq_interval_seconds,
+            cq_listen_seconds=self.cq_listen_seconds,
+            max_call_repeats=self.max_call_repeats,
+            max_exchange_repeats=self.max_exchange_repeats,
             pending_direct_ttl_seconds=self.pending_direct_ttl_seconds,
             ftx1_cat2_enabled=self.ftx1_cat2_enabled,
             ftx1_cat2_confirmed_ftx1=self.ftx1_cat2_confirmed_ftx1,

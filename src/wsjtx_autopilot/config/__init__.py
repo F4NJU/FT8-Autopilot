@@ -58,6 +58,12 @@ class AppConfig:
     forced_band_hop_settle_seconds: float = 30.0
     cq_mode: str = "off"
     cq_free_audio: bool = False
+    cq_series_limit: int = 3
+    cq_pause_seconds: int = 30
+    cq_interval_seconds: int = 30
+    cq_listen_seconds: int = 60
+    max_call_repeats: int = -1
+    max_exchange_repeats: int = -1
     pending_direct_ttl_seconds: float = 30.0
     ftx1_cat2_enabled: bool = False
     ftx1_cat2_confirmed_ftx1: bool = False

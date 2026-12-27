@@ -82,6 +82,25 @@ class CqCycle:
     last_tx_slot: int = 0
     decode_end_ms: int | None = None
     decode_start: float | None = None
+    series_limit: int = 3
+    pause_seconds: int = 30
+    interval_seconds: int = 30
+    listen_seconds: int = 60
+    initial_until: float = 0
+    resume_at: int = 0
+
+    @classmethod
+    def from_config(cls, config):
+        return cls(series_limit=config.cq_series_limit, pause_seconds=config.cq_pause_seconds,
+                   interval_seconds=config.cq_interval_seconds, listen_seconds=config.cq_listen_seconds)
+
+    def _ready(self, slot: int, periods: set[int]) -> bool:
+        if slot < self.initial_until or slot - 15 not in periods:
+            return False
+        minimum = 1 if self.listen_seconds == 30 else 2
+        cutoff = self._cutoff(slot)
+        return all(sum(cutoff <= p < slot and p % 30 == offset for p in periods) >= minimum
+                   for offset in (0, 15))
 
     def record(self, slot: int, reason: str) -> None:
         self.outcomes = {t: r for t, r in self.outcomes.items() if slot - 300 < t <= slot}
@@ -97,7 +116,7 @@ class CqCycle:
         return even | unknown, odd | unknown
 
     def _cutoff(self, stamp: float) -> int:
-        extra = 15 if self.attempts == 3 and int(stamp) <= self.next_at else 0
+        extra = 15 if self.attempts == self.series_limit and int(stamp) <= self.next_at else 0
         return int(stamp) - _HISTORY_SECONDS - extra
 
     def clear_block(self) -> None:
@@ -116,8 +135,8 @@ class CqCycle:
         usable = {p for p in self.periods if self._cutoff(stamp) <= p < boundary}
         first = max(boundary, ceil(self.listen_since / 15) * 15)
         ready = first
-        for _ in range(5):
-            if ready - 15 in usable and all(sum(p % 30 == offset for p in usable) >= 2 for offset in (0, 15)):
+        for _ in range(9):
+            if self._ready(ready, usable):
                 break
             usable.add(ready)
             ready += 15
@@ -127,7 +146,7 @@ class CqCycle:
                     margin=best_channel(tones)[0] if tones else None,
                     margins=tuple(best_channel(seq)[0] if seq else None for seq in (even, odd)),
                     current=current, nearest=nearest, minimum=_MIN_SEARCH_HZ if search else _PREFERRED_HZ,
-                    listen=ceil(max(0, ready - stamp)), opportunity=ceil(opportunity - stamp))
+                    listen=ceil(max(0, ready - stamp)), opportunity=ceil(max(0, opportunity - stamp)))
 
     def is_reply_period(self, packet: DecodePacket, now: datetime) -> bool:
         # Only the RX slot immediately following a confirmed transmission.
@@ -138,6 +157,7 @@ class CqCycle:
 
     def reset_listening(self, now: datetime) -> None:
         self.listen_since = now.timestamp()
+        self.initial_until = ceil(self.listen_since / 15) * 15 + self.listen_seconds
         self.last_tx_slot = 0
         self.decode_end_ms = self.decode_start = None
         self.heard.clear()
@@ -149,7 +169,7 @@ class CqCycle:
     def start_band(self, now: datetime) -> None:
         self.reset_listening(now)
         self.outcomes.clear()
-        self.attempts = self.next_at = self.pending_audio = self.last_wait_slot = 0
+        self.attempts = self.next_at = self.resume_at = self.pending_audio = self.last_wait_slot = 0
         self.notice = "CQ · écoute"
 
     def update_status(self, packet: StatusPacket, now: datetime) -> None:
@@ -197,8 +217,7 @@ class CqCycle:
         self.prune(stamp)
 
     def prune(self, stamp: float) -> None:
-        # Three TX slots hide one sequence. Keep one extra RX period through
-        # the changeover so we still require two real decodes on each parity.
+        # Retain one extra RX period at parity changeover, never the entire pause.
         cutoff = self._cutoff(stamp)
         self.sequences = tuple({tone: seen for tone, seen in seq.items() if cutoff <= seen <= stamp}
                                for seq in self.sequences)
@@ -213,13 +232,7 @@ class CqCycle:
         self.notice = "CQ · écoute"
         slot = int(stamp // 15) * 15
         if (not self.status or not self.heard or not 0 <= stamp - self.status_at <= 20
-                or slot - 15 not in self.periods):
-            self.clear_block()
-            return None
-        # The same sequence as our CQ is unobservable while we transmit.
-        completed = [start for start in self.periods if start < slot]
-        odd = sum((start // 15) % 2 for start in completed)
-        if min(odd, len(completed) - odd) < 2:
+                or not self._ready(slot, self.periods)):
             self.clear_block()
             return None
         current = self.status.tx_df
@@ -263,8 +276,8 @@ class CqCycle:
 
     def answered(self) -> None:
         self.clear_block()
-        if self.attempts == 3:
-            self.next_at -= 15  # Cancel the scheduled change of parity.
+        if self.attempts == self.series_limit:
+            self.next_at = self.resume_at  # Cancel the pause and change of parity.
         self.attempts = 0
 
     def requested(self, slot: int, audio: int, alternate: bool) -> None:
@@ -272,10 +285,12 @@ class CqCycle:
         self.record(slot, "Commande envoyée")
         self.pending_slot, self.pending_audio = slot, audio
         self.tx_seen = False
-        self.attempts = self.attempts % 3 + 1
-        # After the third CQ, receive for two full slots instead of one.
-        # Alternate mode also keeps its normal 30 s reply cycle.
-        self.next_at = slot + (60 if alternate else 30) + (15 if self.attempts == 3 else 0)
+        self.attempts = self.attempts % self.series_limit + 1
+        self.resume_at = slot + max(60 if alternate else 30, self.interval_seconds)
+        self.next_at = self.resume_at
+        if self.attempts == self.series_limit:
+            # At least the chosen RX pause after TX, then the opposite parity.
+            self.next_at = max(self.resume_at + 15, slot + 15 + self.pause_seconds)
         self.notice = "CQ · {} Hz"
 
     def check(self, now: datetime, call: str) -> str:

@@ -40,7 +40,7 @@ from .about import AboutDialog
 from .activity_panel import ActivityPanelMixin
 from .adaptive_panel import AdaptivePanelMixin
 from .changelog import ChangelogDialog
-from .cq_panel import MODES, CqPanel
+from .cq_panel import MODES, CqPanel, CqTimingDialog
 from .drive_profiles import ProfilesDialog
 from .dx import DxPanel
 from .hunt import HuntPanel, PskReporterMqttPoller, SpaceWeatherPoller, SpecialCallPoller, WavelogLotwPoller
@@ -77,6 +77,7 @@ class MainWindow(
     mobile_radio = Signal(object, str, str, str, float)
     mobile_rotation = Signal(object)
     traffic_requested = Signal(str, bool)
+    cq_timing_requested = Signal(object)
     arm_requested = Signal(str, str, bool)
     disarm_requested = Signal(str)
     stop_after_requested = Signal(bool)
@@ -168,6 +169,7 @@ class MainWindow(
         self.mobile_radio.connect(self._worker.radio_from_phone)
         self.mobile_rotation.connect(self._worker.rotation_from_phone)
         self.traffic_requested.connect(self._worker.set_traffic)
+        self.cq_timing_requested.connect(self._worker.set_cq_timing)
         self.arm_requested.connect(self._worker.arm_for_tab)
         self.disarm_requested.connect(self._worker.disarm)
         self.stop_after_requested.connect(self._worker.stop_after_contact)
@@ -518,6 +520,7 @@ class MainWindow(
             self.hunt_panel.stop_requested.connect(self.hunt_stop_requested.emit)
         self.cq_panel = CqPanel(self._settings, self.language)
         self.cq_panel.applied.connect(self._apply_cq)
+        self.cq_panel.timing.clicked.connect(self._edit_cq_timing)
         self.operation_tabs = QTabWidget()
         self.operation_tabs.addTab(reply_page, symbol("reply"), "Réponses")
         self.operation_tabs.addTab(self.dx_panel, symbol("hunt"), "Chasse DX")
@@ -825,6 +828,24 @@ class MainWindow(
         # No backend restart here. It would reset session protections or close a managed WSJT-X.
         self._settings = settings
         self.statusBar().showMessage(self.language("AP1 intégré sélectionné. Fermez WSJT-X en réception et relancez AutoPilot."), 15000)
+
+    def _edit_cq_timing(self):
+        dialog = CqTimingDialog(self, self._settings)
+        try:
+            if not dialog.exec() or self._armed or self._start_wait.isActive() or self._mobile_measuring():
+                return
+            changes = dialog.changes()
+            settings = replace(self._settings, **changes)
+            if settings == self._settings:
+                return
+            if not self._preview:
+                self._store.save(settings)
+            self._settings = settings
+            self.cq_timing_requested.emit(changes)
+        except OSError:
+            self._show_error("Impossible d’enregistrer le rythme CQ.")
+        finally:
+            dialog.deleteLater()
 
     def _apply_cq(self, mode: str, free_audio: bool) -> bool:
         if self._armed or self._start_wait.isActive() or self._mobile_measuring():

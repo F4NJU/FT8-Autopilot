@@ -263,7 +263,7 @@ class AutopilotRuntime(
         self.tx_trace = None
         self.tx_recorder = TxRecorder()
         self.last_live_decode = None
-        self.cq = CqCycle()
+        self.cq = CqCycle.from_config(config)
         self.engine.add_event_listener(self.note_engine_event)
         self._watchdog_halt_failed = False
         self._pending_watchdog_halt: PendingWatchdogHalt | None = None
@@ -468,7 +468,7 @@ class AutopilotRuntime(
         self._learning_skip_deadline = None
         if self.cq.pending_slot:
             self.control.halt_tx(self.status.instance_id, "cq_cancel")
-        self.cq = CqCycle()
+        self.cq = CqCycle.from_config(self.config)
         self.stop_after_qso = False
         self._waiting_window = False
         self.engine.session_priority = ""
@@ -712,6 +712,7 @@ class AutopilotRuntime(
         endpoint: Endpoint | None = None,
     ) -> IntendedAction | None:
         self._last_runtime_at = now
+        tx_started = False
         self.control.poll()
         self.tx_recorder.sample(self, now)
         if getattr(self.control, "armed", False):
@@ -875,6 +876,7 @@ class AutopilotRuntime(
                 else:
                     self.engine.state.confirm_reply(now)
                 LOGGER.info("[ENGINE] QSO active remote=%s", self.engine.state.session.remote_callsign)
+            tx_started = packet.transmitting and not was_transmitting
         elif isinstance(packet, DecodePacket):
             if self.config.autocq_enabled and getattr(self.control, "armed", False):
                 self.cq.listen(packet, now)
@@ -947,7 +949,7 @@ class AutopilotRuntime(
             self.config.direct_reply_confirmation_timeout_seconds,
         ):
             self.note_adaptive_failure(remote_before_expiry, AttemptOutcome.NO_RESPONSE, now)
-        self._maintain_qso_lifecycle(now)
+        self._maintain_qso_lifecycle(now, tx_started=tx_started)
         if not self.manual_swr_active:
             self._poll_hamlib_meters(now)
         self._run_swr_recovery(now)
@@ -1168,9 +1170,9 @@ class AutopilotRuntime(
         sequence = self.cq.occupancy(stamp)[(slot // 15) % 2] if self.config.cq_free_audio else self.cq.heard
         nearest = min(sequence or self.cq.heard, key=lambda tone: abs(tone - audio))
         LOGGER.info(
-            "[CQ] dial=%d previous=%d selected=%d nearest=%d clearance=%d periods=%d parity=%s attempt=%d",
+            "[CQ] dial=%d previous=%d selected=%d nearest=%d clearance=%d periods=%d parity=%s attempt=%d/%d next_slot=%d",
             status.dial_frequency, status.tx_df, audio, nearest, abs(nearest - audio), len(self.cq.periods),
-            "odd" if slot % 30 else "even", self.cq.attempts,
+            "odd" if slot % 30 else "even", self.cq.attempts, self.cq.series_limit, self.cq.next_at,
         )
 
     def _handle_decode(
@@ -1479,6 +1481,10 @@ class AutopilotRuntime(
             and not self._hunt_accepts(parsed.sender)
         ):
             LOGGER.info("[HUNT] CQ ignored station=%s reason=not selected special target", parsed.sender)
+            return None
+        # Occupancy was sampled before selection. Never advertise general calls
+        # as potential contacts in CQ-only traffic, even with a session priority.
+        if self._cq_direct_only and parsed.kind in {MessageKind.CQ, MessageKind.QRZ}:
             return None
         answering = (direct_to_local and mode == "FT8" and packet.header.instance_id == self.status.instance_id
                      and self.cq.is_reply_period(packet, now))

@@ -266,12 +266,10 @@ class SettingsTabsMixin:
         form.addRow("SOTA", self.sota_policy)
         form.addRow("QRP", self.qrp_policy)
 
-        form = page.group("Exclusions et fin de QSO", "blacklist liste noire 73 ignorer tentatives", folded=True)
+        form = page.group("Exclusions", "blacklist liste noire ignorer", folded=True)
         self.blacklist = QLineEdit(", ".join(sorted(s.blacklist)))
         self.blacklist.setPlaceholderText("Indicatifs séparés par des virgules")
         self.ignore_minutes = _number(s.ignore_minutes, 1, 1440, " min")
-        self.max_no_progress = _number(s.max_no_progress_periods, 1, 100)
-        self.max_final_retries = _number(s.max_final_retries, 0, 10)
         self.do_not_call = QLineEdit(", ".join(sorted(s.do_not_call)))
         self.ignore_incoming = QLineEdit(", ".join(sorted(s.ignore_incoming)))
         for field in (self.do_not_call, self.ignore_incoming, self.blacklist):
@@ -281,6 +279,20 @@ class SettingsTabsMixin:
         form.addRow("Ignorer leurs appels directs", self.ignore_incoming)
         form.addRow("Exclure dans les deux sens", self.blacklist)
         form.addRow("Ignorer temporairement", self.ignore_minutes)
+
+        form = page.group("Appels et répétitions FT8", "CALL QSO 73 âge attente répétitions tentatives", folded=True)
+        self.max_no_progress = _number(s.max_no_progress_periods, 1, 100)
+        self.max_final_retries = _number(s.max_final_retries, 0, 10)
+        self.call_repeats = _number(s.max_call_repeats, -1, 20)
+        self.exchange_repeats = _number(s.max_exchange_repeats, -1, 20)
+        for field in (self.call_repeats, self.exchange_repeats):
+            field.setSpecialValueText("Sans limite")
+        self.direct_age = _number(s.pending_direct_ttl_seconds, 1, 600, " s")
+        self.direct_age.setToolTip("Un appel trop ancien doit être décodé à nouveau avant toute réponse.")
+        form.addRow("Âge maximal en file d’attente", self.direct_age)
+        form.addRow("Répétitions de l’appel initial", self.call_repeats)
+        form.addRow("Répétitions par étape du QSO", self.exchange_repeats)
+        form.addRow(hint("0 autorise une seule émission. Sans limite, les protections existantes restent actives."))
         form.addRow("Cycles sans progression", self.max_no_progress)
         form.addRow("Répétitions du 73", self.max_final_retries)
 

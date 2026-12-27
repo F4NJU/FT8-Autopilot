@@ -7,7 +7,7 @@ from dataclasses import asdict, fields
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
-from .settings import ActivityPolicy, DirectCallPolicy, UserSettings
+from .settings import CQ_TIMING_FIELDS, ActivityPolicy, DirectCallPolicy, UserSettings
 
 _HEADER = b"FT8-AutoPilot/settings/v1\n"
 _LIMIT = 8 * 1024 * 1024
@@ -61,7 +61,10 @@ def read_backup(path: Path) -> tuple[UserSettings, str]:
     # v1.0.16 has the same authenticated envelope, without DX preferences.
     missing = expected - set(values)
     added = {"selection_strategy", "minimum_distance_km", "do_not_call", "ignore_incoming", "cq_mode", "cq_free_audio"}
-    legacy = missing - added if added <= missing else missing
+    timing = {*CQ_TIMING_FIELDS, "max_call_repeats", "max_exchange_repeats"}
+    legacy = missing - timing if timing <= missing else missing
+    if added <= legacy:
+        legacy = legacy - added
     if set(values) - expected or legacy not in (
         set(), {"rotation_windows"}, {"dx_targets", "dx_order"}, {"dx_targets", "dx_order", "rotation_windows"}
     ):

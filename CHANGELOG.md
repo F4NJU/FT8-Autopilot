@@ -2,6 +2,12 @@
 
 ## À paraître
 
+### CQ et répétitions FT8
+
+- Dans **CQ → Rythme CQ**, réglez l’écoute initiale, l’intervalle entre deux CQ, la taille de la série et la pause. La console indique le prochain créneau possible et la progression de la série. Les valeurs par défaut restent inchangées.
+- En **CQ et appels directs**, les CQ et QRZ restent utiles au choix du TX DF sans apparaître comme candidats.
+- **Réponses → Appels et répétitions FT8** regroupe la durée de conservation des appels directs, les nouvelles limites facultatives pour l’appel initial et les étapes du QSO, les cycles sans progression et les répétitions du 73. Un décodage récent reste nécessaire.
+
 ### FTX-1 · Réapprentissage ALC
 
 - Après une baisse automatique d’au moins 1,2 dB par rapport à la référence, trois émissions stables dans la cible peuvent valider le nouveau niveau confirmé par AP1. La console affiche la progression.
