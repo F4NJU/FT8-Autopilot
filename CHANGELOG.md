@@ -1,5 +1,13 @@
 # Changelog de FT8 AutoPilot
 
+## À paraître
+
+- **Décisions** suit le mode, l’attente, les refus, Enable Tx, le TX et le retour RX signalés par WSJT-X. Le PTT est affiché si disponible. Le ZIP anonymisé ajoute les étapes sous forme de booléens.
+- **Chasse DX** distingue un décodage local récent des spots par bande. L’état HamQTH indique les retards et une connexion MQTT silencieuse est relancée pendant la chasse.
+- **Bilan** ajoute le rendement des CQ et les QSO terminés ou abandonnés par bande. La simulation rejoue les choix de réponse sur ALL.TXT sans commande radio.
+- **Android** propose une veille en lecture seule avec notification permanente et arrêt explicite. Elle ne renouvelle pas l’armement distant. L’accès privé via Tailscale est conservé.
+- Les essais sur poste et téléphone restent à effectuer selon la [fiche station](docs/TESTS_STATION.md).
+
 ## [v1.0.39](https://github.com/F4NJU/FT8-Autopilot/releases/tag/v1.0.39) — 27 décembre 2026
 
 ### Chasse DX sans clé

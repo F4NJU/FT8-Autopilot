@@ -15,7 +15,7 @@ final class Dashboard {
     final boolean fr="fr".equals(Locale.getDefault().getLanguage());
     final Map<String,Button> controls=new LinkedHashMap<>();
     TextView title,link,call,frequency,radio,tx,qso,meters,session,detail,events,foot,dx,operation;
-    Button updates,pair,demo,change,forget;
+    Button updates,pair,demo,change,forget,watch;
     LinearLayout page,console,setup,rows;
     Spectrum spectrum;
     String lastRows="";
@@ -96,6 +96,7 @@ final class Dashboard {
         log.addView(rows);
 
         foot=txt(page,"",13,SOFT,false);
+        watch=button(page,"",TILE,v->a.toggleWatch());
         change=button(page,t("Adresse du PC","PC address"),TILE,v->a.move());
         forget=button(page,t("Oublier la station","Forget station"),TILE,v->a.forget());
         updates=button(page,t("Vérifier les mises à jour","Check for updates"),TILE,v->a.check(true));
@@ -133,7 +134,12 @@ final class Dashboard {
         controls.put(key,button(root,caption,color,v->a.action(key)));
     }
     void enabled(String key,boolean on){Button b=controls.get(key);b.setEnabled(on);b.setAlpha(on?1f:.60f);}
+    void showWatch(){
+        watch.setText(StationWatch.running?t("Arrêter la veille","Stop monitoring"):t("Alertes en arrière-plan","Background alerts"));
+    }
     void connection(boolean paired,boolean demoMode,String message){
+        watch.setVisibility(paired?View.VISIBLE:View.GONE);
+        showWatch();
         setup.setVisibility(paired||demoMode?View.GONE:View.VISIBLE);
         console.setVisibility(paired||demoMode?View.VISIBLE:View.GONE);
         change.setVisibility(paired?View.VISIBLE:View.GONE);

@@ -33,6 +33,7 @@ class DiagnosticContext:
     mode: str = "unknown"
     database_schema_version: int = 1
     feature_flags: dict[str, bool] = field(default_factory=dict)
+    tx_flags: dict[str, bool] = field(default_factory=dict)
     pending_direct_calls: list[dict[str, object]] = field(default_factory=list)
     adaptive: dict[str, object] = field(default_factory=dict)
 
@@ -190,6 +191,10 @@ def export_diagnostic(
         "wsjtx_version": version if re.fullmatch(r"[0-9]{1,3}(?:\.[0-9]{1,3}){1,3}", version) else "unknown",
         "ap1": bool(context.ap1_controls_available),
         "pending_direct_count": len(context.pending_direct_calls),
+        "tx": {k: context.tx_flags[k] for k in (
+            "armed", "cq", "dx", "fresh_decode", "profile_pending", "band_pending", "ptt_unknown",
+            "requested", "sent", "rejected", "enable_tx", "tx_seen", "rx_seen", "ptt_on", "ptt_off",
+        ) if type(context.tx_flags.get(k)) is bool},
     }
     current = session.path if session and session.path.is_file() else None
     logs = sorted(paths.log_dir.glob("FT8-AutoPilot_*.log"), key=lambda path: path.stat().st_mtime, reverse=True)

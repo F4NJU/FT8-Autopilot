@@ -1,5 +1,13 @@
 # FT8 AutoPilot changelog
 
+## Unreleased
+
+- **Decisions** tracks the mode, wait reason, rejections, Enable Tx, TX and RX reported by WSJT-X, plus PTT where available. Anonymous diagnostics include boolean indicators.
+- **DX Hunt** distinguishes fresh local decodes from per-band spots. HamQTH delays are visible and a silent MQTT connection is restarted during a hunt.
+- **Report** adds CQ response rates, completed QSOs and abandoned attempts by band. Offline simulation replays reply selection from ALL.TXT without radio commands.
+- **Android** adds optional read-only monitoring with an ongoing notification and a stop action. It cannot extend remote arming. Private access through Tailscale is unchanged.
+- Rig and phone checks remain on the [station checklist](docs/TESTS_STATION.md).
+
 ## [v1.0.39](https://github.com/F4NJU/FT8-Autopilot/releases/tag/v1.0.39) — December 27, 2026
 
 ### Keyless DX Hunt

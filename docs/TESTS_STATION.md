@@ -2,6 +2,14 @@
 
 Les essais automatisés utilisent un poste simulé. Pour l’essai sur l’air, restez devant le poste, vérifiez l’antenne et la puissance, et gardez la commande de désarmement accessible. Arrêtez à la première anomalie. Ne débranchez rien en émission et ne provoquez pas de ROS élevé.
 
+## À paraître · diagnostic, Chasse DX, bilan et Android
+
+- [ ] En RX, ouvrir **Bilan → Simulation** sur ALL.TXT. Rejouer une ancienne période UTC, comparer une réponse directe et un CQ, puis contrôler le TX inscrit au créneau suivant. La simulation seule ne doit produire ni TX, ni QSY, ni enregistrement de QSO.
+- [ ] Pendant un échange supervisé, comparer **Décisions** au mode armé, à Enable Tx, au TX puis RX de WSJT-X et au PTT du poste si disponible. En cas d’écart, conserver l’heure UTC, la bande et le ZIP anonymisé.
+- [ ] En chasse, vérifier l’effacement du décodage local au QSY puis après une minute sans nouvelle réception. Comparer les heures des spots sur deux bandes et l’âge du dernier succès HamQTH.
+- [ ] Dans **Rendement CQ et QSO**, rapprocher les CQ confirmés et les appels directs du créneau suivant avec ALL.TXT. Deux appelants sur le même CQ ne doivent compter qu’une seule réponse. Distinguer une tentative en cours d’un abandon.
+- [ ] Téléphone et PC mis à jour, station désarmée, activer les alertes en arrière-plan sur le réseau privé habituel. Masquer l’appli, vérifier une perte de liaison en fermant WSJT-X en RX, sa reprise sans réarmement, puis l’arrêt de la veille depuis la notification. Vérifier également l’absence d’alertes répétées. Ne pas provoquer de défaut ROS.
+
 ## Chasse DX sans clé · v1.0.39
 
 - [ ] En RX, vérifier les bandes autorisées puis actualiser **Chasse DX → Indicatifs spéciaux** avec une configuration sans clé. Vérifier les dates, les crédits au survol et l’absence de doublons. Une liste vide est possible sans activité FT8 récente.

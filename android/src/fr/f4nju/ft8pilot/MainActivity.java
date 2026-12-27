@@ -17,7 +17,7 @@ import org.json.*;
 public final class MainActivity extends Activity {
     Dashboard ui;
     StationLink link;
-    private JSONObject state, previous;
+    private JSONObject state;
     private final Handler main=new Handler(Looper.getMainLooper());
     private final ExecutorService io=Executors.newSingleThreadExecutor();
     private final ExecutorService download=Executors.newSingleThreadExecutor();
@@ -45,11 +45,12 @@ public final class MainActivity extends Activity {
     }
     @Override public void onResume(){
         super.onResume();active=true;
+        StationWatch.visible=true;ui.showWatch();
         if(!demo && link!=null)main.post(tick);
         if(apk!=null && getPackageManager().canRequestPackageInstalls())offerInstall();
     }
     @Override public void onPause(){
-        active=false;afterPoll=null;main.removeCallbacks(tick);super.onPause();
+        StationWatch.visible=false;active=false;afterPoll=null;main.removeCallbacks(tick);super.onPause();
     }
     @Override public void onDestroy(){
         epoch++;io.shutdownNow();download.shutdownNow();super.onDestroy();
@@ -60,25 +61,27 @@ public final class MainActivity extends Activity {
             .setNegativeButton(android.R.string.cancel,null)
             .setPositiveButton(t("Confirmer","Confirm"),(d,n)->yes.run()).show();
     }
-    private void alert(String text,int id){
-        if(!getSystemService(NotificationManager.class).areNotificationsEnabled())return;
-        Notification n=new Notification.Builder(this,"station").setSmallIcon(R.drawable.station)
-            .setContentTitle("FT8 AutoPilot").setContentText(text).setAutoCancel(true)
-            .setContentIntent(PendingIntent.getActivity(this,0,new Intent(this,MainActivity.class)
-                .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),PendingIntent.FLAG_IMMUTABLE)).build();
-        getSystemService(NotificationManager.class).notify(id,n);
-    }
-    private void changes(JSONObject j){
-        if(previous!=null){
-            if(j.optInt("logged")>previous.optInt("logged"))alert(t("QSO enregistré  ","QSO logged  ")+j.optString("last"),1);
-            if(!j.optString("spot").isEmpty()&&!j.optString("spot").equals(previous.optString("spot")))
-                alert("DX  "+j.optString("spot"),2);
-            if(previous.optBoolean("armed")&&!j.optBoolean("armed"))alert(t("AutoPilot désarmé","AutoPilot disarmed"),3);
-            if("fault".equals(j.optString("safety"))&&!"fault".equals(previous.optString("safety")))
-                alert(t("Protection ROS déclenchée","SWR protection triggered"),4);
-            if(previous.optBoolean("online")&&!j.optBoolean("online"))alert(t("Liaison WSJT-X perdue","WSJT-X disconnected"),5);
+    void toggleWatch(){
+        if(StationWatch.running){
+            stopService(new Intent(this,StationWatch.class));
+            main.postDelayed(ui::showWatch,250);
+            return;
         }
-        previous=j;
+        if(link==null||demo||state==null){toast(t("Connectez la station.","Connect to the station."));return;}
+        if(!state.optBoolean("watchAvailable")){
+            toast(t("Mettez à jour le PC.","Update the PC app."));return;
+        }
+        if(!getSystemService(NotificationManager.class).areNotificationsEnabled()){
+            startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,getPackageName()));
+            return;
+        }
+        confirm(t("Veille en lecture seule","Read-only monitoring"),
+            t("Les alertes continuent en arrière-plan. Quitter l’écran ne maintient pas l’armement à distance.",
+              "Alerts continue in the background. Leaving this screen does not keep remote control armed."),
+            ()->{
+                try{startForegroundService(new Intent(this,StationWatch.class));}
+                catch(RuntimeException e){toast(t("Veille indisponible.","Monitoring unavailable."));}
+            });
     }
     void request(String action,String value,String context){
         if(!active||link==null||demo)return;
@@ -116,7 +119,7 @@ public final class MainActivity extends Activity {
                 afterPoll=null;
                 if(!active)return;
                 if(r==null||"denied".equals(r.optString("error"))||"offline".equals(r.optString("error"))){
-                    if(state!=null)alert(t("Liaison PC perdue. Vérifiez le poste.","PC link lost. Check your radio."),6);
+                    StationWatch.lost(this);
                     state=null;
                     ui.connection(true,false,r!=null&&"denied".equals(r.optString("error"))?
                         t("Accès révoqué. Refaites l’association.","Access revoked. Pair again."):
@@ -125,7 +128,7 @@ public final class MainActivity extends Activity {
                     if(!poll)toast(t("Commande refusée. Vérifiez le PC et les réglages.","Command refused. Check PC and settings."));
                 }else if(poll){
                     state=r;refreshed=SystemClock.elapsedRealtime();
-                    changes(r);ui.render(r,false);
+                    StationWatch.update(this,r);ui.render(r,false);ui.showWatch();
                     if(r.optBoolean("armed"))getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
                     else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
                 }else if(!"stop".equals(action)){
@@ -191,7 +194,8 @@ public final class MainActivity extends Activity {
                 busy=false;
                 ui.pair.setEnabled(true);ui.demo.setEnabled(true);
                 if(connected!=null){
-                    link=connected;previous=state=null;
+                    stopService(new Intent(this,StationWatch.class));
+                    StationWatch.reset();link=connected;state=null;
                     ui.connection(true,false,t("Station associée","Station paired"));
                     if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=0)
                         requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},9);
@@ -214,7 +218,8 @@ public final class MainActivity extends Activity {
         confirm(t("Oublier la station ?","Forget station?"),
             t("Révoquez aussi ce téléphone sur le PC avant de refaire l’association.","Revoke this phone on the PC before pairing again."),()->{
                 epoch++;busy=polling=false;afterPoll=null;main.removeCallbacks(tick);StationLink.forget(this);
-                link=null;state=previous=null;ui.connection(false,false,t("Station oubliée","Station forgotten"));
+                stopService(new Intent(this,StationWatch.class));
+                StationWatch.reset();link=null;state=null;ui.connection(false,false,t("Station oubliée","Station forgotten"));
             });
     }
     boolean armed(){return state!=null&&state.optBoolean("armed");}

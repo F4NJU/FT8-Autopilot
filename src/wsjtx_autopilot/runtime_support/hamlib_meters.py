@@ -117,6 +117,9 @@ class HamlibMetersMixin:
                 self._tx_ptt.append(read_ptt())
             except (OSError, ValueError):
                 self._tx_ptt.append(None)
+            trace = self.tx_trace
+            if trace and trace.transmitting and not trace.finished and trace.dial == self._tx_dial:
+                trace.ptt = "ON" if True in self._tx_ptt else "OFF" if self._tx_ptt.count(False) >= 2 else "—"
 
     def _finish_hamlib_alc_period(self) -> None:
         previous_key, previous_count = self._alc_low_run

@@ -7,9 +7,10 @@ from datetime import datetime, timedelta, timezone
 
 from wsjtx_autopilot.engine.adaptive import AdaptiveState, AttemptOutcome, AttemptRecord
 from wsjtx_autopilot.engine.band_policy import favorable_band, is_local_daylight
-from wsjtx_autopilot.engine.models import EngineEvent, EngineEventKind
+from wsjtx_autopilot.engine.models import ActionOutcome, EngineEvent, EngineEventKind
 from wsjtx_autopilot.engine.state import QsoState
 from wsjtx_autopilot.logging_setup import current_logging_session
+from wsjtx_autopilot.tx_trace import waiting_reason
 from wsjtx_autopilot.worked.bands import BandResolver
 from wsjtx_autopilot.wsjtx.models import StatusPacket
 
@@ -362,6 +363,23 @@ class AdaptiveMixin:
 
     def session_diagnostic_snapshot(self) -> dict[str, object]:
         result = self.session_diagnostics.snapshot()
+        result["tx_wait"] = waiting_reason(self)
+        result["tx_mode"] = "dx" if self._hunt_active or self.engine.dx.running else self.config.cq_mode
+        if self.tx_trace:
+            result["tx_trace"] = self.tx_trace.snapshot(self._last_runtime_at)
+        if log := current_logging_session():
+            trace = self.tx_trace
+            log.context.tx_flags = dict(
+                armed=bool(getattr(self.control, "armed", False)), cq=self.config.autocq_enabled,
+                dx=self.engine.dx.running, fresh_decode=bool(self.last_live_decode and self._last_runtime_at
+                    and 0 <= (self._last_runtime_at - self.last_live_decode).total_seconds() < 60),
+                profile_pending=bool(getattr(self.control, "profile_pending", False)), band_pending=self._band_transition_pending(),
+                ptt_unknown=self.ptt_unconfirmed, requested=bool(trace),
+                sent=bool(trace and trace.outcome == ActionOutcome.SENT),
+                rejected=bool(trace and trace.outcome == ActionOutcome.REJECTED_LOCAL),
+                enable_tx=bool(trace and trace.enabled), tx_seen=bool(trace and trace.transmitting),
+                rx_seen=bool(trace and trace.finished), ptt_on=bool(trace and trace.ptt == "ON"),
+                ptt_off=bool(trace and trace.ptt == "OFF"))
         if self.config.autocq_enabled and getattr(self.control, "armed", False):
             notice = self.cq.notice
             if self._hunt_active or self.engine.dx.active:

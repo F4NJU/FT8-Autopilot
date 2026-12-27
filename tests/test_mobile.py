@@ -130,10 +130,19 @@ def test_control_requires_consent_fresh_state_and_matching_ap1(isolated, tmp_pat
             return request.result
 
         first = poll("")
+        watch = Request("watch", first["heartbeat"], "")
+        panel.link.pending.put_nowait(watch)
+        panel.poll()
+        assert watch.done.is_set() and "online" in watch.result
+        assert not {"context", "heartbeat", "control", "call", "decodes"} & watch.result.keys()
         assert not panel.lease.valid()
         data = poll(first["heartbeat"])
         assert panel.lease.valid()
         deadline = panel.lease.until
+        watch = Request("watch", data["heartbeat"], "")
+        panel.link.pending.put_nowait(watch)
+        panel.poll()
+        assert panel.lease.until == deadline and panel.heartbeat == data["heartbeat"]
         poll(first["heartbeat"])
         assert panel.lease.until == deadline
         panel.link = None

@@ -193,6 +193,8 @@ class IntegrationPanelMixin:
         self._cluster_at = datetime.now(timezone.utc)
         self._cluster_spots = sources.spots
         self.dx_panel.cluster_online = sources.cluster_ok
+        if sources.cluster_ok:
+            self.dx_panel.cluster_success = self._cluster_at
         self.hunt_panel.refresh_button.setEnabled(True)
         snapshot = self._with_live_spots(snapshot)
         self.hunt_panel.set_snapshot(snapshot)

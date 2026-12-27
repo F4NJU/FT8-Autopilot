@@ -12,6 +12,8 @@ Le moteur intégré est un fork non officiel de WSJT-X Improved PLUS. [Télécha
 
 ## Présentation rapide
 
+**À paraître** · Le diagnostic suit chaque commande jusqu’au TX signalé. Le bilan mesure les réponses à vos CQ et permet de rejouer un extrait de WSJT-X. Android propose une veille facultative en lecture seule. Ces fonctions sont dans les sources, en attente de publication.
+
 **Nouveautés de la v1.0.39** · Le pilotage Android ajoute le changement de bande en réception, la rotation personnalisée et le contrôle ROS. Ces commandes nécessitent la v1.0.39 sur le téléphone et le PC. Sur PC, **Armer** suit l’onglet affiché. Le CQ compare les séquences paires et impaires. Les diagnostics d’attente sont visibles sur PC et Android. La chasse DX fonctionne sans clé afu.tools.
 
 **Android · [v1.0.39 WIP](https://github.com/F4NJU/FT8-Autopilot/releases/tag/v1.0.39)** · Le téléphone peut surveiller et piloter FT8 AutoPilot sur le PC. Le PC reste connecté au poste. [Configurer la liaison](#pilotage-android).
@@ -29,6 +31,8 @@ En FT8, choisissez la bande de départ dès l’écran principal. Vous pouvez en
 > **AutoPilot démarre désarmé.** Une fois armé, il peut enchaîner plusieurs émissions. Vous restez responsable des émissions et du respect de la réglementation. Un spot Internet seul ne déclenche jamais d’appel.
 
 ## Guide rapide
+
+Dans la version de développement, si le poste reste silencieux après armement, ouvrez **Décisions**. Pour examiner une ancienne session, choisissez **Bilan → Simulation → Ouvrir ALL.TXT**.
 
 Sur Android v1.0.39, **Bandes** déplace le poste immédiatement en réception. **Départ** choisit la bande du prochain armement. **Rotation** définit les bandes à parcourir ensuite.
 
@@ -58,6 +62,8 @@ Pour apprendre les profils du FTX-1, activez Hamlib et les trois options de la r
 Pour découvrir l’interface sans connecter le poste, lancez `FT8-AutoPilot.exe --preview-ui` (à partir de la v1.0.19) ou [Apercu-AutoPilot.cmd](Apercu-AutoPilot.cmd) depuis les sources. La démonstration utilise des données simulées.
 
 ## Présentation complète
+
+Dans la version de développement, **Rendement CQ et QSO** sépare les réponses reçues à vos CQ des contacts que vous engagez. Les indicatifs spéciaux affichent la bande et l’âge du dernier décodage local. La veille Android signale les changements d’état même quand le tableau de bord est masqué.
 
 Dans la v1.0.39, les filtres de réponse et les priorités sont accessibles pendant la session. Le contrôle ROS sépare la consultation, la mesure avec porteuse et la réinitialisation sans réarmement. La confirmation sur PC indique le mode choisi. Une fois armé, vous pouvez consulter les autres onglets sans changer le trafic.
 
@@ -161,6 +167,16 @@ Si aucun emplacement ne convient, le CQ attend. En v1.0.39, après deux minutes 
 
 **Diagnostic sur cinq minutes.** Le panneau compte les CQ dont WSJT-X a signalé le passage en émission puis le retour en réception sur la bande en cours. Il indique le dernier motif d’attente. Survolez le bilan pour voir le détail par motif et les plages estimées entre 500 et 2 500 Hz. La fin du décodage est mesurée par rapport à la limite du créneau FT8, en millisecondes. Une valeur positive indique une fin tardive. Un tiret indique une mesure indisponible. Le statut TX ne mesure pas la puissance rayonnée. En v1.0.39, le PC et le téléphone indiquent le temps minimal d’écoute restant, le prochain créneau envisagé, le signal voisin du TX DF et la meilleure marge par parité. Par exemple, **40/90 Hz** signifie 40 Hz disponibles pour 90 requis. Une nouvelle occupation ou une protection peut encore annuler l’émission.
 
+### Diagnostic et simulation · à paraître
+
+**Décisions** indique le mode actif et la raison de l’attente. La dernière commande est repérée par l’heure UTC et l’indicatif ou la mention CQ. Vérifiez le refus éventuel, puis **Enable Tx**, le passage en émission et le retour en réception signalés par WSJT-X. Après 31 secondes sans TX correspondant, vérifiez Quick Call et AP1. **PTT —** signifie que la mesure manque. Contrôlez la puissance sur le poste. Le ZIP anonymisé inclut ces étapes sous forme de témoins oui/non, sans indicatif ni texte des messages.
+
+Dans **Bilan → Rendement CQ et QSO**, un CQ compte après le passage TX puis RX confirmé par WSJT-X. Le taux indique la part des CQ suivis d’au moins un appel direct valide au créneau suivant. Plusieurs réponses au même CQ comptent une seule fois. Les colonnes QSO terminés et abandons suivent les tentatives de réponse d’AutoPilot. Un échange en cours reste hors des abandons. Les nouveaux compteurs ne reconstituent pas les anciens CQ ou abandons depuis l’ADIF.
+
+Dans **Bilan → Simulation**, ouvrez le fichier local ALL.TXT du répertoire des journaux WSJT-X. Pour viser une ancienne session, indiquez une fin UTC au format AAMMJJ_HHMMSS, puis **Rejouer**. Comparez les 120 dernières périodes RX FT8 jusqu’à cette heure avec le TX inscrit au créneau suivant sur le même cadran. Sélectionnez une ligne pour voir les refus. Cochez **Appels directs uniquement** pour écarter les CQ reçus.
+
+La simulation examine chaque période séparément avec votre indicatif, les règles de sélection de base et une station supposée libre. Elle ne reconstitue ni les filtres personnels, ni le carnet, ni les spots, ni les mesures du poste. Elle ne commande pas la radio. Une session réelle déjà armée continue indépendamment.
+
 ### Rotation des bandes
 
 Dans la console, choisissez **Départ** pendant qu’AutoPilot est désarmé. **Actuelle** conserve la fréquence affichée. Sélectionner une bande ne change rien au poste avant la confirmation de l’armement. Pour partir d’une fréquence hors FT8, laissez WSJT-X en mode FT8 et en réception, choisissez par exemple **20m**, puis confirmez **Armer**. AutoPilot demande 14,074 MHz (ou la fréquence configurée), attend la confirmation de WSJT-X et, si nécessaire, celle du profil TX. Sans confirmation, il se désarme.
@@ -191,6 +207,8 @@ Si vous demandez un QSY au départ, le délai de rotation commence lorsque WSJT-
 Si la confirmation manque à l’expiration du délai (cinq secondes par défaut), **Nouvel essai AP1** signale une relance unique. Elle exige une liaison AP1 récente, un PTT confirmé au repos et des cadrans indiquant chacun la fréquence de départ ou celle demandée. Si la seconde vérification échoue, AutoPilot se désarme. Comparez les fréquences du poste et de WSJT-X et vérifiez la liaison CAT avant de réarmer.
 
 ### Chasse DX et QSL
+
+**À paraître** · Dans les indicatifs spéciaux, **DÉCODÉ ICI** expire après 60 secondes et disparaît dès un changement de fréquence, de mode ou une déconnexion. Les spots PSK Reporter expirent séparément par bande selon la durée configurée. Survolez la ligne pour voir les heures UTC. Le bandeau de chasse indique l’âge du dernier contrôle HamQTH réussi et signale les retards. Un ancien signalement ne vaut jamais décodage local.
 
 **Chasse DX → DXCC → Actualiser Wavelog** lit le profil choisi. Chaque entité compte une fois par bande et une fois au total. Une confirmation vaut pour la bande du QSO correspondant. Sélectionnez une ligne pour voir les entités à confirmer. L’identification repose sur le fichier CTY local ou les préfixes. Les QSO non classés sont comptés à part. Cette vue n’envoie rien.
 
@@ -254,7 +272,7 @@ Configurez le poste, le port CAT et le débit dans **Préférences → Radio**. 
 ### Pilotage Android
 
 1. Installez FT8 AutoPilot v1.0.38 ou ultérieure sur Windows. Sur le téléphone (Android 8 minimum), [téléchargez l’APK Android](https://github.com/F4NJU/FT8-Autopilot/releases/latest/download/FT8-AutoPilot-Android.apk) et ouvrez-le pour l’installer. La démo fonctionne sans station.
-2. Sur le même réseau, choisissez l’IPv4 privée du PC dans la fenêtre **Android**. Pour piloter en 4G ou 5G, configurez d’abord un VPN privé sur les deux appareils et choisissez l’adresse VPN du PC dès l’association. Si nécessaire, autorisez TCP 47836 uniquement sur ce réseau privé. N’ouvrez aucun port public sur la box.
+2. Sur le même réseau, choisissez l’IPv4 privée du PC dans la fenêtre **Android**. Pour un accès distant via Tailscale, connectez les deux appareils au même réseau privé et choisissez l’adresse VPN du PC dès l’association. Si nécessaire, autorisez TCP 47836 uniquement sur ce réseau privé. N’ouvrez aucun port public sur la box.
 3. Affichez le QR code et scannez-le directement sur le PC. Le code expire après deux minutes et ne fonctionne qu’une fois. Ne le partagez pas. Le téléphone mémorise la connexion chiffrée avec Android Keystore. Windows protège sa clé et l’empreinte du jeton avec le compte Windows. Aucun identifiant de carnet n’est nécessaire sur Android.
 4. La liaison commence en lecture seule. Pour piloter, cochez **Autoriser les commandes depuis Android** sur le PC. Pour retrouver la liaison et ces droits après redémarrage du PC, cochez **Rétablir la liaison et ces droits au lancement d’AutoPilot**. Sinon, cliquez sur **Reprendre la liaison**. Relancer le téléphone ou mettre à jour l’appli ne demande pas de nouveau QR code.
 5. Avant d’armer, vérifiez AP1-CQ1-R1, la fréquence, le mode de trafic, la bande de départ et les listes de rotation du PC. Confirmez sur le téléphone. Vous pouvez aussi régler la chasse DX, toucher un indicatif pour modifier sa priorité, arrêter après le QSO ou demander l’arrêt TX. Vérifiez le retour en RX sur le poste.
@@ -262,6 +280,12 @@ Configurez le poste, le port CAT et le débit dans **Préférences → Radio**. 
 7. Si l’adresse change, reprenez la liaison sur la nouvelle adresse privée et modifiez-la aussi dans l’appli. Pour changer de téléphone ou retirer l’accès, cliquez sur **Révoquer le téléphone** sur le PC. Une seule association est conservée. Oubliez ensuite la station sur Android avant de l’associer à nouveau.
 
 L’appli recherche une mise à jour au démarrage et propose aussi un contrôle manuel. Une fois désarmé, confirmez le téléchargement. L’appli vérifie le SHA-256, le nom du paquet, la version et la signature avant de proposer l’installation. Android peut demander d’autoriser cette source et de confirmer l’installation.
+
+#### Alertes en arrière-plan · à paraître
+
+Mettez à jour le PC et le téléphone. Autorisez les notifications Android, puis activez **Alertes en arrière-plan** sur le téléphone connecté. Une notification permanente permet d’arrêter la veille. Elle consulte la station environ toutes les quatre secondes et signale les QSO, cibles DX, défauts ROS, retours RX non confirmés, désarmements et pertes de liaison. Android ou une coupure réseau peuvent retarder les alertes.
+
+La veille ne prolonge jamais un armement à distance. Pour piloter, gardez l’application au premier plan. La veille reste facultative et doit être relancée après l’arrêt du service. L’association et le réseau Tailscale restent inchangés.
 
 #### Bandes et contrôle ROS depuis le téléphone · v1.0.39
 

@@ -926,6 +926,10 @@ class DecisionEngine:
             self._emit(EngineEventKind.PENDING_DIRECT_REMOVED, entry.station, "TTL_EXPIRED")
         return self.pending_direct_calls.snapshot(now)
 
+    @property
+    def collecting(self):
+        return bool(self._candidates)
+
     def clear_candidates(self) -> None:
         self._candidates.clear()
         self._pending_candidate_stations.clear()

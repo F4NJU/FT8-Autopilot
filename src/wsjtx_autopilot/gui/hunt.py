@@ -9,7 +9,7 @@ from datetime import datetime, timezone
 from threading import Lock
 from uuid import uuid4
 
-from PySide6.QtCore import Qt, QThread, Signal
+from PySide6.QtCore import Qt, QThread, QTimer, Signal
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QComboBox,
@@ -195,7 +195,7 @@ class PskReporterMqttPoller(QThread):
             generation = -1
             packet_id = 0
             subscribed: set[str] = set()
-            last_ping = time.monotonic()
+            last_packet = last_ping = time.monotonic()
             last_discovery_emit = last_batch = 0.0
             batch = {}
             last_special = {}
@@ -245,6 +245,10 @@ class PskReporterMqttPoller(QThread):
                                     if key not in batch or spot.observed_at > batch[key].observed_at:
                                         batch[key] = spot
                 now = time.monotonic()
+                if packet_type:
+                    last_packet = now
+                elif now - last_packet > 90:
+                    raise OSError("PSK Reporter · MQTT timeout")
                 if batch and now - last_batch >= 0.5:
                     if self.dx_enabled:
                         self.dx_batch.emit(tuple(batch.values()))
@@ -329,8 +333,12 @@ class HuntPanel(QWidget):
         self._active_target = None
         self._has_snapshot = False
         self._snapshot = SpecialCallSnapshot(datetime.now(timezone.utc))
-        self._locally_decoded: dict[str, datetime] = {}
-        self._remote_spots: dict[str, PskReporterSpot] = {}
+        self._locally_decoded: dict[str, tuple[datetime, str]] = {}
+        self.spot_age = 180
+        self.freshness = QTimer(self)
+        self.freshness.timeout.connect(self.refresh_age)
+        self.freshness.start(5000)
+        self._remote_spots: dict[tuple[str, str], PskReporterSpot] = {}
         self._mqtt_state = "MQTT désactivé"
 
         layout = QVBoxLayout(self)
@@ -412,19 +420,29 @@ class HuntPanel(QWidget):
             + (f" — {snapshot.attribution}" if snapshot.attribution else "")
         )
 
-    def note_local_decode(self, callsign: str, observed_at: datetime) -> None:
+    def clear_local(self):
+        if self._locally_decoded:
+            self._locally_decoded.clear()
+            self._render()
+
+    def refresh_age(self):
+        if self._locally_decoded or self._remote_spots:
+            self._render()
+
+    def note_local_decode(self, callsign: str, observed_at: datetime, band: str) -> None:
         normalized = callsign.strip().upper()
         if normalized and any(item.callsign == normalized for item in self._snapshot.activities):
-            self._locally_decoded[normalized] = observed_at
+            self._locally_decoded[normalized] = observed_at, band
             self._render()
 
     def note_remote_spot(self, spot: PskReporterSpot) -> None:
         if not any(item.callsign == spot.callsign for item in self._snapshot.activities):
             return
-        previous = self._remote_spots.get(spot.callsign)
+        key = spot.callsign, spot.band
+        previous = self._remote_spots.get(key)
         if previous is not None and previous.observed_at >= spot.observed_at:
             return
-        self._remote_spots[spot.callsign] = spot
+        self._remote_spots[key] = spot
         self._render()
 
     def set_mqtt_state(self, text: str) -> None:
@@ -465,16 +483,25 @@ class HuntPanel(QWidget):
         return activities
 
     def _render(self) -> None:
+        now = datetime.now(timezone.utc)
+        self._locally_decoded = {k: v for k, v in self._locally_decoded.items()
+                                 if 0 <= (now - v[0]).total_seconds() < 60}
+        self._remote_spots = {k: v for k, v in self._remote_spots.items()
+                              if 0 <= (now - v.observed_at).total_seconds() <= self.spot_age}
+        latest = {}
+        for (call, _), report in self._remote_spots.items():
+            if call not in latest or report.observed_at > latest[call].observed_at:
+                latest[call] = report
         activities = self._filtered()
         self.table.setSortingEnabled(False)
         self.table.setRowCount(0)
         for activity in activities:
             row = self.table.rowCount()
             self.table.insertRow(row)
-            local = activity.callsign in self._locally_decoded
-            spot = self._remote_spots.get(activity.callsign)
+            local = self._locally_decoded.get(activity.callsign)
+            spot = latest.get(activity.callsign)
             if local:
-                status = self.language("DÉCODÉ ICI")
+                status = f"{self.language('DÉCODÉ ICI')} {local[1]} · {int((now - local[0]).total_seconds())} s"
             elif spot is not None:
                 age = max(0, int((datetime.now(timezone.utc) - spot.observed_at).total_seconds() // 60))
                 status = f"{self.language('VU MQTT')} {spot.band} · {age} min"
@@ -496,6 +523,9 @@ class HuntPanel(QWidget):
                     item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
                 item.setData(Qt.ItemDataRole.UserRole, activity.callsign)
                 details = self.language.message("\n".join(activity.evidence) or "Activité FT8 vérifiée")
+                for band in activity.bands:
+                    if report := self._remote_spots.get((activity.callsign, band)):
+                        details += f"\nPSK Reporter · {band} · {report.observed_at.astimezone(timezone.utc):%H:%M:%S} UTC"
                 if activity.sources:
                     details += "\n" + self.language("Sources · {}", ", ".join(activity.sources))
                 item.setToolTip(details)

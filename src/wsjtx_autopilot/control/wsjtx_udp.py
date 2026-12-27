@@ -126,6 +126,7 @@ class WsjtxUdpControl:
         if action.kind in {ActionKind.DIRECT_REPLY, ActionKind.RARE_REPLY}:
             LOGGER.info("[CONTROL] direct Reply requested station=%s", action.station)
         rejection = self._validate(action, now)
+        self.last_rejection = rejection
         if rejection is not None:
             LOGGER.warning("[CONTROL] Reply rejected station=%s reason=%s", action.station, rejection)
             LOGGER.warning("[CONTROL] outcome=%s station=%s", ActionOutcome.REJECTED_LOCAL.name, action.station)

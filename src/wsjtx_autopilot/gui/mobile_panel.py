@@ -8,6 +8,7 @@ import re
 import secrets
 import time
 from dataclasses import replace
+from datetime import datetime, timezone
 
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QPixmap
@@ -287,10 +288,16 @@ class MobileDialog(ToolDialog):
         last = points[-1] if points else None
         bands = [w.start_band.itemData(i) for i in range(1, w.start_band.count())]
         notice = w.dx_panel.notice
+        if notice:
+            window = w._settings.pskreporter_mqtt_spot_max_age_seconds + 60 if notice[0] == "listen" else 60
+            if not 0 <= (datetime.now(timezone.utc) - notice[3]).total_seconds() < window:
+                notice = None
         session = w._last_session or {}
         state = w.cq_panel.values[0].text() if session.get("cq") else ""
+        trace = w._tx_summary(session) if session.get("tx_wait") else ""
         data = {
-            "version": __version__, "call": w._settings.local_callsign, "online": bool(w.connection.property("online")),
+            "watchAvailable": True, "version": __version__, "call": w._settings.local_callsign,
+            "online": bool(w.connection.property("online")),
             "frequency": w.frequency.text(), "band": w.band_status.text(), "mode": w.mode.text(),
             "tx": w.tx_state.property("state") or "", "armed": w._armed, "ap1": a.get("wsjtx_revision") or "",
             "power": radio.get("power_watts"), "swr": radio.get("swr"), "alc": radio.get("alc"),
@@ -301,7 +308,7 @@ class MobileDialog(ToolDialog):
             "after": bool(a.get("stop_after_qso")), "priorities": list(a.get("session_priority") or ()),
             "station": "" if contact[0] == "IDLE" else contact[1], "detail": "" if contact[0] == "IDLE" else contact[2],
             "stage": contact[0], "logged": len(points), "last": last.callsign if last else "",
-            "cq": "\n".join(filter(None, (state, w.cq_panel.diagnostic.text(), *w._refusal_lines(session))))[:560],
+            "cq": "\n".join(filter(None, (trace, state, w.cq_panel.diagnostic.text(), *w._refusal_lines(session))))[:560],
             "control": self.allow.isChecked() and not w._preview,
             "decodes": list(w.mobile_decodes)[:32],
         }
@@ -336,6 +343,9 @@ class MobileDialog(ToolDialog):
     def dispatch(self, req: Request):
         data = self.snapshot()
         action, value = req.action, req.value
+        if action == "watch":
+            # Never grant a heartbeat or command context to a background notification reader.
+            return {k: data[k] for k in ("online", "armed", "safety", "spot", "logged", "last", "excluded", "pttUnknown")}
         if action == "state":
             return data
         if not data["control"]:

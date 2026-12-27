@@ -16,6 +16,7 @@ from wsjtx_autopilot.engine.models import (
 from wsjtx_autopilot.engine.parser import parse_ft8_message
 from wsjtx_autopilot.engine.progress import QsoProgressStage
 from wsjtx_autopilot.engine.state import QsoState
+from wsjtx_autopilot.tx_trace import TxTrace
 from wsjtx_autopilot.wsjtx.models import DecodePacket
 
 LOGGER = logging.getLogger(__name__)
@@ -42,7 +43,7 @@ class DecisionMixin:
         ):
             return False
         action = IntendedAction(ActionKind.RARE_REPLY, parsed.sender, "rare station local Decode", event.original, now)
-        outcome = self.control.execute(action, now)
+        outcome = self._send_traced(action, now)
         if outcome is ActionOutcome.SENT:
             self.history_event("sent", action.station, self.status.dial_frequency, self.status.mode or "FT8", now)
             self.engine.clear_candidates()
@@ -112,11 +113,17 @@ class DecisionMixin:
         LOGGER.info("[DIRECT] soft_blockers=[]")
         LOGGER.info("[DIRECT] rejected station=%s blocker=%s", parsed.sender, blocker)
 
+    def _send_traced(self, action, now):
+        outcome = self.control.execute(action, now)
+        reason = getattr(self.control, "last_rejection", "") if outcome == ActionOutcome.REJECTED_LOCAL else ""
+        self.tx_trace = TxTrace(now, action.station, self.status.instance_id, self.status.dial_frequency, outcome, reason or "")
+        return outcome
+
     def _execute_action(self, action: IntendedAction, now: datetime) -> None:
         if not self.engine.preflight_action(action):
             self.last_qso_notice = f"Reply skipped - {action.station} is already working another station"
             return
-        outcome = self.control.execute(action, now)
+        outcome = self._send_traced(action, now)
         LOGGER.info("[RUNTIME] control outcome=%s station=%s", outcome.name, action.station)
         self.engine.record_action_outcome(action, outcome, now)
         if outcome is ActionOutcome.SENT:

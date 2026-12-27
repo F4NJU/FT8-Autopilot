@@ -219,6 +219,8 @@ class ActivityPanelMixin:
         if snapshot.get("cq"):
             notice, audio = snapshot["cq"]
             summary += "  ·  " + self.language(notice, audio)
+        if snapshot.get("tx_wait"):
+            summary = self._tx_summary(snapshot) + "\n" + summary
         self.session_diagnostics.setText(summary)
         recent = snapshot.get("recent", ())
         if isinstance(recent, (tuple, list)):
@@ -228,6 +230,20 @@ class ActivityPanelMixin:
                 lines.append(station + sep + self.language(decision) if sep else self.language.message(station))
             rejected = self._refusal_lines(snapshot)
             self.session_diagnostic_log.setPlainText("\n".join(rejected + lines))
+
+    def _tx_summary(self, snapshot):
+        tr = self.language
+        modes = {"cq": "CQ", "mix": "MIX", "alternate": "Alterner CQ et réponses", "dx": "Chasse DX"}
+        parts = [tr(modes.get(snapshot.get("tx_mode"), "Réponses")), tr(snapshot.get("tx_wait", ""))]
+        if trace := snapshot.get("tx_trace"):
+            at, call, step, refusal, enabled, ptt = trace
+            parts.extend((f"{at} UTC · {call}", tr(step)))
+            if refusal:
+                parts.append(tr.reason(refusal))
+            elif enabled:
+                parts.append(tr("Enable Tx observé"))
+            parts.append(f"PTT {ptt}")
+        return " · ".join(parts)
 
     def _refusal_lines(self, snapshot):
         return [self.language("Station écartée · {} · {}", call or "—", self.language.reason(reason))
@@ -345,8 +361,8 @@ class ActivityPanelMixin:
         self.mobile_decodes.appendleft([
             values[0], row.snr, row.delta_frequency, row.message[:100], parsed.sender if parsed else "",
         ])
-        if parsed is not None:
-            self.hunt_panel.note_local_decode(parsed.sender, row.observed_at)
+        if parsed is not None and row.live_band:
+            self.hunt_panel.note_local_decode(parsed.sender, row.observed_at, row.live_band)
 
     def _handle_engine_event(self, event: EngineEvent) -> None:
         if event.kind is EngineEventKind.PENDING_DIRECT_ADDED:
@@ -407,6 +423,7 @@ class ActivityPanelMixin:
     def _show_connection(self, connected: bool) -> None:
         self.connection.setText(self.language("WSJT-X connecté" if connected else "WSJT-X hors ligne"))
         if not connected:
+            self.hunt_panel.clear_local()
             self._ap1_available = False
             if self._last_adaptive is not None:
                 self._last_adaptive = dict(self._last_adaptive, wsjtx_revision=None, ap1_available=False)
@@ -482,6 +499,7 @@ class ActivityPanelMixin:
 
     def _show_status(self, status: StatusView) -> None:
         if self.frequency.text() != status.frequency or self.mode.text() != status.mode:
+            self.hunt_panel.clear_local()
             self.decode_scale.clear()
             self.mobile_decodes.clear()
         self.frequency.setText(status.frequency)

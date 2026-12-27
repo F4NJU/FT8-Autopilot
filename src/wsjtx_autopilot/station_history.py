@@ -5,7 +5,7 @@ import logging
 import sqlite3
 from collections import Counter, defaultdict
 from dataclasses import dataclass
-from datetime import timedelta, timezone
+from datetime import datetime, timedelta, timezone
 
 from .engine.location import distance_and_bearing, grid_to_location
 from .logbooks import record
@@ -33,6 +33,7 @@ class Report:
     unique_calls: int
     modes: list
     efficiency: list
+    yield_by_band: list
 
 
 class StationHistory:
@@ -51,10 +52,16 @@ class StationHistory:
             CREATE TABLE IF NOT EXISTS replies(
                 station TEXT, session TEXT, utc TEXT, band TEXT, mode TEXT, call TEXT, success INTEGER DEFAULT 0);
             CREATE INDEX IF NOT EXISTS reply_time ON replies(station,utc);
+            CREATE TABLE IF NOT EXISTS cq_calls(
+                station TEXT, session TEXT, utc TEXT, band TEXT, answered INTEGER DEFAULT 0,
+                PRIMARY KEY(station,session,utc,band));
             CREATE TABLE IF NOT EXISTS reception(
                 station TEXT, session TEXT, utc TEXT, band TEXT, mode TEXT, heard INTEGER,
                 PRIMARY KEY(station,session,utc,band,mode));
         """)
+        if "abandoned" not in {row[1] for row in self.db.execute("PRAGMA table_info(replies)")}:
+            with self.db:
+                self.db.execute("ALTER TABLE replies ADD COLUMN abandoned INTEGER DEFAULT 0")
         self.last_reply = None
         self.minutes = defaultdict(set)
         self.flush_at = None
@@ -93,10 +100,29 @@ class StationHistory:
                             self._row(key, packet, BandResolver().resolve(packet.tx_frequency), self.session))
             self.cache_key = None
 
+    def cq_event(self, frequency, slot, answered=False):
+        band = BandResolver().resolve(frequency) if frequency else None
+        if not band or not slot:
+            return
+        key = self.station, self.session, stamp(datetime.fromtimestamp(slot, timezone.utc)), band
+        with self.db:
+            if answered:
+                self.db.execute("UPDATE cq_calls SET answered=1 WHERE station=? AND session=? AND utc=? AND band=?", key)
+            else:
+                self.db.execute("INSERT OR IGNORE INTO cq_calls(station,session,utc,band) VALUES(?,?,?,?)", key)
+
+    def abandon(self):
+        if self.last_reply:
+            with self.db:
+                self.db.execute("UPDATE replies SET abandoned=1 WHERE rowid=? AND session=? AND success=0",
+                                (self.last_reply[0], self.session))
+            self.last_reply = None
+
     def sent(self, call, frequency, mode, now):
         band = BandResolver().resolve(frequency) if frequency else None
         if not band:
             return
+        self.abandon()
         with self.db:
             row = self.db.execute("INSERT INTO replies(station,session,utc,band,mode,call) VALUES(?,?,?,?,?,?)",
                                   (self.station, self.session, stamp(now), band, mode, call.upper()))
@@ -104,7 +130,7 @@ class StationHistory:
             self.cache_key = None
 
     def disconnected(self):
-        self.last_reply = None
+        self.abandon()
 
     def completed(self, call, now, frequency=None, mode=None):
         if (self.last_reply and self.last_reply[1] == call.upper() and now is not None
@@ -140,6 +166,7 @@ class StationHistory:
 
     def close(self):
         try:
+            self.abandon()
             self.flush()
         finally:
             self.db.close()
@@ -245,7 +272,11 @@ class StationHistory:
                       for h in sorted(hours.keys() | hourly_attempts.keys())]
         by_band = [(b, bands[b], attempts[b], completed[b], band_dx[b])
                    for b in sorted(bands.keys() | attempts.keys(), key=lambda b: (-bands[b], b))]
+        cq = {band: (n, answered) for band, n, answered in self.db.execute(
+            "SELECT band,count(*),sum(answered) FROM cq_calls" + where + " GROUP BY band", params)}
+        lost = dict(self.db.execute("SELECT band,sum(abandoned) FROM replies" + where + " GROUP BY band", params))
+        yields = [(b, *cq.get(b, (0, 0)), completed[b], lost.get(b, 0)) for b in sorted(cq.keys() | attempts.keys())]
         return Report(sum(bands.values()), sum(attempts.values()), sum(completed.values()), longest, by_band,
                       countries.most_common(), sorted(hours.items()),
                       [(dt, b, count) for (dt, b), count in openings.most_common(12)],
-                      sorted(dates.items(), reverse=True), len(unique), by_mode, efficiency)
+                      sorted(dates.items(), reverse=True), len(unique), by_mode, efficiency, yields)

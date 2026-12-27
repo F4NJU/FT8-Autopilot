@@ -17,6 +17,7 @@ class ActivityRow:
     low_confidence: bool
     activity_tags: tuple[str, ...]
     cq_target: str
+    live_band: str = ""
 
     @classmethod
     def from_decode(cls, packet: DecodePacket, observed_at: datetime) -> "ActivityRow":

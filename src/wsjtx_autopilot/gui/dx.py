@@ -79,7 +79,9 @@ class DxPanel(QTabWidget):
         self.notice = self.log = self.notes = None
         self.state = "idle"
         self.online = False
-        self.cluster_online = False
+        self.cluster_online = None
+        self.cluster_success = None
+        self.specials_panel = specials
 
         watch = QWidget()
         layout = QVBoxLayout(watch)
@@ -238,6 +240,7 @@ class DxPanel(QTabWidget):
         self.render()
 
     def load(self, settings):
+        self.specials_panel.spot_age = settings.pskreporter_mqtt_spot_max_age_seconds
         self.targets.setText(settings.dx_targets)
         self.order.setCurrentIndex(max(0, self.order.findData(settings.dx_order)))
 
@@ -265,12 +268,15 @@ class DxPanel(QTabWidget):
         status = tr("Chasse en pause" if self.mode == "pause" else "Chasse inactive")
         if self.running:
             status = tr("En veille · PSK Reporter" if self.online else "Décodages locaux · MQTT hors ligne")
-            if self.cluster_online:
-                status += " · HamQTH"
+            if self.cluster_success:
+                elapsed = max(0, int((datetime.now(timezone.utc) - self.cluster_success).total_seconds()))
+                status += " · " + tr("HamQTH · {} s" if self.cluster_online and elapsed < 120 else "HamQTH · retard {} s", elapsed)
+            elif self.cluster_online is False:
+                status += " · " + tr("HamQTH indisponible")
             if self.notice:
                 kind, call, reason, stamp, *sources = self.notice
                 age = max(0, int((datetime.now(timezone.utc) - stamp).total_seconds()))
-                if kind == "listen":
+                if kind == "listen" and age <= self.specials_panel.spot_age + 60:
                     status = f"{call} · {tr(REASONS[reason])} · {sources[0] if sources else 'PSK Reporter'} · {age} s"
                 elif kind == "local" and age < 60:
                     status = tr("{} · {} · WSJT-X · {} s", call, tr(REASONS[reason]), age)

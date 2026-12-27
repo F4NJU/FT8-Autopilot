@@ -53,6 +53,7 @@ class ReportDialog(ToolDialog):
     requested = Signal(int)
     groups = {
         "bands": ("Bande", "QSO", "Réponses", "Abouties", "Réussite", "DX max. • km"),
+        "yield_by_band": ("Bande", "CQ émis", "Avec réponse", "Taux CQ", "QSO terminés", "Abandons"),
         "modes": ("Mode", "QSO", "Indicatifs", "Réponses", "Abouties", "Réussite"),
         "efficiency": ("Heure UTC", "QSO", "Réponses", "Abouties", "Réussite"),
         "countries": ("Pays / entité DXCC", "QSO"),
@@ -66,7 +67,7 @@ class ReportDialog(ToolDialog):
         self.period = periods(True)
         self.group = QComboBox()
         for label, key in (("Par bande", "bands"), ("Par mode", "modes"), ("Par heure", "efficiency"), ("Par pays", "countries"),
-                           ("Meilleures ouvertures", "openings"), ("Par jour", "days")):
+                           ("Meilleures ouvertures", "openings"), ("Par jour", "days"), ("Rendement CQ et QSO", "yield_by_band")):
             self.group.addItem(label, key)
         top = QHBoxLayout()
         top.addWidget(self.period)
@@ -75,6 +76,9 @@ class ReportDialog(ToolDialog):
         refresh = QPushButton("Actualiser")
         refresh.clicked.connect(self.load)
         top.addWidget(refresh)
+        simulation = QPushButton("Simulation")
+        simulation.clicked.connect(self.simulate)
+        top.addWidget(simulation)
         self.body.addLayout(top)
         layout = QHBoxLayout()
         self.cards = []
@@ -97,6 +101,15 @@ class ReportDialog(ToolDialog):
         self.group.currentIndexChanged.connect(self.render)
         self.language.changed.connect(self.render)
         self.load()
+
+    def simulate(self):
+        from .simulation import SimulationDialog
+
+        dialog = self.parent().findChild(SimulationDialog) or SimulationDialog(self.parent())
+        self.hide()
+        dialog.showNormal()
+        dialog.raise_()
+        dialog.activateWindow()
 
     def load(self):
         self.report = None
@@ -140,6 +153,9 @@ class ReportDialog(ToolDialog):
             if key == "bands":
                 band, n, tries, wins, distance = row
                 row = band, n, tries, wins, rate(wins, tries), distance or "—"
+            elif key == "yield_by_band":
+                band, cq, answers, completed, lost = row
+                row = band, cq, answers, rate(answers, cq), completed, lost
             elif key == "modes":
                 row = (*row, rate(row[-1], row[-2]))
             elif key == "efficiency":
@@ -152,11 +168,13 @@ class ReportDialog(ToolDialog):
                 cell = QTableWidgetItem(str(value))
                 cell.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
                 cell.setToolTip(str(value))
-                if j == len(row) - 1:
+                if j == (3 if key == "yield_by_band" else len(row) - 1):
                     cell.setForeground(QColor("#ccf866"))
                 self.table.setItem(i, j, cell)
         if not rows:
             text = "Aucune donnée sur cette période."
+        elif key == "yield_by_band":
+            text = "CQ confirmés par WSJT-X avec au moins un appel direct au créneau suivant. QSO et abandons sur les réponses envoyées."
         elif key == "openings":
             text = "Les 12 créneaux d’une heure avec le plus de QSO sur une même bande."
         elif key in ("efficiency", "modes"):

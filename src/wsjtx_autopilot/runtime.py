@@ -23,6 +23,7 @@ from wsjtx_autopilot.engine.dxcc import CtyDatResolver, FallbackDxccResolver, Pr
 from wsjtx_autopilot.engine.finalization import FinalizationTracker
 from wsjtx_autopilot.engine.location import StationLocatorCache, distance_and_bearing, grid_to_location
 from wsjtx_autopilot.engine.models import (
+    ActionOutcome,
     Candidate,
     CooldownKind,
     DecodeEvent,
@@ -58,6 +59,7 @@ from wsjtx_autopilot.runtime_support.models import (
 )
 from wsjtx_autopilot.runtime_support.swr import SwrRecovery, SwrRecoveryMixin
 from wsjtx_autopilot.runtime_support.watchdogs import _WATCHDOG_HALT_CONFIRM_TIMEOUT, WatchdogMixin
+from wsjtx_autopilot.tx_trace import TxTrace
 from wsjtx_autopilot.worked.bands import BandResolver
 from wsjtx_autopilot.worked.service import WorkedTodayService
 from wsjtx_autopilot.wsjtx.models import (
@@ -255,6 +257,8 @@ class AutopilotRuntime(
         self.last_hamlib_requested_power_watts: float | None = None
         self.last_qso_notice = ""
         self.session_diagnostics = SessionDiagnostics()
+        self.tx_trace = None
+        self.last_live_decode = None
         self.cq = CqCycle()
         self.engine.add_event_listener(self.note_engine_event)
         self._watchdog_halt_failed = False
@@ -409,6 +413,8 @@ class AutopilotRuntime(
 
     def wsjtx_disconnected(self) -> None:
         """Drop stale WSJT-X state while keeping learned profiles and SWR exclusions."""
+        self.last_live_decode = self.tx_trace = None
+        self.engine.dx.notice = None
         self.history_event("disconnected")
         self.cancel_swr_recovery()
         if isinstance(self.control, WsjtxUdpControl):
@@ -576,6 +582,7 @@ class AutopilotRuntime(
         if armed:
             self._session_was_armed = True
             if not was_armed:
+                self.tx_trace = None
                 if self.config.autocq_enabled:
                     self.cq.start_band(self._last_runtime_at or datetime.now(timezone.utc))
                 self.profile_arm_error = False
@@ -778,6 +785,9 @@ class AutopilotRuntime(
         elif isinstance(packet, StatusPacket):
             if (self.status.dial_frequency, self.status.mode, self.status.instance_id) != (
                     packet.dial_frequency, packet.mode, packet.header.instance_id):
+                self.last_live_decode = self.tx_trace = None
+                if self.engine.dx.notice and self.engine.dx.notice[0] == "local":
+                    self.engine.dx.notice = None
                 self._alc_low_run = (None, 0)
                 if self._hamlib_tx_active:
                     self._tx_dial = None
@@ -790,6 +800,8 @@ class AutopilotRuntime(
                     self.fail_safe_disarm("cq_context_changed", "cq_watchdog")
                     return None
                 self.cq.update_status(packet, now)
+            if self.tx_trace:
+                self.tx_trace.observe(packet, now)
             was_transmitting = self.status.transmitting
             if was_transmitting and not packet.transmitting:
                 self._rotation_rx_ready_at = now + timedelta(seconds=2)
@@ -943,6 +955,8 @@ class AutopilotRuntime(
             return None
         if self.cq.pending_slot:
             check = self.cq.check(now, self.config.local_callsign)
+            if check == "idle":
+                self.history_event("cq_event", self.status.dial_frequency, self.cq.last_tx_slot)
             if check == "fault":
                 self.arm_failure = "CQ non confirmé par AP1. Vérifie le poste avant de réarmer."
                 self.fail_safe_disarm("cq_unconfirmed", "cq_watchdog")
@@ -1124,7 +1138,10 @@ class AutopilotRuntime(
         if callable(read_dial) and read_dial() != status.dial_frequency:
             self._stop_off_primary()
             return
-        if not self.control.send_cq_once(self.status.instance_id, status.dial_frequency, audio, slot, now):
+        sent = self.control.send_cq_once(self.status.instance_id, status.dial_frequency, audio, slot, now)
+        self.tx_trace = TxTrace(now, "CQ", self.status.instance_id, status.dial_frequency,
+                                ActionOutcome.SENT if sent else ActionOutcome.FAILED)
+        if not sent:
             self.arm_failure = "CQ non confirmé par AP1. Vérifie le poste avant de réarmer."
             self.fail_safe_disarm("cq_send_failed", "cq_once")
             return
@@ -1180,6 +1197,8 @@ class AutopilotRuntime(
                 packet.message,
             )
             return None
+        if packet.header.instance_id == self.status.instance_id and self.status.mode == mode:
+            self.last_live_decode = now
         parsed = parse_ft8_message(packet.message)
         if parsed is None:
             LOGGER.info("[ENGINE] type=ignored reason=ambiguous/free-text text=%s", packet.message)
@@ -1445,6 +1464,8 @@ class AutopilotRuntime(
             return None
         answering = (direct_to_local and mode == "FT8" and packet.header.instance_id == self.status.instance_id
                      and self.cq.is_reply_period(packet, now))
+        if answering and packet.is_new and not packet.low_confidence and not packet.off_air:
+            self.history_event("cq_event", self.status.dial_frequency, self.cq.last_tx_slot, True)
         candidate = self.engine.observe(event, now, answering_cq=answering)
         if (candidate and direct_to_local and self.cq.attempts and mode == "FT8"
                 and packet.header.instance_id == self.status.instance_id):

@@ -687,6 +687,8 @@ class BackendWorker(QObject):
             return
         try:
             if self._connected:
+                if not self._runtime._qso_in_progress():
+                    self._runtime.history_event("abandon")
                 self._runtime.history_event("tick", now, self._runtime.status)
             self._publish_runtime_state(received, now)
         except Exception as exc:
@@ -713,7 +715,14 @@ class BackendWorker(QObject):
         if received is not None:
             packet = received.packet
             if isinstance(packet, DecodePacket):
-                self.activity_received.emit(ActivityRow.from_decode(packet, now))
+                row = ActivityRow.from_decode(packet, now)
+                status = self._runtime.status
+                if (packet.is_new and not packet.low_confidence and not packet.off_air and status.dial_frequency
+                        and packet.header.instance_id == status.instance_id and status.mode == "FT8"
+                        and self._runtime._automation_mode(packet.mode) == "FT8"
+                        and not self._runtime._band_transition_pending()):
+                    row = replace(row, live_band=BandResolver().resolve(status.dial_frequency) or "")
+                self.activity_received.emit(row)
             if isinstance(packet, QsoLoggedPacket):
                 band = BandResolver().resolve(packet.tx_frequency) or "—"
                 self.session_qso_logged.emit(SessionQsoMapPoint.from_qso_logged(packet, band))
