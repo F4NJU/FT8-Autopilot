@@ -1,15 +1,15 @@
 # FT8 AutoPilot changelog
 
-## Unreleased
+## [v1.0.39](https://github.com/F4NJU/FT8-Autopilot/releases/tag/v1.0.39) — December 27, 2026
 
-### Keyless DX Hunt · v1.0.39
+### Keyless DX Hunt
 
 - The public afu.tools calendar is matched against FT8 spots from HamQTH and PSK Reporter. An existing key remains optional for additional history.
 - Mixed hunting checks HamQTH about once a minute. Duplicate reports are merged and the source is shown while listening. Band permissions, safety checks and the local decode requirement still apply.
 - Other sources continue if a feed fails. History is never replayed as a new spot.
 - Station checks remain pending for following a target after a QSO and resuming rotation when no local decode arrives.
 
-### CQ, diagnostics and AP1 companion · v1.0.39
+### CQ, diagnostics and AP1 companion
 
 - Automatic CQ search evaluates even and odd periods separately. Minimum clearance remains 90 Hz on the TX sequence and 150 Hz on both sequences for fixed TX DF.
 - Two minutes without a usable tone can advance an enabled rotation. Missing decodes alone cannot trigger an early move.
@@ -17,12 +17,12 @@
 - Startup checks the WSJT-X path and bundled AP1 executable. On a warning, **Use bundled version** prepares the next startup without closing any programs.
 - Station checks remain pending on a crowded band, on the phone and with an older WSJT-X instance in receive mode.
 
-### Windows arming · v1.0.39
+### Windows arming
 
 - Arm now follows the visible tab and names the mode before confirmation. Replies exits CQ, DX Hunt starts or resumes hunting, and CQ uses the selected submode.
 - Browsing tabs during a QSO keeps the active mode. Changing CQ settings preserves SWR exclusions without restarting the engine. Android still uses Traffic for remote arming.
 
-### Android band controls and SWR checks · v1.0.39
+### Android band controls and SWR checks
 
 - Change FT8 bands without arming, edit both ordered rotation lists and scheduled dwell time while retaining UTC windows and SWR exclusions.
 - Adjust reply filters, prioritize decoded callers or ignore them temporarily.

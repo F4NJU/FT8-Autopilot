@@ -1,15 +1,15 @@
 # Changelog de FT8 AutoPilot
 
-## À paraître
+## [v1.0.39](https://github.com/F4NJU/FT8-Autopilot/releases/tag/v1.0.39) — 27 décembre 2026
 
-### Chasse DX sans clé · v1.0.39
+### Chasse DX sans clé
 
 - Le calendrier public afu.tools est croisé avec les spots FT8 HamQTH et PSK Reporter. Une clé existante reste facultative pour l’historique.
 - La chasse mixte vérifie HamQTH environ chaque minute. Les doublons sont regroupés et la source du signalement apparaît pendant l’écoute. Les bandes autorisées, les protections et l’exigence d’un décodage local sont conservées.
 - En cas de panne, les autres sources continuent de fonctionner. Le cache ne sert pas de nouveau spot.
 - À vérifier en station, le suivi d’une cible sur une autre bande après un QSO et le retour à la rotation sans décodage.
 
-### CQ, diagnostics et compagnon AP1 · v1.0.39
+### CQ, diagnostics et compagnon AP1
 
 - En recherche automatique, les périodes paires et impaires sont analysées séparément. La marge minimale reste de 90 Hz sur la séquence TX et de 150 Hz sur les deux en TX DF fixe.
 - Deux minutes sans TX DF utilisable peuvent avancer la rotation si elle est active. Une bande sans décodages suffisants ne déclenche pas ce départ anticipé.
@@ -17,12 +17,12 @@
 - Le lancement vérifie le chemin de WSJT-X et la copie AP1 fournie. En cas d’alerte, **Utiliser la version intégrée** prépare le prochain démarrage sans fermer de programme.
 - À vérifier en station sur bande chargée, sur le téléphone et avec une ancienne instance WSJT-X en réception.
 
-### Armement sur PC · v1.0.39
+### Armement sur PC
 
 - Le bouton Armer suit l’onglet affiché et indique le mode avant confirmation. Réponses quitte le CQ, Chasse DX lance ou reprend la chasse et CQ utilise le sous-mode sélectionné.
 - Consulter les onglets pendant un QSO conserve le mode actif. Les réglages CQ ne redémarrent plus le moteur et préservent les exclusions ROS. Sur Android, Trafic conserve la main sur les armements à distance.
 
-### Bandes et contrôle ROS depuis Android · v1.0.39
+### Bandes et contrôle ROS depuis Android
 
 - Changement de bande FT8 sans armement, choix et ordre des deux listes de rotation, durée programmée et conservation des créneaux UTC et exclusions ROS.
 - Filtres de réponse, priorité et mise à l’écart temporaire des stations décodées.

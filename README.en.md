@@ -6,21 +6,21 @@
 
 [**Download the Windows installer**](https://github.com/F4NJU/FT8-Autopilot/releases/latest/download/FT8-AutoPilot-Setup.exe) · [Download the Android APK](https://github.com/F4NJU/FT8-Autopilot/releases/latest/download/FT8-AutoPilot-Android.apk) · [Latest release and SHA-256 checksum](https://github.com/F4NJU/FT8-Autopilot/releases/latest) · [Changelog](CHANGELOG.en.md)
 
-The bundled engine is an unofficial fork of WSJT-X Improved PLUS. [Download the modified AP1-CQ1-R1 source code](https://github.com/F4NJU/FT8-Autopilot/releases/download/v1.0.38/AP1-CQ1-source.zip) · [Credits and licenses](docs/THIRD_PARTY.md)
+The bundled engine is an unofficial fork of WSJT-X Improved PLUS. [Download the modified AP1-CQ1-R1 source code](https://github.com/F4NJU/FT8-Autopilot/releases/download/v1.0.39/AP1-CQ1-source.zip) · [Credits and licenses](docs/THIRD_PARTY.md)
 
 [Quick overview](#quick-overview) · [Quick start](#quick-start) · [Full overview](#full-overview) · [Full guide](#full-guide)
 
 ## Quick overview
 
-**In development · v1.0.39** · Android adds receive-only band changes, custom rotation and SWR checks. These controls require v1.0.39 on both phone and PC. On Windows, **Arm** uses the visible tab. CQ compares even and odd sequences. Waiting diagnostics are available on Windows and Android. DX Hunt works without an afu.tools key.
+**New in v1.0.39** · Android adds receive-only band changes, custom rotation and SWR checks. These controls require v1.0.39 on both phone and PC. On Windows, **Arm** uses the visible tab. CQ compares even and odd sequences. Waiting diagnostics are available on Windows and Android. DX Hunt works without an afu.tools key.
 
-**Android · [v1.0.38 WIP](https://github.com/F4NJU/FT8-Autopilot/releases/tag/v1.0.38)** · Monitor and control FT8 AutoPilot from your phone. The Windows PC stays connected to the radio. [Set up remote control](#android-remote-control).
+**Android · [v1.0.39 WIP](https://github.com/F4NJU/FT8-Autopilot/releases/tag/v1.0.39)** · Monitor and control FT8 AutoPilot from your phone. The Windows PC stays connected to the radio. [Set up remote control](#android-remote-control).
 
 FT8 AutoPilot selects stations to reply to from the messages WSJT-X decodes and follows each QSO through the final exchange. You set the priorities, choose the bands and decide when automatic replies can begin.
 
 In FT8, you can select a starting band from the main window. Stay on that band, let AutoPilot switch bands based on activity, or hunt for specific stations. Online logbooks and DX services are optional.
 
-**Windows update** · Finish the QSO, disarm and click **Update** at the top of the window. Version 1.0.38 also shows the connected engine revision and flags any difference from AP1-CQ1-R1.
+**Windows update** · Finish the QSO, disarm and click **Update** at the top of the window. In v1.0.39, if you see an AP1 warning, select **Use bundled version**, close WSJT-X while receiving and restart AutoPilot.
 
 **Experimental automatic CQ** · Off by default. CQ, MIX and alternate modes use primary FT8 frequencies only. Version 1.0.36 includes WSJT-X AP1-CQ1-R1. From v1.0.37, AutoPilot shows the connected AP1 revision in the top panel.
 
@@ -101,7 +101,7 @@ The first time AutoPilot starts the bundled engine, it copies your existing WSJT
 
 In **Preferences → Station → WSJT-X startup**, leave **Application** blank to use the bundled AP1 engine. To start WSJT-X yourself, clear **Start WSJT-X minimized with AutoPilot**. Check that the intended instance sends its decodes to the selected UDP port.
 
-**AP1 recovery · upcoming v1.0.39.** Before automatic startup, AutoPilot checks the path, recognizes the catalogued legacy AP1 executable and verifies the bundled build against its expected checksum. Other custom builds remain supported. The top panel confirms the connected revision. If a warning appears, finish the QSO and disarm. In RX, click **Use bundled version** (**Bundled AP1** on small screens) and confirm. Close WSJT-X yourself, restart AutoPilot and check the green indicator. The button saves the choice without closing the running instance. Reinstall AutoPilot if the bundled copy is missing or modified.
+**AP1 recovery · v1.0.39.** Before automatic startup, AutoPilot checks the path, recognizes the catalogued legacy AP1 executable and verifies the bundled build against its expected checksum. Other custom builds remain supported. The top panel confirms the connected revision. If a warning appears, finish the QSO and disarm. In RX, click **Use bundled version** (**Bundled AP1** on small screens) and confirm. Close WSJT-X yourself, restart AutoPilot and check the green indicator. The button saves the choice without closing the running instance. Reinstall AutoPilot if the bundled copy is missing or modified.
 
 ### Choosing who to work
 
@@ -155,7 +155,7 @@ Use [AP1-CQ1](docs/AP1-CQ1.md) locally in standard FT8 mode with the correct cal
 
 The TX DF stays between 500 and 2,500 Hz. For the first CQ, AutoPilot keeps the current setting if it is **at least 150 Hz** from every decoded signal. A fixed TX DF always requires this clearance. If clearance is insufficient and **Find a clear audio frequency for CQ** is enabled, AutoPilot picks the point farthest from the signals, with **at least 90 Hz** of clearance. It then keeps the previous CQ tone as long as those 90 Hz remain available, even across a parity change. Uncertain or late decodes can rule out a frequency.
 
-**Search by parity · upcoming v1.0.39.** AutoPilot prefers a gap clear on both sequences. If the best even clearance is below 150 Hz, a larger usable odd gap can delay the first CQ by 15 s. When no common gap qualifies, the 90 Hz minimum applies to the transmit sequence. An opposite-period signal can therefore appear at the same spot on the waterfall. Uncertain, partial or late decodes block both sequences. AutoPilot checks again before transmitting. Fixed TX DF still requires 150 Hz on both sequences.
+**Search by parity · v1.0.39.** AutoPilot prefers a gap clear on both sequences. If the best even clearance is below 150 Hz, a larger usable odd gap can delay the first CQ by 15 s. When no common gap qualifies, the 90 Hz minimum applies to the transmit sequence. An opposite-period signal can therefore appear at the same spot on the waterfall. Uncertain, partial or late decodes block both sequences. AutoPilot checks again before transmitting. Fixed TX DF still requires 150 Hz on both sequences.
 
 If no suitable tone is available, CQ waits. In v1.0.39, two minutes of failed clearance checks with sufficient decodes can trigger a move to the next eligible band if rotation is enabled. UTC windows, SWR exclusions, receive checks and primary frequencies still apply. Without an eligible alternative, CQ keeps listening. Missing decodes alone cannot trigger this shortcut. The display indicates whether the fixed TX DF is busy or the search found no tone with 90 Hz of clearance. The log records waits and frequency choices. Keep an eye on the waterfall because AutoPilot only sees decodes from WSJT-X. Failure to confirm TX or the return to RX triggers a safety stop.
 
@@ -202,7 +202,7 @@ Direct calls still take priority. AutoPilot waits for the current QSO to end bef
 
 To identify countries, AutoPilot uses the `cty.dat` file selected under **Log and tools → Logbook**, if available, together with a built-in prefix list.
 
-**DX Hunt sources · upcoming v1.0.39.** The PC can run without a spotting account or API key. Missing DXCC priorities still use your Wavelog logbook.
+**DX Hunt sources · v1.0.39.** The PC can run without a spotting account or API key. Missing DXCC priorities still use your Wavelog logbook.
 
 | Source | How it is used |
 | --- | --- |
@@ -263,7 +263,7 @@ Set the radio, CAT port and baud rate under **Preferences → Radio**. Audio con
 
 The app checks for updates at launch and also offers a manual check. Disarm and confirm the download. The app checks SHA-256, package name, version and signing identity before offering installation. Android may ask you to allow this source and confirm installation.
 
-#### Phone band controls and SWR checks · v1.0.39 in development
+#### Phone band controls and SWR checks · v1.0.39
 
 - **Bands** offers primary FT8 dials. Disarm, wait for RX and confirm the destination. The PC uses CAT if available or local AP1 otherwise. Wait for dial confirmation. This does not start tuning or arm the station. Excluded bands stay blocked.
 - **Rotation** lets you choose Manual, Activity, Schedule or Both. Tap bands in the desired order for each list and set scheduled dwell time in minutes. Select at least one band for each active list. Amber UTC windows are locked on the phone and edited on the PC. Save while disarmed. SWR exclusions are preserved.

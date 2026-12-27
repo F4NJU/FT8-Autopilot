@@ -6,21 +6,21 @@
 
 [**Télécharger l’installateur Windows**](https://github.com/F4NJU/FT8-Autopilot/releases/latest/download/FT8-AutoPilot-Setup.exe) · [Télécharger l’APK Android](https://github.com/F4NJU/FT8-Autopilot/releases/latest/download/FT8-AutoPilot-Android.apk) · [Dernière release et somme SHA-256](https://github.com/F4NJU/FT8-Autopilot/releases/latest) · [Changelog](CHANGELOG.md)
 
-Le moteur intégré est un fork non officiel de WSJT-X Improved PLUS. [Télécharger les sources modifiées AP1-CQ1-R1](https://github.com/F4NJU/FT8-Autopilot/releases/download/v1.0.38/AP1-CQ1-source.zip) · [Crédits et licences](docs/THIRD_PARTY.md)
+Le moteur intégré est un fork non officiel de WSJT-X Improved PLUS. [Télécharger les sources modifiées AP1-CQ1-R1](https://github.com/F4NJU/FT8-Autopilot/releases/download/v1.0.39/AP1-CQ1-source.zip) · [Crédits et licences](docs/THIRD_PARTY.md)
 
 [Présentation rapide](#présentation-rapide) · [Guide rapide](#guide-rapide) · [Présentation complète](#présentation-complète) · [Guide complet](#guide-complet)
 
 ## Présentation rapide
 
-**En préparation · v1.0.39** · Le pilotage Android ajoute le changement de bande en réception, la rotation personnalisée et le contrôle ROS. Ces commandes nécessitent la v1.0.39 sur le téléphone et le PC. Sur PC, **Armer** suit l’onglet affiché. Le CQ compare les séquences paires et impaires. Les diagnostics d’attente sont visibles sur PC et Android. La chasse DX fonctionne sans clé afu.tools.
+**Nouveautés de la v1.0.39** · Le pilotage Android ajoute le changement de bande en réception, la rotation personnalisée et le contrôle ROS. Ces commandes nécessitent la v1.0.39 sur le téléphone et le PC. Sur PC, **Armer** suit l’onglet affiché. Le CQ compare les séquences paires et impaires. Les diagnostics d’attente sont visibles sur PC et Android. La chasse DX fonctionne sans clé afu.tools.
 
-**Android · [v1.0.38 WIP](https://github.com/F4NJU/FT8-Autopilot/releases/tag/v1.0.38)** · Le téléphone peut surveiller et piloter FT8 AutoPilot sur le PC. Le PC reste connecté au poste. [Configurer la liaison](#pilotage-android).
+**Android · [v1.0.39 WIP](https://github.com/F4NJU/FT8-Autopilot/releases/tag/v1.0.39)** · Le téléphone peut surveiller et piloter FT8 AutoPilot sur le PC. Le PC reste connecté au poste. [Configurer la liaison](#pilotage-android).
 
 FT8 AutoPilot choisit à qui répondre parmi les stations décodées par WSJT-X et suit chaque QSO jusqu’au message final. Vous définissez les priorités, les bandes autorisées et le moment où les réponses automatiques peuvent commencer.
 
 En FT8, choisissez la bande de départ dès l’écran principal. Vous pouvez ensuite rester sur cette bande, laisser AutoPilot changer de bande selon l’activité ou rechercher des stations précises. Les carnets en ligne et les services DX sont facultatifs.
 
-**Mise à jour Windows** · Terminez le QSO, désarmez puis cliquez sur **MAJ** en haut de la fenêtre. La v1.0.38 affiche aussi la révision du moteur connecté et signale toute différence avec AP1-CQ1-R1.
+**Mise à jour Windows** · Terminez le QSO, désarmez puis cliquez sur **MAJ** en haut de la fenêtre. En v1.0.39, en cas d’alerte AP1, choisissez **Utiliser la version intégrée** et relancez AutoPilot après avoir fermé WSJT-X en réception.
 
 **CQ automatique expérimental** · Désactivé par défaut. Les modes CQ, MIX et alternance utilisent uniquement les fréquences principales FT8. La v1.0.36 inclut WSJT-X AP1-CQ1-R1. Depuis la v1.0.37, AutoPilot affiche la révision AP1 connectée dans le bandeau.
 
@@ -101,7 +101,7 @@ Au premier lancement intégré, AutoPilot copie les réglages WSJT-X existants d
 
 Dans **Préférences → Station → Démarrage de WSJT-X**, laissez **Programme** vide pour utiliser AP1 intégré. Pour gérer vous-même le lancement, décochez **Lancer WSJT-X réduit avec AutoPilot**. Vérifiez ensuite que la bonne instance envoie ses décodages au port UDP choisi.
 
-**Récupération AP1 · v1.0.39 en préparation.** Avant le lancement automatique, AutoPilot vérifie le chemin, reconnaît l’ancienne copie AP1 répertoriée et contrôle l’empreinte de la version fournie. Une autre compilation personnalisée reste possible. L’indicateur du bandeau confirme la révision réellement connectée. En cas d’alerte, terminez le QSO et désarmez. En RX, cliquez sur **Utiliser la version intégrée** (**AP1 intégré** sur petit écran) et confirmez. Fermez WSJT-X vous-même, relancez AutoPilot et vérifiez le voyant vert. Le bouton mémorise ce choix sans fermer l’instance active. Si la copie intégrée est absente ou modifiée, réinstallez AutoPilot.
+**Récupération AP1 · v1.0.39.** Avant le lancement automatique, AutoPilot vérifie le chemin, reconnaît l’ancienne copie AP1 répertoriée et contrôle l’empreinte de la version fournie. Une autre compilation personnalisée reste possible. L’indicateur du bandeau confirme la révision réellement connectée. En cas d’alerte, terminez le QSO et désarmez. En RX, cliquez sur **Utiliser la version intégrée** (**AP1 intégré** sur petit écran) et confirmez. Fermez WSJT-X vous-même, relancez AutoPilot et vérifiez le voyant vert. Le bouton mémorise ce choix sans fermer l’instance active. Si la copie intégrée est absente ou modifiée, réinstallez AutoPilot.
 
 ### Choix des correspondants
 
@@ -155,7 +155,7 @@ Il faut le [compagnon AP1-CQ1](docs/AP1-CQ1.md) sur ce PC, en FT8 standard, avec
 
 Le TX DF reste entre 500 et 2 500 Hz. Pour le premier CQ, AutoPilot garde le réglage actuel à partir de **150 Hz** d’écart avec chaque signal décodé. Cette marge reste obligatoire en fréquence fixe. Si **Chercher une fréquence audio libre pour le CQ** est activé et que la marge manque, AutoPilot choisit le point le plus éloigné des signaux, à **90 Hz au minimum**. Il garde ensuite le TX DF du dernier CQ tant que ces 90 Hz sont disponibles, même après un changement de parité. Un décodage incertain ou tardif peut bloquer un emplacement.
 
-**Recherche par parité · v1.0.39 en préparation.** La recherche privilégie un espace commun. Au départ, si la meilleure marge paire est inférieure à 150 Hz, une marge impaire supérieure et exploitable peut faire décaler le premier CQ de 15 s. Si aucun espace commun ne convient, les 90 Hz sont vérifiés sur la séquence d’émission. Un signal de l’autre séquence peut donc être au même endroit sur le waterfall. Les décodages incertains, partiels ou tardifs bloquent les deux séquences. Avant d’émettre, AutoPilot refait le contrôle. Le TX DF fixe conserve 150 Hz sur les deux séquences.
+**Recherche par parité · v1.0.39.** La recherche privilégie un espace commun. Au départ, si la meilleure marge paire est inférieure à 150 Hz, une marge impaire supérieure et exploitable peut faire décaler le premier CQ de 15 s. Si aucun espace commun ne convient, les 90 Hz sont vérifiés sur la séquence d’émission. Un signal de l’autre séquence peut donc être au même endroit sur le waterfall. Les décodages incertains, partiels ou tardifs bloquent les deux séquences. Avant d’émettre, AutoPilot refait le contrôle. Le TX DF fixe conserve 150 Hz sur les deux séquences.
 
 Si aucun emplacement ne convient, le CQ attend. En v1.0.39, après deux minutes de contrôles infructueux avec des décodages suffisants, il peut passer à la prochaine bande autorisée si la rotation est active. Les horaires UTC, exclusions ROS, contrôles RX et fréquences principales restent en vigueur. Sans autre bande autorisée, il reste en écoute. Une absence de décodages ne déclenche pas ce raccourci. L’écran indique si le TX DF fixe est occupé ou si la recherche ne trouve pas les 90 Hz requis. Le journal détaille l’attente et les choix de fréquence. Surveillez le waterfall, car AutoPilot ne voit que les décodages transmis par WSJT-X. Un CQ sans confirmation d’émission ou de retour en réception provoque un arrêt de sécurité.
 
@@ -202,7 +202,7 @@ Les appels directs restent prioritaires. AutoPilot attend la fin du QSO avant de
 
 Pour identifier les pays, AutoPilot utilise le fichier `cty.dat` de **Journal et outils → Carnet de trafic** si vous en avez choisi un, avec une liste de préfixes intégrée en complément.
 
-**Sources de la chasse DX · v1.0.39 en préparation.** Le PC peut fonctionner sans compte de spots ni clé API. La priorité aux DXCC manquants continue d’utiliser votre carnet Wavelog.
+**Sources de la chasse DX · v1.0.39.** Le PC peut fonctionner sans compte de spots ni clé API. La priorité aux DXCC manquants continue d’utiliser votre carnet Wavelog.
 
 | Source | Utilisation |
 | --- | --- |
@@ -263,7 +263,7 @@ Configurez le poste, le port CAT et le débit dans **Préférences → Radio**. 
 
 L’appli recherche une mise à jour au démarrage et propose aussi un contrôle manuel. Une fois désarmé, confirmez le téléchargement. L’appli vérifie le SHA-256, le nom du paquet, la version et la signature avant de proposer l’installation. Android peut demander d’autoriser cette source et de confirmer l’installation.
 
-#### Bandes et contrôle ROS depuis le téléphone · v1.0.39 en préparation
+#### Bandes et contrôle ROS depuis le téléphone · v1.0.39
 
 - **Bandes** propose les fréquences principales FT8. Désarmez, attendez RX et confirmez la destination. Le PC commande la fréquence par CAT si disponible, sinon par AP1 local. Attendez la confirmation du cadran. Aucun accord ni armement automatique. Les bandes exclues restent bloquées.
 - **Rotation** permet de choisir Manuel, Activité, Horaires ou Les deux. Touchez les bandes dans l’ordre souhaité pour chaque liste et indiquez la durée programmée en minutes. Une liste active doit contenir au moins une bande. Les créneaux UTC en orange restent verrouillés sur le téléphone et se modifient sur le PC. Enregistrez désarmé. Les exclusions ROS restent en place.
