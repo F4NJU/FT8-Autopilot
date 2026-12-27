@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import math
 import statistics
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 
 from wsjtx_autopilot.ftx1 import MAX_ATT_DEVIATION
@@ -21,6 +22,33 @@ from wsjtx_autopilot.worked.bands import BandResolver
 
 LOGGER = logging.getLogger(__name__)
 _SWR_TUNE_MIN_RF_WATTS = 0.25
+
+
+@dataclass
+class AlcRecovery:
+    """A protective AP1 correction, never an arbitrary change of the audio slider."""
+
+    dial: int
+    mode: str
+    power: float
+    reference: int
+    expected: int
+    confirmed: bool = False
+    stable: int = 0
+
+
+def _settled_after_cut(samples, ceiling):
+    """Allow only a brief declining onset when saving a *lower* drive setting."""
+    if max(samples) <= ceiling:
+        return True
+    # At most the first three readings and at most one fifth of the period.
+    # This never permits a gain increase or suppresses an ALC warning.
+    if max(samples) >= 0.5:
+        return False
+    start = next((i for i, level in enumerate(samples) if level <= ceiling), len(samples))
+    return (0 < start <= min(3, len(samples) // 5)
+            and all(a >= b for a, b in zip(samples[:start], samples[1:start + 1]))
+            and max(samples[start:]) <= ceiling)
 
 
 class HamlibMetersMixin:
@@ -58,6 +86,7 @@ class HamlibMetersMixin:
             self._hamlib_drive_samples.clear()
             self._tx_ptt.clear()
             self._tx_initial_att = self.current_tx_audio_attenuation
+            self._recovery_samples = 0
             if self._drive_trial:
                 self._drive_trial.samples.clear()
             self._next_ptt_sample = self._hamlib_next_meter_at
@@ -93,9 +122,12 @@ class HamlibMetersMixin:
         if (self._tx_dial and rf_valid_for_swr and math.isfinite(float(power)) and swr is not None
                 and math.isfinite(float(swr)) and float(swr) >= 1 and self.last_hamlib_swr_protection == "numeric"):
             self._tx_readings.append((now, float(swr), float(power)))
-            if (self._drive_trial and float(swr) < self.config.ftx1_swr_limit and float(power) >= 1
+            if (float(swr) < self.config.ftx1_swr_limit and float(power) >= 1
                     and alc is not None and math.isfinite(float(alc)) and 0 <= float(alc) <= 1):
-                self._drive_trial.samples.append((float(power), float(alc)))
+                if self._alc_recovery:
+                    self._recovery_samples += 1
+                if self._drive_trial:
+                    self._drive_trial.samples.append((float(power), float(alc)))
         if (
             self.config.ftx1_swr_protection_enabled
             and rf_valid_for_swr
@@ -122,6 +154,13 @@ class HamlibMetersMixin:
                 trace.ptt = "ON" if True in self._tx_ptt else "OFF" if self._tx_ptt.count(False) >= 2 else "—"
 
     def _finish_hamlib_alc_period(self) -> None:
+        recovery = self._alc_recovery
+        if recovery:
+            stable, recovery.stable = recovery.stable, 0
+            if (self._tx_dial != recovery.dial or self.status.mode != recovery.mode
+                    or self.last_hamlib_requested_power_watts != recovery.power
+                    or self._tx_initial_att != recovery.expected or not recovery.confirmed):
+                recovery = self._alc_recovery = None
         previous_key, previous_count = self._alc_low_run
         self._alc_low_run = (None, 0)
         readings, self._hamlib_drive_samples = self._hamlib_drive_samples, []
@@ -191,6 +230,23 @@ class HamlibMetersMixin:
         near = power_ratio is not None and 0.75 <= power_ratio <= 1.10
         adjustment = 1 if near else step
         context = (band, self.status.mode, requested_power)
+        profile = drive.profiles.get(band)
+        reference = profile.validated_attenuation if profile else None
+        if recovery and (reference != recovery.reference or current != recovery.expected
+                         or drive.anomalous(band, profile.tx_audio_attenuation)):
+            recovery = self._alc_recovery = None
+        # A large cut may be re-learned only with corroborated RF measurements.
+        # Missing evidence must never prevent an immediate protective reduction.
+        reliable = bool(
+            recovery and self.ap1_controls_available and not self.ptt_unconfirmed
+            and True in self._tx_ptt and False not in self._tx_ptt
+            and self.last_tx_measurement and self.last_tx_measurement[1] == self._tx_dial
+            and self._recovery_samples == len(valid) and len(valid) >= 3
+            and not self._band_transition_pending() and band not in self._swr_excluded_bands
+            and not self.status.transmitting and measured <= self.config.ftx1_alc_maximum
+            and all(p is not None and math.isfinite(p) and p >= 0 and a is not None
+                    and math.isfinite(a) and 0 <= a <= 1 for p, a in readings)
+        )
         if sustained_high_alc(samples, ceiling):
             saturated = sustained_saturation(samples)
             reduction = adjustment if measured < 0.5 else step
@@ -209,10 +265,22 @@ class HamlibMetersMixin:
             # Save a proven level, not a trial increase. A single marginal wattmeter
             # sample should not discard a clean period with a majority in range.
             in_range = sum(POWER_LOW <= power / requested_power <= POWER_HIGH for power in power_samples)
-            if (len(valid) >= 3 and in_range * 2 > len(valid) and max(samples) <= ceiling
-                    and measured <= self.config.ftx1_alc_maximum and not self.last_tx_diagnosis.warning
-                    and not drive.anomalous(band, current)):
-                drive.update_profile_attenuation(band, current, validated=True)
+            if recovery:
+                can_save = reliable and _settled_after_cut(samples, ceiling)
+            else:
+                can_save = (max(samples) <= ceiling and measured <= self.config.ftx1_alc_maximum
+                            and not self.last_tx_diagnosis.warning and not drive.anomalous(band, current))
+            if len(valid) >= 3 and in_range * 2 > len(valid) and can_save:
+                if recovery:
+                    recovery.stable = stable + 1
+                    LOGGER.info("[DRIVE] Revalidating %s ATT=%d stable=%d/3", band, current, recovery.stable)
+                    if recovery.stable < 3:
+                        return
+                    if not drive.confirm_protective_cut(band, recovery.reference, current):
+                        return
+                    self._alc_recovery = None
+                else:
+                    drive.update_profile_attenuation(band, current, validated=True)
                 if trial:
                     self._drive_trial = None
                     LOGGER.info("[DRIVE] Validated automatic profile %s ATT=%d", band, current)
@@ -230,10 +298,17 @@ class HamlibMetersMixin:
             # Do not let a low sample at a different dial, power or attenuation
             # contribute to this run. Every earlier return has already reset it.
             key = (self._tx_dial, self.status.mode, requested_power, current)
-            requested = max(0, current - adjustment)
+            if recovery:
+                # After a confirmed cut only recover one tenth of a dB at a time,
+                # never reaching the level that caused the overload.
+                if not reliable or sum(w / requested_power < POWER_LOW for w in power_samples) * 2 <= len(valid):
+                    return
+                requested = max(current - 1, recovery.reference + 1, profile.tx_audio_attenuation + 1)
+            else:
+                requested = max(0, current - adjustment)
             if requested >= current:
                 return
-            if drive.unsafe_increase(band, current, requested):
+            if not recovery and drive.unsafe_increase(band, current, requested):
                 self._blocked_alc_band = band
                 LOGGER.warning("[HAMLIB] Drive increase blocked by validated %s profile", band)
                 return
@@ -281,7 +356,14 @@ class HamlibMetersMixin:
         )
         # Persist protective cuts on ACK. A gain increase must first prove itself on air.
         if self.set_tx_audio_attenuation_confirmed(requested):
-            self._pending_alc_profile_band = band if requested > current and not trial else None
+            self._pending_alc_profile_band = band if requested > current and not trial and not recovery else None
+            self._alc_recovery = None
+            crossed_limit = (requested > current and not drive.anomalous(band, current)
+                             and drive.anomalous(band, requested))
+            if (not trial and reference is not None and requested_power and requested > reference
+                    and (recovery or crossed_limit) and not drive.anomalous(band, profile.tx_audio_attenuation)):
+                self._alc_recovery = AlcRecovery(self._tx_dial, self.status.mode, requested_power, reference, requested)
+                self._tx_audio_attenuation_deadline = self._last_runtime_at + timedelta(seconds=2)
             if trial:
                 trial.expected = requested
                 self._tx_audio_attenuation_deadline = self._last_runtime_at + timedelta(seconds=2)

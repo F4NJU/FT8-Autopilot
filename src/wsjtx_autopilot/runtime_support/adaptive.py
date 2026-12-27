@@ -144,6 +144,8 @@ class AdaptiveMixin:
                     "learning_band": self._drive_trial.band if self._drive_trial else None,
                     "learning_excluded": tuple(sorted(self._learning_excluded)),
                     "learning_failed": self._learning_failed,
+                    "relearning": (self._alc_recovery.stable if self._alc_recovery and self._alc_recovery.confirmed
+                                   and self._alc_recovery.dial == self.status.dial_frequency else None),
                     "increase_blocked": bool(current_band and self._blocked_alc_band == current_band),
                     "tx_diagnosis": self.last_tx_diagnosis,
                     "zero_watts": self.last_tx_zero_watts,

@@ -1,5 +1,13 @@
 # FT8 AutoPilot changelog
 
+## Unreleased
+
+### FTX-1 · ALC relearning
+
+- After an automatic drive cut of at least 1.2 dB relative to the reference, three stable in-range transmissions can validate the new AP1-confirmed level. The dashboard shows progress.
+- Low power never validates a profile. Three comparable low-power transmissions without peaks permit a 0.1 dB recovery step. Overload and SWR protection remain active.
+- Manual changes, late confirmations and inconsistent readings cannot establish a new reference.
+
 ## [v1.0.40](https://github.com/F4NJU/FT8-Autopilot/releases/tag/v1.0.40) — December 27, 2026
 
 ### DX Hunt, TX diagnostics and replay

@@ -312,6 +312,7 @@ ENGLISH = {
     "Préférences restaurées. Copie précédente dans {}": "Preferences restored. Previous settings saved to {}",
     "Exporter le ZIP anonymisé": "Export anonymous ZIP",
     "Versions, options et compteurs techniques. Aucun journal brut, indicatif, chemin ou identifiant.": "Versions, options and diagnostic counts. No raw logs, callsigns, paths or identifiers.",
+    "Réapprentissage ALC · {} · TX stables {}/3": "ALC relearning · {} · stable TX periods {}/3",
     "Hausse audio bloquée · Vérifier le profil ALC de {}": "Drive increase blocked · Check the {} ALC profile",
     "Diagnostic TX": "TX diagnosis",
     "0 W · WSJT-X en TX, PTT lu inactif · {}": "0 W · WSJT-X in TX, PTT reported off · {}",

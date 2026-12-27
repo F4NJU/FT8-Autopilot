@@ -1,5 +1,13 @@
 # Changelog de FT8 AutoPilot
 
+## À paraître
+
+### FTX-1 · Réapprentissage ALC
+
+- Après une baisse automatique d’au moins 1,2 dB par rapport à la référence, trois émissions stables dans la cible peuvent valider le nouveau niveau confirmé par AP1. La console affiche la progression.
+- Une puissance encore faible ne valide pas le profil. Trois émissions faibles comparables sans pic permettent une remontée limitée à 0,1 dB. Les protections contre la surcharge et le ROS restent actives.
+- Les modifications manuelles, les confirmations tardives et les mesures incohérentes ne servent pas à réapprendre un profil.
+
 ## [v1.0.40](https://github.com/F4NJU/FT8-Autopilot/releases/tag/v1.0.40) — 27 décembre 2026
 
 ### Chasse DX, diagnostic TX et simulation

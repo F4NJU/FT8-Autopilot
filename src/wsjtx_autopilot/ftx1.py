@@ -289,6 +289,17 @@ class FTX1BandDriveController:
         self._notify()
         LOGGER.info("[FTX1] Saved ALC-learned attenuation band=%s ATT=%d", normalized, attenuation)
 
+    def confirm_protective_cut(self, band: str, reference: int, attenuation: int) -> bool:
+        """Commit a proven reduction only. Never send a command or increase drive here."""
+        profile = self.profiles.get(band)
+        if (not profile or profile.validated_attenuation != reference or self._is_transmitting()
+                or not max(reference, profile.tx_audio_attenuation) < attenuation <= 450):
+            return False
+        self.profiles[band] = replace(profile, tx_audio_attenuation=attenuation, validated_attenuation=attenuation)
+        self._notify()
+        LOGGER.info("[DRIVE] Relearned %s after protective cut ATT=%d->%d", band, reference, attenuation)
+        return True
+
     def reset_profiles(self) -> None:
         if self.profiles:
             self.profiles.clear()

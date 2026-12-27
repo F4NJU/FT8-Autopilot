@@ -2,6 +2,13 @@
 
 Les essais automatisés utilisent un poste simulé. Pour l’essai sur l’air, restez devant le poste, vérifiez l’antenne et la puissance, et gardez la commande de désarmement accessible. Arrêtez à la première anomalie. Ne débranchez rien en émission et ne provoquez pas de ROS élevé.
 
+## À paraître · FTX-1 et réapprentissage ALC
+
+- [ ] En trafic normal et sous surveillance, si une forte baisse automatique se produit, vérifier la confirmation d’AP1 puis le compteur **Réapprentissage ALC**. Ne pas provoquer de saturation ni de ROS élevé.
+- [ ] Sur 20 m, après trois émissions stables dans la cible, vérifier le niveau mémorisé dans **Détails radio → Profils ALC** puis sa restauration au prochain passage. Les valeurs d’atténuation dépendent de la station.
+- [ ] Sur 15 m, si la puissance reste basse après la réduction, contrôler qu’aucune hausse ne précède trois émissions faibles propres et que le pas est limité à 0,1 dB. Aucun enregistrement sur puissance basse. Un pic d’ALC doit bloquer toute hausse.
+- [ ] Si l’avertissement persiste, conserver l’heure, la bande, la consigne de puissance, les deux valeurs d’atténuation et le journal local.
+
 ## v1.0.40 · diagnostic, Chasse DX, bilan et Android
 
 - [ ] Pour un indicatif signalé sur deux bandes, vérifier qu’une bande déjà exclue laisse l’autre disponible. Le QSY doit attendre la fin du QSO. Aucun appel sans décodage local. Après une minute sans décodage, vérifier la pause de cinq minutes pour cet indicatif sur toutes les bandes.

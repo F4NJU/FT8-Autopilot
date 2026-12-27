@@ -45,6 +45,17 @@ class AttenuationMixin:
         LOGGER.info("[WSJTX] AP1 attenuation state packet received value=%d", attenuation)
         if previous != attenuation:
             self._alc_low_run = (None, 0)
+        recovery = self._alc_recovery
+        if recovery and requested == attenuation == recovery.expected and not recovery.confirmed:
+            if (self._tx_audio_attenuation_deadline and now <= self._tx_audio_attenuation_deadline
+                    and getattr(self.control, "armed", False) and not self.status.transmitting
+                    and self.status.dial_frequency == recovery.dial and self.status.mode == recovery.mode
+                    and not self._band_transition_pending() and self.ap1_controls_available):
+                recovery.confirmed = True
+            else:
+                self._alc_recovery = None
+        elif recovery and previous != attenuation:
+            self._alc_recovery = None
         self.current_tx_audio_attenuation = attenuation
         self.tx_audio_attenuation_last_update = now
         LOGGER.info("[WSJTX] current_tx_audio_attenuation=%d", self.current_tx_audio_attenuation)
@@ -95,6 +106,7 @@ class AttenuationMixin:
         if self.current_tx_audio_attenuation is not None:
             LOGGER.info("[WSJTX] current_tx_audio_attenuation invalidated: %s", reason)
         self._alc_low_run = (None, 0)
+        self._alc_recovery = None
         self.current_tx_audio_attenuation = None
         self.tx_audio_attenuation_last_update = None
         self.pending_tx_audio_attenuation = None

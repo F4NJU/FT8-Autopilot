@@ -48,7 +48,7 @@ from wsjtx_autopilot.runtime_support.constants import _tr_period_seconds
 from wsjtx_autopilot.runtime_support.decision import DecisionMixin
 from wsjtx_autopilot.runtime_support.drive_learning import DriveLearningMixin, DriveTrial
 from wsjtx_autopilot.runtime_support.frequencies import FrequencyPlanMixin
-from wsjtx_autopilot.runtime_support.hamlib_meters import HamlibMetersMixin
+from wsjtx_autopilot.runtime_support.hamlib_meters import AlcRecovery, HamlibMetersMixin
 from wsjtx_autopilot.runtime_support.hunt import HuntMixin
 from wsjtx_autopilot.runtime_support.models import (
     HuntRemoteSpot,
@@ -227,6 +227,8 @@ class AutopilotRuntime(
         self._hamlib_tx_started_at: datetime | None = None
         self._hamlib_tx_active = False
         self._blocked_alc_band: str | None = None
+        self._alc_recovery: AlcRecovery | None = None
+        self._recovery_samples = 0
         self._drive_trial: DriveTrial | None = None
         self._learning_excluded: set[str] = set()
         self._learning_failed = False
@@ -457,6 +459,7 @@ class AutopilotRuntime(
         self._hamlib_high_swr_samples = 0
 
     def _clear_session_actions(self) -> None:
+        self._alc_recovery = None
         if self._drive_trial:
             self._pending_ftx1_profile_apply = None
             self.invalidate_tx_audio_attenuation_state("end of drive trial")
@@ -576,6 +579,7 @@ class AutopilotRuntime(
             self._forced_band_hop_pending_band = None
             self.adaptive_state = AdaptiveState.NORMAL
         if not self.control.armed:
+            self._alc_recovery = None
             self._alc_low_run = (None, 0)
             self._cancel_pending_start()
         was_armed = self.control.armed
@@ -742,6 +746,10 @@ class AutopilotRuntime(
                 or (isinstance(self.control, WsjtxUdpControl) and not self.control.accepts_endpoint(dial.instance_id, endpoint))
             ):
                 packet = None  # Ignore other stations without starving the confirmation deadline.
+        if (self._alc_recovery and isinstance(packet, TxAudioAttenuationStatePacket)
+                and (packet.header.instance_id != self.status.instance_id
+                     or not self.control.accepts_endpoint(packet.header.instance_id, endpoint))):
+            packet = None
         if packet is not None:
             self.control.observe(packet, endpoint)
         handled_action: IntendedAction | None = None
@@ -796,6 +804,7 @@ class AutopilotRuntime(
                 if self.engine.dx.notice and self.engine.dx.notice[0] == "local":
                     self.engine.dx.notice = None
                 self._alc_low_run = (None, 0)
+                self._alc_recovery = None
                 if self._hamlib_tx_active:
                     self._tx_dial = None
             if self.config.autocq_enabled:
@@ -1550,6 +1559,7 @@ class AutopilotRuntime(
         if self._hamlib_swr_fault_latched:
             return
         self._drive_trial = None
+        self._alc_recovery = None
         self._hamlib_swr_fault_latched = True
         reason = f"Hamlib SWR {measured_swr:.2f} >= {self.config.ftx1_swr_limit:.2f}"
         halted = self._halt_tx(self.status.instance_id or None, reason)
