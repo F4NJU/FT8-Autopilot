@@ -62,6 +62,18 @@ def test_tx_capture_cq_missing_and_success():
             assert "F4NJU" not in incident and "ON4ABC" not in incident
 
 
+def test_disarmed_preview_does_not_replace_real_incidents_or_try_to_send(monkeypatch):
+    app, wire = radio(mode="off")
+    assert not app.control.armed
+    monkeypatch.setattr(app.control, "execute", lambda *_: pytest.fail("disarmed preview reached control"))
+    app.handle(decode("CQ TA1SW KN41", -10, 1400), NOW, ENDPOINT)
+    proposal = app.handle(None, NOW + timedelta(seconds=1))
+    assert proposal and proposal.station == "TA1SW"
+    assert not app.tx_recorder.incidents and app.tx_recorder.pending is None
+    assert not app.engine._pending_actions and not app.session_diagnostics.local_rejections
+    assert not app.tx_trace and set(commands(wire)) <= {22}
+
+
 def test_tx_capture_missing_reply_is_passive():
     app, wire = radio(mode="off")
     assert app.arm_control()

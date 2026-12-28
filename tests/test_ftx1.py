@@ -1517,6 +1517,17 @@ def test_failed_hamlib_band_change_preserves_current_candidates() -> None:
     assert "OH2ZZ" in runtime.engine._candidates
 
 
+def test_manual_change_blocks_tx_if_profile_request_is_refused(monkeypatch):
+    app, _ = _arm_profile_station()
+    assert app.arm_control()
+    app.handle(TxAudioAttenuationStatePacket(PacketHeader(3, 1, "WSJT-X"), 57), NOW, ENDPOINT)
+    monkeypatch.setattr(app.ftx1_band_drive, "_set_tx_audio_attenuation", lambda value: False)
+    app.handle(status(21_074_000), NOW + timedelta(seconds=1), ENDPOINT)
+    assert app._blocked_band_drive_change is not None
+    assert app._blocked_band_drive_change.band == "15m"
+    assert app._band_transition_pending() and app._band_resume_at is None
+
+
 def test_manual_band_change_restores_saved_profile_once() -> None:
     cat = FakeCat(35)
     transport = FakeTransport()
@@ -1955,6 +1966,25 @@ def _arm_profile_station():
     app.handle(status(14_074_000), NOW, ENDPOINT)
     assert not transport.sent and app.current_tx_audio_attenuation == 12
     return app, transport
+
+
+def test_protected_start_requires_new_ack_even_at_same_attenuation():
+    from dataclasses import replace
+
+    app, wire = _arm_profile_station()
+    profiles = app.ftx1_band_drive.profiles
+    profiles["20m"] = replace(profiles["20m"], validated_attenuation=57, protective_attenuation=81)
+    app.current_tx_audio_attenuation = 81
+    assert app.arm_control()
+    assert app.control.profile_pending and app.pending_tx_audio_attenuation == 81
+    assert app._alc_recovery is None
+    ack = TxAudioAttenuationStatePacket(PacketHeader(3, 1, "WSJT-X"), 81)
+    app.handle(ack, NOW, ("127.0.0.1", 42))
+    assert app.control.profile_pending and app._alc_recovery is None
+    app.handle(ack, NOW, ENDPOINT)
+    assert not app.control.profile_pending and app._alc_recovery.confirmed
+    assert app._alc_recovery.expected == 81 and app._alc_recovery.reference == 57
+    assert [parse_datagram(data).header.packet_type for data, _ in wire.sent] == [21]
 
 
 def test_disarmed_dial_change_restores_final_band_only_after_arm():

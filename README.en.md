@@ -195,7 +195,7 @@ If no suitable tone is available, CQ waits. In v1.0.39, two minutes of failed cl
 
 **Coming soon** · In **Report → Simulation**, check **My FT8 exchanges in order** and open ALL.TXT. The timeline groups up to 240 messages by attempt over the 24 hours ending at the selected time. Compare reports, repeats and the final 73. Callsigns in angle brackets are recognized. A 73 alone does not prove a QSO was logged. Playback stays local and does not control the radio.
 
-Choose **Feedback → Create a local ZIP without sending it** to review diagnostics before sharing. Alongside incident captures, the archive includes up to 192 event codes from the last three minutes, without raw messages. The GitHub form opens separately.
+Choose **Feedback → Create a local ZIP without sending it** to review diagnostics before sharing. Alongside incident captures, the archive includes up to 192 event codes from the last three minutes, without raw messages. The GitHub form opens separately. While disarmed, AutoPilot still shows candidates without counting previews as TX failures.
 
 **Decisions** shows the active mode and why the station is waiting. The latest command includes the UTC time and callsign or CQ. Check for a rejection, then look for **Enable Tx**, TX and the return to RX reported by WSJT-X. After 31 seconds without a matching TX, check Quick Call and AP1. **PTT —** means the reading is unavailable. Check output power on the radio. The anonymous ZIP includes yes/no indicators for these steps without callsigns or message text.
 
@@ -290,7 +290,7 @@ Avoid sending the same QSO to a logbook from multiple programs, particularly Wav
 
 ### Radio and protection
 
-**FTX-1 protected start · coming soon.** After a substantial drive cut confirmed by AP1, three stable transmissions with median power from 80% to just under 85% of the target may save a separate starting attenuation. PTT, SWR, ALC and power readings must be consistent. Open **Radio details → ALC profiles** to compare the starting level and validated reference. Earlier versions ignore this starting level. A missing profile acknowledgment after a band change blocks automatic resumption.
+**FTX-1 protected start · coming soon.** After a substantial drive cut confirmed by AP1, three stable transmissions with median power from 80% to just under 85% of the target may save a separate starting attenuation. PTT, SWR, ALC and power readings must be consistent. Open **Radio details → ALC profiles** to compare the starting level and validated reference. Earlier versions ignore this starting level. If the saved profile cannot be sent or AP1 does not acknowledge it, automatic operation stays blocked even after a manual band change.
 
 Set the radio, CAT port and baud rate under **Preferences → Radio**. Audio control and protection settings are under **Transmission**.
 

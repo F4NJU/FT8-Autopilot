@@ -3,9 +3,9 @@
 ## Unreleased
 
 - **Stopping.** F12 also works in the Windows arming dialog. AutoPilot cancels pending actions, requests HaltTx and checks PTT independently where Hamlib supports it.
-- **FTX-1.** After a substantial drive cut confirmed by AP1, three stable transmissions can establish a protected starting level while preserving the reference. An unconfirmed band profile blocks automatic resumption.
+- **FTX-1.** After a substantial drive cut confirmed by AP1, three stable transmissions can establish a protected starting level while preserving the reference. A failed profile request or missing acknowledgment blocks automatic resumption, including after a manual band change.
 - **Finishing a QSO.** Final 73 detection handles callsigns in angle brackets. Repeats no longer leave the application waiting indefinitely. A timeout never creates a QSO.
-- **Diagnostics.** See the decision for each decode, review local FT8 exchanges in ALL.TXT and export up to three minutes of event codes in the ZIP. Feedback separates local export from the GitHub form.
+- **Diagnostics.** See the decision for each decode, review local FT8 exchanges in ALL.TXT and export up to three minutes of event codes in the ZIP. Feedback separates local export from the GitHub form. Disarmed previews no longer displace real TX incidents.
 - **Windows.** More reliable Hamlib startup with serial port and baud rate checks. AutoPilot requests a normal shutdown of the WSJT-X instance it started.
 
 ## [v1.0.41](https://github.com/F4NJU/FT8-Autopilot/releases/tag/v1.0.41) — December 28, 2026

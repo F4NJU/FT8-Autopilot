@@ -195,7 +195,7 @@ Si aucun emplacement ne convient, le CQ attend. En v1.0.39, après deux minutes 
 
 **À paraître** · Dans **Bilan → Simulation**, cochez **Chronologie de mes échanges FT8** et ouvrez ALL.TXT. La liste regroupe par tentative jusqu’à 240 messages des 24 heures précédant la fin choisie. Comparez les reports, les répétitions et le dernier 73. Un indicatif entre chevrons est reconnu. Un 73 seul ne prouve pas l’inscription au carnet. La lecture reste locale et ne pilote pas le poste.
 
-Avec **Signaler → Créer un ZIP local sans envoi**, vous pouvez examiner le diagnostic avant de le partager. En complément des incidents, il contient jusqu’à 192 codes d’événement sur les trois dernières minutes, sans messages bruts. Le formulaire GitHub s’ouvre séparément.
+Avec **Signaler → Créer un ZIP local sans envoi**, vous pouvez examiner le diagnostic avant de le partager. En complément des incidents, il contient jusqu’à 192 codes d’événement sur les trois dernières minutes, sans messages bruts. Le formulaire GitHub s’ouvre séparément. Désarmé, AutoPilot continue de montrer les candidats sans compter ces propositions comme des échecs TX.
 
 **Décisions** indique le mode actif et la raison de l’attente. La dernière commande est repérée par l’heure UTC et l’indicatif ou la mention CQ. Vérifiez le refus éventuel, puis **Enable Tx**, le passage en émission et le retour en réception signalés par WSJT-X. Après 31 secondes sans TX correspondant, vérifiez Quick Call et AP1. **PTT —** signifie que la mesure manque. Contrôlez la puissance sur le poste. Le ZIP anonymisé inclut ces étapes sous forme de témoins oui/non, sans indicatif ni texte des messages.
 
@@ -290,7 +290,7 @@ Ouvrez **Préférences → Journal et outils → Enregistrement automatique**. T
 
 ### Radio et protections
 
-**Départ protégé sur FTX-1 · à paraître.** Après une forte réduction confirmée par AP1, trois émissions stables avec une puissance médiane de 80 % à moins de 85 % de la consigne peuvent mémoriser une atténuation de départ distincte. Le PTT, le ROS, l’ALC et la puissance doivent être cohérents. Ouvrez **Détails radio → Profils ALC** pour comparer le départ et la référence validée. Les versions antérieures ignorent ce départ. Une absence de confirmation du profil lors du changement de bande bloque la reprise automatique.
+**Départ protégé sur FTX-1 · à paraître.** Après une forte réduction confirmée par AP1, trois émissions stables avec une puissance médiane de 80 % à moins de 85 % de la consigne peuvent mémoriser une atténuation de départ distincte. Le PTT, le ROS, l’ALC et la puissance doivent être cohérents. Ouvrez **Détails radio → Profils ALC** pour comparer le départ et la référence validée. Les versions antérieures ignorent ce départ. Si le profil enregistré ne peut pas être envoyé ou si AP1 ne le confirme pas, la reprise automatique reste bloquée, même après un changement manuel de bande.
 
 Configurez le poste, le port CAT et le débit dans **Préférences → Radio**. Les options de régulation et de protection se trouvent dans **Émission**.
 

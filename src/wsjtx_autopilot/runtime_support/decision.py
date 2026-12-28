@@ -122,6 +122,10 @@ class DecisionMixin:
         return outcome
 
     def _execute_action(self, action: IntendedAction, now: datetime) -> None:
+        if isinstance(self.control, WsjtxUdpControl) and not self.control.armed:
+            # Keep RX previews out of both the command channel and the five-incident buffer.
+            self.engine.record_action_outcome(action, ActionOutcome.PROPOSED_ONLY, now)
+            return
         if not self.engine.preflight_action(action):
             self.last_qso_notice = f"Reply skipped - {action.station} is already working another station"
             return
