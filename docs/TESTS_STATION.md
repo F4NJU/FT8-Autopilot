@@ -2,7 +2,7 @@
 
 Les essais automatisés utilisent un poste simulé. Pour l’essai sur l’air, restez devant le poste, vérifiez l’antenne et la puissance, et gardez la commande de désarmement accessible. Arrêtez à la première anomalie. Ne débranchez rien en émission et ne provoquez pas de ROS élevé.
 
-## À paraître · Rythme CQ et répétitions FT8
+## v1.0.41 · Rythme CQ et répétitions FT8
 
 - [ ] Sur banc, vérifier les réglages par défaut (60 s, 30 s, 3 CQ, 30 s). Passer à 30 s d’écoute, 60 s d’intervalle, 5 CQ et 180 s de pause. Relancer le logiciel et contrôler les quatre valeurs.
 - [ ] Comparer **CQ au plus tôt** avec les créneaux UTC. Vérifier la dernière période RX, les deux parités, le refus sur TX DF occupé et la bascule après la pause. Un appel direct admissible annule la bascule. En alternance, conserver un cycle pour les réponses.
@@ -10,7 +10,7 @@ Les essais automatisés utilisent un poste simulé. Pour l’essai sur l’air, 
 - [ ] Sur banc, essayer 3 répétitions d’appel, 2 par étape, 1 pour le 73 et 120 s d’attente. Contrôler les TX dans ALL.TXT, le passage à l’étape suivante après une réponse tardive, l’arrêt en RX avant la répétition de trop et la reprise après abandon. Vérifier qu’un appel conservé depuis plus de 15 s nécessite un nouveau décodage.
 - [ ] En cas d’écart, conserver le journal AutoPilot, l’extrait ALL.TXT, l’heure UTC, le mode et la révision AP1. Masquer les données privées avant partage.
 
-## À paraître · FTX-1 et réapprentissage ALC
+## v1.0.41 · FTX-1 et réapprentissage ALC
 
 - [ ] En trafic normal et sous surveillance, si une forte baisse automatique se produit, vérifier la confirmation d’AP1 puis le compteur **Réapprentissage ALC**. Ne pas provoquer de saturation ni de ROS élevé.
 - [ ] Sur 20 m, après trois émissions stables dans la cible, vérifier le niveau mémorisé dans **Détails radio → Profils ALC** puis sa restauration au prochain passage. Les valeurs d’atténuation dépendent de la station.

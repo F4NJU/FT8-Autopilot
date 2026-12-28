@@ -1,6 +1,6 @@
 # FT8 AutoPilot changelog
 
-## Unreleased
+## [v1.0.41](https://github.com/F4NJU/FT8-Autopilot/releases/tag/v1.0.41) — December 28, 2026
 
 ### CQ timing and FT8 repeats
 
