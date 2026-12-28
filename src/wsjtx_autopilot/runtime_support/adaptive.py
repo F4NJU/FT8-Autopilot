@@ -8,6 +8,7 @@ from datetime import datetime, timedelta, timezone
 from wsjtx_autopilot.engine.adaptive import AdaptiveState, AttemptOutcome, AttemptRecord
 from wsjtx_autopilot.engine.band_policy import favorable_band, is_local_daylight
 from wsjtx_autopilot.engine.models import ActionOutcome, EngineEvent, EngineEventKind
+from wsjtx_autopilot.engine.parser import tx_tokens
 from wsjtx_autopilot.engine.state import QsoState
 from wsjtx_autopilot.logging_setup import current_logging_session
 from wsjtx_autopilot.tx_trace import waiting_reason
@@ -144,6 +145,10 @@ class AdaptiveMixin:
                     "learning_band": self._drive_trial.band if self._drive_trial else None,
                     "learning_excluded": tuple(sorted(self._learning_excluded)),
                     "learning_failed": self._learning_failed,
+                    "protective_progress": (
+                        self._alc_recovery.conservative if self._alc_recovery and self._alc_recovery.confirmed
+                        and self._alc_recovery.dial == self.status.dial_frequency else 0
+                    ),
                     "relearning": (self._alc_recovery.stable if self._alc_recovery and self._alc_recovery.confirmed
                                    and self._alc_recovery.dial == self.status.dial_frequency else None),
                     "increase_blocked": bool(current_band and self._blocked_alc_band == current_band),
@@ -335,7 +340,7 @@ class AdaptiveMixin:
             return False
         remote = session.remote_callsign.upper()
         dx_matches = packet.dx_call.upper() == remote
-        tx_message_matches = remote in packet.tx_message.upper().split()
+        tx_message_matches = remote in tx_tokens(packet.tx_message)
         return dx_matches and (packet.transmitting or (packet.tx_enabled and tx_message_matches))
 
 
@@ -375,6 +380,7 @@ class AdaptiveMixin:
         if log := current_logging_session():
             trace = self.tx_trace
             log.context.tx_incidents = tuple(self.tx_recorder.incidents)
+            log.context.tx_timeline = self.tx_recorder.snapshot()
             log.context.tx_flags = dict(
                 armed=bool(getattr(self.control, "armed", False)), cq=self.config.autocq_enabled,
                 dx=self.engine.dx.running, fresh_decode=bool(self.last_live_decode and self._last_runtime_at

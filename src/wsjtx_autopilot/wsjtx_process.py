@@ -129,6 +129,37 @@ def is_wsjtx_process_running(executable_name: str) -> bool:
     return executable_name.casefold() in result.stdout.casefold()
 
 
+def _request_owned_exit(process: ManagedProcess) -> bool:
+    """Give the owned Windows engine a chance to stop jt9 and flush its files."""
+    if sys.platform != "win32" or not isinstance(process, subprocess.Popen):
+        return False
+    import ctypes
+    from ctypes import wintypes
+
+    user = ctypes.WinDLL("user32", use_last_error=True)
+    callback = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    user.EnumWindows.argtypes = [callback, wintypes.LPARAM]
+    user.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
+    user.GetWindowTextW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
+    user.PostMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
+    sent = False
+
+    @callback
+    def visit(hwnd, _):
+        nonlocal sent
+        owner = wintypes.DWORD()
+        user.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
+        if owner.value == process.pid:
+            caption = ctypes.create_unicode_buffer(256)
+            user.GetWindowTextW(hwnd, caption, len(caption))
+            if caption.value.startswith("WSJT-X") and " v" in caption.value and process.poll() is None:
+                sent = bool(user.PostMessageW(hwnd, 0x0010, 0, 0))  # WM_CLOSE, main window only
+        return not sent
+
+    user.EnumWindows(visit, 0)
+    return sent
+
+
 class WsjtxProcessManager:
     """Start WSJT-X minimized and stop only the instance owned by AutoPilot."""
 
@@ -226,11 +257,19 @@ class WsjtxProcessManager:
             return WsjtxLaunchStatus(state, message, executable)
         if process.poll() is None:
             try:
-                process.terminate()
-                process.wait(timeout=3.0)
+                if _request_owned_exit(process):
+                    LOGGER.info("[WSJTX] graceful shutdown requested")
+                    process.wait(timeout=5.0)
+                else:
+                    process.terminate()
+                    process.wait(timeout=3.0)
             except subprocess.TimeoutExpired:
                 LOGGER.warning("[WSJTX] integrated process did not stop, terminating forcefully")
                 process.kill()
+                try:
+                    process.wait(timeout=1.0)
+                except (OSError, subprocess.TimeoutExpired):
+                    LOGGER.warning("[WSJTX] exit not confirmed after termination")
             except OSError:
                 LOGGER.exception("[WSJTX] failed to stop integrated process")
         self._executable = None

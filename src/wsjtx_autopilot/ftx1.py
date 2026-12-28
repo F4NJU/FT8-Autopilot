@@ -22,11 +22,14 @@ class FTX1BandDriveProfile:
     usb_mod_gain: int
     tx_audio_attenuation: int
     validated_attenuation: int | None = None
+    protective_attenuation: int | None = None
 
     def to_settings(self) -> dict[str, int]:
         result = {"tx_audio_attenuation": self.tx_audio_attenuation}
         if self.validated_attenuation is not None:
             result["validated_attenuation"] = self.validated_attenuation
+        if self.protective_attenuation is not None:
+            result["protective_attenuation"] = self.protective_attenuation
         return result
 
 
@@ -199,6 +202,7 @@ class FTX1BandDriveController:
     ) -> None:
         self.cat = cat
         self.profiles = self._load_profiles(profiles or {})
+        self._session_cuts: dict[str, int] = {}
         self._changed = changed
         self._set_tx_audio_attenuation = set_tx_audio_attenuation
         self._is_transmitting = is_transmitting or (lambda: False)
@@ -229,6 +233,23 @@ class FTX1BandDriveController:
         self._notify()
         LOGGER.info("[FTX1] Saved manual band profile %s USB_GAIN=%d ATT=%d", profile.band, gain, attenuation)
 
+    def remember_cut(self, band: str, attenuation: int, *, persist: bool = False) -> None:
+        """A conservative restart level, separate from the validated reference."""
+        profile = self.profiles.get(band)
+        if (not profile or profile.validated_attenuation is None or type(attenuation) is not int
+                or not max(profile.tx_audio_attenuation, profile.validated_attenuation) < attenuation <= 450):
+            return
+        self._session_cuts[band] = max(attenuation, self._session_cuts.get(band, 0))
+        if persist and attenuation > (profile.protective_attenuation or 0):
+            self.profiles[band] = replace(profile, protective_attenuation=attenuation)
+            self._notify()
+            LOGGER.info("[DRIVE] Saved protective start %s ATT=%d", band, attenuation)
+
+    def start_attenuation(self, band: str) -> int:
+        profile = self.profiles[band.lower()]
+        return max(profile.tx_audio_attenuation, profile.protective_attenuation or 0,
+                   self._session_cuts.get(profile.band, 0))
+
     def apply_profile(self, band: str, current_attenuation: int | None, *, force_attenuation: bool = False) -> bool:
         profile = self.profiles.get(band.lower())
         if profile is None:
@@ -240,16 +261,18 @@ class FTX1BandDriveController:
         if self.anomalous(band, profile.tx_audio_attenuation):
             LOGGER.warning("[BAND-DRIVE] Refusing anomalous stored profile for %s", band)
             return False
-        if force_attenuation or current_attenuation != profile.tx_audio_attenuation:
-            if self._set_tx_audio_attenuation is None or not self._set_tx_audio_attenuation(profile.tx_audio_attenuation):
+        target = self.start_attenuation(band)
+        if force_attenuation or current_attenuation != target or target != profile.tx_audio_attenuation:
+            if self._set_tx_audio_attenuation is None or not self._set_tx_audio_attenuation(target):
                 LOGGER.error("[FTX1] Manual band profile apply failed: WSJT-X attenuation")
                 return False
-        LOGGER.info("[FTX1] Loaded band profile %s ATT=%d; USB MOD GAIN left untouched", profile.band, profile.tx_audio_attenuation)
+        LOGGER.info("[FTX1] Loaded band profile %s ATT=%d; USB MOD GAIN left untouched", profile.band, target)
         return True
 
     def delete_profile(self, band: str) -> bool:
         if self.profiles.pop(band.lower(), None) is None:
             return False
+        self._session_cuts.pop(band.lower(), None)
         self._notify()
         LOGGER.info("[FTX1] Deleted manual band profile %s", band.lower())
         return True
@@ -283,6 +306,10 @@ class FTX1BandDriveController:
         reference = attenuation if validated else profile.validated_attenuation if profile else None
         candidate = self._validate_profile(normalized, profile.usb_mod_gain if profile else 0, attenuation)
         candidate = replace(candidate, validated_attenuation=reference)
+        if profile and profile.protective_attenuation and not validated:
+            candidate = replace(candidate, protective_attenuation=profile.protective_attenuation)
+        if validated:
+            self._session_cuts.pop(normalized, None)
         if candidate == profile:
             return
         self.profiles[normalized] = candidate
@@ -295,13 +322,16 @@ class FTX1BandDriveController:
         if (not profile or profile.validated_attenuation != reference or self._is_transmitting()
                 or not max(reference, profile.tx_audio_attenuation) < attenuation <= 450):
             return False
-        self.profiles[band] = replace(profile, tx_audio_attenuation=attenuation, validated_attenuation=attenuation)
+        self._session_cuts.pop(band, None)
+        self.profiles[band] = replace(profile, tx_audio_attenuation=attenuation, validated_attenuation=attenuation,
+                                      protective_attenuation=None)
         self._notify()
         LOGGER.info("[DRIVE] Relearned %s after protective cut ATT=%d->%d", band, reference, attenuation)
         return True
 
     def reset_profiles(self) -> None:
         if self.profiles:
+            self._session_cuts.clear()
             self.profiles.clear()
             self._notify()
         LOGGER.info("[FTX1] Reset all manual band profiles")
@@ -316,6 +346,8 @@ class FTX1BandDriveController:
             "saved_usb_mod_gain": None,
             "saved_tx_audio_attenuation": profile.tx_audio_attenuation if profile else None,
             "profile_count": len(self.profiles),
+            "protective_start": (self.start_attenuation(profile.band) if profile and
+                                 self.start_attenuation(profile.band) > profile.tx_audio_attenuation else None),
             "validated_attenuation": profile.validated_attenuation if profile else None,
             "profile_warning": bool(profile and (
                 self.anomalous(profile.band, profile.tx_audio_attenuation)
@@ -347,6 +379,9 @@ class FTX1BandDriveController:
                 reference = value.get("validated_attenuation")
                 if type(reference) is int and 0 <= reference <= 450:
                     profile = replace(profile, validated_attenuation=reference)
+                    cut = value.get("protective_attenuation")
+                    if type(cut) is int and max(reference, profile.tx_audio_attenuation) < cut <= 450:
+                        profile = replace(profile, protective_attenuation=cut)
                 profiles[band.lower()] = profile
             except (KeyError, TypeError, ValueError):
                 continue

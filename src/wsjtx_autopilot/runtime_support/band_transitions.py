@@ -11,6 +11,7 @@ from wsjtx_autopilot.worked.bands import BandResolver
 from wsjtx_autopilot.wsjtx.models import HeartbeatPacket, StatusPacket, TxAudioAttenuationStatePacket
 
 from .constants import _tr_period_seconds  # noqa: F401 - shared helper
+from .hamlib_meters import AlcRecovery
 from .models import PendingDialFrequency
 
 LOGGER = logging.getLogger(__name__)
@@ -308,8 +309,7 @@ class BandTransitionMixin:
         self._pending_ftx1_band_change = None
         if pending.source == "forced":
             LOGGER.info("[DRIVE] Restoring saved drive profile for %s", pending.band)
-            profile = self.ftx1_band_drive.profiles[pending.band.lower()]
-            LOGGER.info("[DRIVE] Requesting TX attenuation: %d", profile.tx_audio_attenuation)
+            LOGGER.info("[DRIVE] Requesting TX attenuation: %d", self.ftx1_band_drive.start_attenuation(pending.band))
         applied = self.ftx1_band_drive.apply_profile(
             pending.band,
             self.current_tx_audio_attenuation,
@@ -317,7 +317,8 @@ class BandTransitionMixin:
         )
         if not applied:
             profile = self.ftx1_band_drive.profiles[pending.band.lower()]
-            if pending.source in ("forced", "dx") or self.ftx1_band_drive.anomalous(pending.band, profile.tx_audio_attenuation):
+            if (pending.source in ("forced", "dx") or self.ftx1_band_drive.anomalous(pending.band, profile.tx_audio_attenuation)
+                    or self.ftx1_band_drive.start_attenuation(pending.band) > profile.tx_audio_attenuation):
                 self._block_for_unready_band_drive(pending, "destination drive profile could not be applied")
                 return
             self._finish_band_change(pending, self.status.period, now)
@@ -334,6 +335,16 @@ class BandTransitionMixin:
         if pending is None or self.pending_tx_audio_attenuation is not None:
             return
         self._pending_ftx1_profile_apply = None
+        drive = self.ftx1_band_drive
+        profile = drive.profiles.get(pending.band) if drive else None
+        if (profile and profile.validated_attenuation is not None
+                and drive.start_attenuation(pending.band) > profile.tx_audio_attenuation
+                and self.current_tx_audio_attenuation == drive.start_attenuation(pending.band)
+                and self.status.dial_frequency == pending.frequency_hz and self.status.mode == "FT8"
+                and self.control.armed and self.ap1_controls_available and not self.status.transmitting):
+            self._alc_recovery = AlcRecovery(pending.frequency_hz, self.status.mode, None,
+                                             profile.validated_attenuation, self.current_tx_audio_attenuation,
+                                             confirmed=True)
         if pending.source == "arm":
             self.control.profile_pending = False
             LOGGER.info("[DRIVE] AP1 profile confirmed on ARM band=%s", pending.band)

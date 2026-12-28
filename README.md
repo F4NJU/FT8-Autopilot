@@ -12,6 +12,8 @@ Le moteur intégré est un fork non officiel de WSJT-X Improved PLUS. [Télécha
 
 ## Présentation rapide
 
+**À paraître sur PC** · Un clic sur un décodage explique la décision prise. F12 demande l’arrêt immédiat du trafic. Sur FTX-1, AutoPilot peut mémoriser un départ plus prudent après un pic d’ALC.
+
 **v1.0.41 · Trafic FT8** · Réglez la cadence de vos CQ et les répétitions d’un QSO. Un compte à rebours indique le prochain créneau possible.
 
 **v1.0.41 · FTX-1** · Après une forte réduction automatique de l’audio, AutoPilot peut réapprendre le profil de bande sans effacer vos réglages.
@@ -35,6 +37,8 @@ En FT8, choisissez la bande de départ dès l’écran principal. Vous pouvez en
 > **AutoPilot démarre désarmé.** Une fois armé, il peut enchaîner plusieurs émissions. Vous restez responsable des émissions et du respect de la réglementation. Un spot Internet seul ne déclenche jamais d’appel.
 
 ## Guide rapide
+
+**À paraître** · Pour interrompre le trafic, utilisez **Désarmer** ou **F12** avec AutoPilot au premier plan, même dans la confirmation d’armement. Vérifiez le retour en réception sur le poste et gardez une coupure physique à portée de main. Pour finir normalement l’échange, choisissez **Arrêter après ce QSO**.
 
 **v1.0.41** · Désarmez, ouvrez **CQ → Rythme CQ**, puis choisissez la durée d’écoute et la taille de la série. Pour ne répondre qu’aux appels qui vous sont adressés, sélectionnez **CQ et appels directs** avant d’armer.
 
@@ -68,6 +72,8 @@ Pour apprendre les profils du FTX-1, activez Hamlib et les trois options de la r
 Pour découvrir l’interface sans connecter le poste, lancez `FT8-AutoPilot.exe --preview-ui` (à partir de la v1.0.19) ou [Apercu-AutoPilot.cmd](Apercu-AutoPilot.cmd) depuis les sources. La démonstration utilise des données simulées.
 
 ## Présentation complète
+
+**À paraître** · Survolez une ligne de **Décodages** ou cliquez dessus pour consulter le score du candidat, un motif de refus ou l’état de la sélection au moment du décodage. Une présélection ne garantit aucune émission. Pour revoir l’échange réel, ouvrez la chronologie locale dans **Bilan → Simulation**.
 
 **v1.0.41** · Dans le mode **CQ et appels directs**, les CQ et QRZ des autres stations servent à repérer les fréquences occupées et restent visibles dans les décodages. Ils ne sont plus annoncés comme candidats. Le mode MIX continue à les prendre en compte pour les réponses.
 
@@ -108,6 +114,8 @@ Le bandeau indique la fréquence, la bande, le mode, l’heure UTC et l’état 
 Dans **Préférences**, utilisez **Ctrl+F** pour trouver un réglage, par exemple `SWR`, `Wavelog` ou `rotation`. Le bouton de langue se trouve dans la barre de titre.
 
 ### Station et AP1
+
+**À paraître sur PC** · À l’arrêt, AutoPilot annule les commandes en attente et demande à WSJT-X de couper le TX. Avec Hamlib compatible, il demande aussi la coupure du PTT et contrôle son état. Si l’arrêt reste incertain, contrôlez le poste et la liaison CAT avant de réarmer. F12 fonctionne dans la fenêtre AutoPilot et ses boîtes de dialogue. Ce raccourci ne fonctionne pas en arrière-plan.
 
 **Préférences → Station → Assistant de station** rouvre l’assistant du premier démarrage. Il lit les profils locaux WSJT-X et AP1, affiche le poste configuré et les ports COM visibles, puis propose un indicatif et un port UDP local. Vérifiez le nom du profil. L’assistant n’ouvre aucun port série et ne modifie pas WSJT-X. Enregistrez les préférences pour appliquer les changements.
 
@@ -183,7 +191,11 @@ Si aucun emplacement ne convient, le CQ attend. En v1.0.39, après deux minutes 
 
 **Diagnostic sur cinq minutes.** Le panneau compte les CQ dont WSJT-X a signalé le passage en émission puis le retour en réception sur la bande en cours. Il indique le dernier motif d’attente. Survolez le bilan pour voir le détail par motif et les plages estimées entre 500 et 2 500 Hz. La fin du décodage est mesurée par rapport à la limite du créneau FT8, en millisecondes. Une valeur positive indique une fin tardive. Un tiret indique une mesure indisponible. Le statut TX ne mesure pas la puissance rayonnée. En v1.0.39, le PC et le téléphone indiquent le temps minimal d’écoute restant, le prochain créneau envisagé, le signal voisin du TX DF et la meilleure marge par parité. Par exemple, **40/90 Hz** signifie 40 Hz disponibles pour 90 requis. Une nouvelle occupation ou une protection peut encore annuler l’émission.
 
-### Diagnostic et simulation · v1.0.40
+### Diagnostic et simulation
+
+**À paraître** · Dans **Bilan → Simulation**, cochez **Chronologie de mes échanges FT8** et ouvrez ALL.TXT. La liste regroupe par tentative jusqu’à 240 messages des 24 heures précédant la fin choisie. Comparez les reports, les répétitions et le dernier 73. Un indicatif entre chevrons est reconnu. Un 73 seul ne prouve pas l’inscription au carnet. La lecture reste locale et ne pilote pas le poste.
+
+Avec **Signaler → Créer un ZIP local sans envoi**, vous pouvez examiner le diagnostic avant de le partager. En complément des incidents, il contient jusqu’à 192 codes d’événement sur les trois dernières minutes, sans messages bruts. Le formulaire GitHub s’ouvre séparément.
 
 **Décisions** indique le mode actif et la raison de l’attente. La dernière commande est repérée par l’heure UTC et l’indicatif ou la mention CQ. Vérifiez le refus éventuel, puis **Enable Tx**, le passage en émission et le retour en réception signalés par WSJT-X. Après 31 secondes sans TX correspondant, vérifiez Quick Call et AP1. **PTT —** signifie que la mesure manque. Contrôlez la puissance sur le poste. Le ZIP anonymisé inclut ces étapes sous forme de témoins oui/non, sans indicatif ni texte des messages.
 
@@ -277,6 +289,8 @@ Ouvrez **Préférences → Journal et outils → Enregistrement automatique**. T
 Évitez les transferts concurrents vers le même carnet, notamment avec Wavelog Gate. Pour récupérer un QSO manquant, ouvrez **Rattrapage Wavelog**, choisissez la période UTC, cliquez sur **Comparer**, vérifiez le profil et cochez les contacts voulus. **Envoyer la sélection** vérifie de nouveau leur absence. Pour un envoi en échec, consultez **Historique des envois** et vérifiez le carnet avant de réessayer.
 
 ### Radio et protections
+
+**Départ protégé sur FTX-1 · à paraître.** Après une forte réduction confirmée par AP1, trois émissions stables avec une puissance médiane de 80 % à moins de 85 % de la consigne peuvent mémoriser une atténuation de départ distincte. Le PTT, le ROS, l’ALC et la puissance doivent être cohérents. Ouvrez **Détails radio → Profils ALC** pour comparer le départ et la référence validée. Les versions antérieures ignorent ce départ. Une absence de confirmation du profil lors du changement de bande bloque la reprise automatique.
 
 Configurez le poste, le port CAT et le débit dans **Préférences → Radio**. Les options de régulation et de protection se trouvent dans **Émission**.
 

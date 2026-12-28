@@ -77,6 +77,8 @@ class ProfilesDialog(ToolDialog):
             profile = self.profiles[band]
             value, ref = profile["tx_audio_attenuation"], profile.get("validated_attenuation")
             state = "Non validé" if ref is None else "Validé" if ref == value else "À vérifier"
+            if profile.get("protective_attenuation") is not None:
+                value, state = profile["protective_attenuation"], "Protection ALC"
             row = self.table.rowCount()
             self.table.insertRow(row)
             for column, item in enumerate((band, value, ref if ref is not None else "—", self.language(state))):
@@ -98,6 +100,8 @@ class ProfilesDialog(ToolDialog):
         elif self.restore.isEnabled():
             self.status.setText(self.language("Restaurer {} de {} à {} ?", self.selected(), profile["tx_audio_attenuation"], ref))
             return
+        elif profile.get("protective_attenuation") is not None:
+            text = "Le départ protégé est utilisé sans remplacer la référence validée."
         elif not self.profiles:
             text = "Sans profil"
         else:

@@ -93,6 +93,10 @@ def test_export_contains_only_anonymous_counts_and_allowed_settings(tmp_path: Pa
     session.context.adaptive = {"station": "S51DD"}
     logging.getLogger("test").warning('[TX-CAPTURE] ["no_tx",[[-30,"reply"],[0,"tx_disabled"]]]')
     logging.getLogger("test").warning('[TX-CAPTURE] ["no_tx",[[0,"S51DD"]]]')
+    session.context.tx_timeline = (
+        (NOW - timedelta(seconds=121), "tx"), (NOW - timedelta(seconds=120), "armed"),
+        (NOW, "private-key"), (NOW, "reply"), (NOW + timedelta(minutes=2), "cq"),
+    )
     session.context.tx_flags = {"sent": True, "enable_tx": False, "tx_seen": "private-key", "S51DD": True}
     flush_logs()
     settings = {"local_callsign": "F4NJU", "api_token": "do-not-export", "autolog_wave": True,
@@ -113,6 +117,7 @@ def test_export_contains_only_anonymous_counts_and_allowed_settings(tmp_path: Pa
     assert diagnostic["tx_incidents"]["current"] == [
         {"cause": "no_tx", "seconds_before_failure": [[-30, "reply"], [0, "tx_disabled"]]}
     ]
+    assert diagnostic["seconds_before_export"] == [[-180, "armed"], [-60, "reply"]]
     assert diagnostic["tx"] == {"sent": True, "enable_tx": False}
     assert exported_settings == {"autolog_wave": True}
 

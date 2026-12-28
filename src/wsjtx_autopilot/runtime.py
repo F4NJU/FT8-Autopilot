@@ -237,6 +237,8 @@ class AutopilotRuntime(
         self._alc_floor: dict[tuple[str, str, float | None], int] = {}
         self._tx_initial_att: int | None = None
         self.ptt_unconfirmed = False
+        self.stop_wait_instance = ""
+        self.decode_feedback = ("", "")
         self._tx_ptt: list[bool | None] = []
         self._next_ptt_sample: datetime | None = None
         self.last_tx_diagnosis = None
@@ -508,6 +510,9 @@ class AutopilotRuntime(
         if not isinstance(self.control, WsjtxUdpControl):
             LOGGER.error("[RUNTIME] ARM request rejected: control is not WsjtxUdpControl")
             return False
+        if self.stop_wait_instance or self.control.stop_requested:
+            self.arm_failure = "Arrêt TX en attente. Vérifie le retour en réception dans WSJT-X et sur le poste."
+            return False
         if self.config.autocq_enabled and not start_band and not self._primary_ft8():
             self.arm_failure = "CQ limité aux fréquences principales FT8. Choisis une bande de départ avant de réarmer."
             return False
@@ -663,14 +668,20 @@ class AutopilotRuntime(
             return HaltTxResult(True, wsjtx_ok, False)
         cat = self.ftx1_band_drive.cat if self.ftx1_band_drive is not None else None
         stop_transmit = getattr(cat, "stop_transmit", None)
+        # Stop the scheduler before potentially slow CAT I/O. Each channel
+        # must still be attempted if the other driver raises an exception.
+        try:
+            wsjtx_ok = self.control.halt_tx(instance_id, reason)
+        except Exception:
+            LOGGER.exception("[CONTROL] HaltTx transport failure")
+            wsjtx_ok = False
         command_ok = True
         if callable(stop_transmit):
             try:
                 command_ok = bool(stop_transmit())
-            except OSError:
+            except Exception:
+                LOGGER.exception("[HAMLIB] PTT off failed")
                 command_ok = False
-        # Always cancel the scheduler, even if the CAT command timed out.
-        wsjtx_ok = self.control.halt_tx(instance_id, reason)
         read_ptt = getattr(cat, "read_ptt", None)
         observed = None
         if callable(stop_transmit) and callable(read_ptt):
@@ -689,19 +700,49 @@ class AutopilotRuntime(
         read_ptt = getattr(getattr(self.ftx1_band_drive, "cat", None), "read_ptt", None)
         try:
             return read_ptt() if callable(read_ptt) else None
-        except (OSError, ValueError):
+        except Exception:
+            LOGGER.exception("[HAMLIB] Unable to confirm PTT")
             return None
+
+    def operator_stop(self, reason: str, source: str) -> HaltTxResult:
+        """Cancel an armed session, including actions already accepted by WSJT-X."""
+        instance = self.status.instance_id
+        if isinstance(self.control, WsjtxUdpControl):
+            self.control.stop_requested = False
+        self.stop_wait_instance = instance
+        try:
+            return self.fail_safe_disarm(reason, source)
+        finally:
+            self.engine.abort_qso(reason)
+            self.finalization.close(reason)
+            self.engine.clear_candidates()
+            if instance:
+                self.engine.invalidate_instance_decodes(instance)
+            self._pending_watchdog_halt = None
+            self._cancel_pending_start()
+            self._pending_dial_frequency = self._pending_ftx1_band_change = None
+            self._pending_ftx1_profile_apply = self._forced_band_hop_pending_band = None
+            self._band_resume_at = self._band_resume_band = None
+            self.invalidate_tx_audio_attenuation_state(reason)
+            if isinstance(self.control, WsjtxUdpControl) and instance:
+                self.control.request_rx_status(instance)
 
     def fail_safe_disarm(self, reason: str, source: str) -> HaltTxResult:
         """Request an immediate TX halt and always leave control disarmed."""
         try:
             self.cq.pending_slot = 0
+            if self._pending_atu100_tune:
+                pending, self._pending_atu100_tune = self._pending_atu100_tune, None
+                try:
+                    self.control.set_tune(pending.instance_id, False)
+                except Exception:
+                    LOGGER.exception("[ATU-100] carrier stop failed")
             return self._request_halt_tx(self.status.instance_id or None, reason)
         finally:
             self._disarm_control(reason, source)
 
     def _halt_tx(self, instance_id: str | None, reason: str) -> bool:
-        """Drop hardware PTT through Hamlib, then cancel WSJT-X's TX scheduler."""
+        """Cancel the WSJT-X scheduler and request PTT OFF independently via Hamlib."""
         result = self._request_halt_tx(instance_id, reason)
         return result.radio_ok and result.wsjtx_ok
 
@@ -712,8 +753,13 @@ class AutopilotRuntime(
         endpoint: Endpoint | None = None,
     ) -> IntendedAction | None:
         self._last_runtime_at = now
+        if isinstance(packet, DecodePacket):
+            self.decode_feedback = ("Sélection en pause", "")
         tx_started = False
         self.control.poll()
+        if isinstance(self.control, WsjtxUdpControl) and self.control.stop_requested:
+            self.operator_stop("kill_switch_file", "AutopilotRuntime.handle")
+            return None
         self.tx_recorder.sample(self, now)
         if getattr(self.control, "armed", False):
             self._session_was_armed = True
@@ -787,7 +833,10 @@ class AutopilotRuntime(
                 session.context.wsjtx_revision = packet.revision
                 session.context.ap1_controls_available = self.ap1_controls_available
         elif isinstance(packet, TxAudioAttenuationStatePacket):
-            if (self._pending_ftx1_profile_apply and self._pending_ftx1_profile_apply.source == "dx"
+            if self._pending_ftx1_profile_apply and self._tx_audio_attenuation_deadline and now > self._tx_audio_attenuation_deadline:
+                self._expire_tx_audio_attenuation_request(now)
+                return None
+            if (self._pending_ftx1_profile_apply
                     and (packet.header.instance_id != self._pending_ftx1_profile_apply.instance_id
                          or (isinstance(self.control, WsjtxUdpControl)
                              and not self.control.accepts_endpoint(packet.header.instance_id, endpoint)))):
@@ -835,6 +884,11 @@ class AutopilotRuntime(
                 period=period,
                 local_grid=packet.de_grid,
             )
+            if (self.stop_wait_instance and packet.header.instance_id == self.stop_wait_instance
+                    and not packet.transmitting and not packet.tx_enabled
+                    and self.control.accepts_endpoint(packet.header.instance_id, endpoint)):
+                LOGGER.info("[CONTROL] WSJT-X RX observed after operator stop")
+                self.stop_wait_instance = ""
             self.tx_recorder.sample(self, now)
             if self.config.autocq_enabled and getattr(self.control, "armed", False) and not self._primary_ft8():
                 # Allow RX on the old dial only while the explicit start QSY is being confirmed.
@@ -962,13 +1016,7 @@ class AutopilotRuntime(
                 self.engine.state.session.state.name,
                 final_state.qso_logged,
             )
-            if self.engine.complete_qso(
-                final_state.remote_callsign,
-                final_state.instance_id,
-                "final TX timeout",
-            ):
-                self.note_qso_completed(final_state.remote_callsign)
-                self._log_ready_for_next_qso()
+            self._release_missing_final(final_state, now, "final TX timeout")
         if self._finish_requested_stop():
             self._expire_tx_audio_attenuation_request(now)
             return None
@@ -1175,12 +1223,27 @@ class AutopilotRuntime(
             "odd" if slot % 30 else "even", self.cq.attempts, self.cq.series_limit, self.cq.next_at,
         )
 
+    def _observe_candidate(self, event: DecodeEvent, now: datetime, **options) -> Candidate | None:
+        # Snapshot this decode before the window closes or another station is promoted.
+        self.engine.last_observation = None
+        candidate = self.engine.observe(event, now, **options)
+        decision = self.engine.last_observation
+        if candidate is not None:
+            self.decode_feedback = ("Candidat · score {} · sélection en attente", str(candidate.score))
+        elif decision is not None and decision.station == event.parsed.sender:
+            if decision.kind.name == "CANDIDATE_REFUSED":
+                self.decode_feedback = ("Écarté · {}", decision.reason)
+            elif decision.kind.name == "PENDING_DIRECT_ADDED":
+                self.decode_feedback = ("Appel direct en attente", "")
+        return candidate
+
     def _handle_decode(
         self,
         packet: DecodePacket,
         now: datetime,
         endpoint: Endpoint | None,
     ) -> Candidate | None:
+        self.decode_feedback = ("Échange en cours ou sans réponse possible", "")
         LOGGER.info(
             "[DECODE] %+d %+.1f %d %s",
             packet.snr,
@@ -1198,18 +1261,22 @@ class AutopilotRuntime(
                 now,
             )
         if not packet.is_new:
+            self.decode_feedback = ("Décodage rejoué", "")
             LOGGER.info("[ENGINE] type=ignored reason=replayed decode text=%s", packet.message)
             return None
         if packet.low_confidence:
+            self.decode_feedback = ("Décodage incertain", "")
             LOGGER.info("[ENGINE] type=ignored reason=low confidence text=%s", packet.message)
             self._log_rejected_direct_packet(packet, "LOW_CONFIDENCE")
             return None
         if packet.off_air:
+            self.decode_feedback = ("Enregistrement hors antenne", "")
             LOGGER.info("[ENGINE] type=ignored reason=off-air Decode text=%s", packet.message)
             self._log_rejected_direct_packet(packet, "OFF_AIR")
             return None
 
         if mode is None:
+            self.decode_feedback = ("Mode non pris en charge", "")
             LOGGER.info(
                 "[ENGINE] type=ignored reason=unsupported mode decode_mode=%r status_mode=%r text=%s",
                 packet.mode,
@@ -1221,6 +1288,7 @@ class AutopilotRuntime(
             self.last_live_decode = now
         parsed = parse_ft8_message(packet.message)
         if parsed is None:
+            self.decode_feedback = ("Message libre ou ambigu", "")
             LOGGER.info("[ENGINE] type=ignored reason=ambiguous/free-text text=%s", packet.message)
             return None
 
@@ -1309,7 +1377,8 @@ class AutopilotRuntime(
                 return None
         self.engine.note_station_working_other(event)
         if parsed.kind is MessageKind.SEVENTY_THREE and self.finalization.state is not None:
-            if parsed.sender == self.finalization.state.remote_callsign:
+            if (parsed.sender == self.finalization.state.remote_callsign
+                    and parsed.is_addressed_to(self.config.local_callsign)):
                 self.finalization.close("remote 73 received")
                 self.last_qso_notice = ""
         if parsed.kind in {MessageKind.RRR, MessageKind.RR73} and parsed.is_addressed_to(self.config.local_callsign):
@@ -1359,7 +1428,8 @@ class AutopilotRuntime(
                 )
                 if not self.finalization.can_retry():
                     LOGGER.info("[FINALIZE] retry limit reached remote=%s", parsed.sender)
-                    self.finalization.close("retry limit reached")
+                    # Keep the existing deadline. Dropping the tracker here
+                    # stranded WAITING_FINAL_TX forever. Do not extend it.
                     return
                 if event.original is not None and self.control.retry_final(event.original, "repeated terminal message"):
                     count = self.finalization.record_retry(event, now)
@@ -1449,13 +1519,14 @@ class AutopilotRuntime(
             MessageKind.R_REPORT,
         }
         if self.finalization.active and direct_to_local:
+            self.decode_feedback = ("Fin du QSO précédent en cours", "")
             self.engine.queue_pending_direct(event, now, "finalization hold")
             return None
         if not accepting and (self.engine.state.session.state is QsoState.IDLE
                               or parsed.sender != self.engine.state.session.remote_callsign):
             return None
         if accepting and direct_to_local and self._can_preempt_unanswered_cq_attempt(event):
-            candidate = self.engine.observe(event, now, allow_direct_during_attempt=True)
+            candidate = self._observe_candidate(event, now, allow_direct_during_attempt=True)
             if candidate is None:
                 return None
             previous_remote = self.engine.state.session.remote_callsign or "unknown"
@@ -1480,17 +1551,19 @@ class AutopilotRuntime(
             and parsed.kind in {MessageKind.CQ, MessageKind.QRZ}
             and not self._hunt_accepts(parsed.sender)
         ):
+            self.decode_feedback = ("Hors des cibles de chasse", "")
             LOGGER.info("[HUNT] CQ ignored station=%s reason=not selected special target", parsed.sender)
             return None
         # Occupancy was sampled before selection. Never advertise general calls
         # as potential contacts in CQ-only traffic, even with a session priority.
         if self._cq_direct_only and parsed.kind in {MessageKind.CQ, MessageKind.QRZ}:
+            self.decode_feedback = ("CQ seul · appels généraux ignorés", "")
             return None
         answering = (direct_to_local and mode == "FT8" and packet.header.instance_id == self.status.instance_id
                      and self.cq.is_reply_period(packet, now))
         if answering and packet.is_new and not packet.low_confidence and not packet.off_air:
             self.history_event("cq_event", self.status.dial_frequency, self.cq.last_tx_slot, True)
-        candidate = self.engine.observe(event, now, answering_cq=answering)
+        candidate = self._observe_candidate(event, now, answering_cq=answering)
         if (candidate and direct_to_local and self.cq.attempts and mode == "FT8"
                 and packet.header.instance_id == self.status.instance_id):
             self.cq.answered()
@@ -1511,6 +1584,23 @@ class AutopilotRuntime(
                     LOGGER.info("[ADAPT] New viable CQ %s; pending switch cancelled", parsed.sender)
         return candidate
 
+    def _release_missing_final(self, state, now: datetime, reason: str) -> None:
+        session = self.engine.state.session
+        if (session.state is not QsoState.WAITING_FINAL_TX
+                or not self.engine.state.matches_remote(state.remote_callsign, state.instance_id)
+                or (session.reply_sent_at and session.reply_sent_at > state.started_at)):
+            return
+        if self.status.transmitting or self.status.tx_enabled:
+            self.operator_stop("unconfirmed_final_tx", "finalization")
+            return
+        if state.qso_logged:
+            if self.engine.complete_qso(state.remote_callsign, state.instance_id, reason):
+                self.note_qso_completed(state.remote_callsign)
+        else:
+            self.engine.abort_qso(reason, now, self.config.stalled_qso_cooldown_seconds)
+            self.note_adaptive_failure(state.remote_callsign, AttemptOutcome.STALLED, now)
+        self._log_ready_for_next_qso()
+
     def _observe_finalization_status(
         self,
         packet: StatusPacket,
@@ -1524,14 +1614,16 @@ class AutopilotRuntime(
             state.frequency is not None and packet.dial_frequency != state.frequency
         ):
             self.finalization.close("mode or frequency changed")
+            self._release_missing_final(state, now, "mode or frequency changed")
             self.last_qso_notice = ""
             return
-        tokens = packet.tx_message.upper().split()
+        outgoing = parse_ft8_message(packet.tx_message)
         terminal_tx = (
-            bool(tokens)
-            and tokens[-1] == "73"
-            and state.remote_callsign.upper() in tokens
-            and self.config.local_callsign.upper() in tokens
+            outgoing is not None
+            and outgoing.kind is MessageKind.SEVENTY_THREE
+            and outgoing.addressee == state.remote_callsign.upper()
+            and outgoing.sender == self.config.local_callsign.upper()
+            and packet.header.instance_id == state.instance_id
         )
         if terminal_tx and packet.transmitting:
             self.finalization.begin_final_tx(now)

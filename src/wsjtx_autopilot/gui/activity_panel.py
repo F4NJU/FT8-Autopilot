@@ -55,6 +55,7 @@ class ActivityPanelMixin:
         activity_header.setSectionResizeMode(3, QHeaderView.ResizeMode.Stretch)
         self.activity.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.activity.customContextMenuRequested.connect(self._activity_priority_menu)
+        self.activity.itemClicked.connect(self._show_decode_reason)
         heading = QHBoxLayout()
         heading.addWidget(label)
         heading.addStretch()
@@ -334,10 +335,17 @@ class ActivityPanelMixin:
             self.language("MQTT  {} rares  ·  {} DXCC à confirmer  ·  {} QSO", rare_seen, dxcc_seen, worked)
         )
 
+    def _show_decode_reason(self, item: QTableWidgetItem) -> None:
+        self.statusBar().showMessage(item.toolTip(), 8000)
+
     def _add_activity(self, row: ActivityRow) -> None:
         target = 0
         self.decode_scale.add(row)
         self.activity.insertRow(target)
+        label, detail = row.feedback
+        reason = self.language(label, self.language.reason(detail)) if detail else self.language(label)
+        if row.disarmed:
+            reason = self.language("Désarmé au décodage · {}", reason)
         values = [
             row.observed_at.strftime("%H:%M:%S"),
             f"{row.snr:+d}",
@@ -356,6 +364,7 @@ class ActivityPanelMixin:
                 item.setForeground(QColor(MINT))
             elif self._settings.local_callsign and row.message.split(" ", 1)[0] == self._settings.local_callsign:
                 item.setForeground(QColor(LIME))
+            item.setToolTip(reason)
             self.activity.setItem(target, column, item)
         while self.activity.rowCount() > 250:
             self.activity.removeRow(self.activity.rowCount() - 1)
@@ -464,7 +473,7 @@ class ActivityPanelMixin:
         if not armed:
             self.stop_after_button.setChecked(False)
         self.arm_button.setText(self.language("DÉSARMER" if armed else "ARMER"))
-        self.arm_button.setToolTip(self.language("Désarmer immédiatement" if armed else "Autoriser le contrôle de WSJT-X après confirmation"))
+        self.arm_button.setToolTip(self.language("Désarmer et demander l’arrêt TX (F12)" if armed else "Autoriser le contrôle de WSJT-X après confirmation"))
         if waiting:
             self.arm_button.setText(self.language("Annuler"))
             self.arm_button.setToolTip(self.language("En attente de la fréquence WSJT-X"))

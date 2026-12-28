@@ -19,6 +19,20 @@ GENERIC_RADIO_NAME = "Hamlib generic"
 FTX1_RADIO_NAME = "Yaesu FTX-1"
 
 
+def _windows_port_available(port: int) -> bool:
+    """A closed Windows loopback port can take two seconds to refuse a SYN."""
+    exclusive = getattr(socket, "SO_EXCLUSIVEADDRUSE", None)
+    if os.name != "nt" or exclusive is None:
+        return False
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+            probe.setsockopt(socket.SOL_SOCKET, exclusive, 1)
+            probe.bind(("127.0.0.1", port))
+    except OSError:
+        return False
+    return True
+
+
 class VendorCatController(Protocol):
     def close(self) -> None: ...
     def identify(self) -> bool: ...
@@ -153,8 +167,13 @@ class HamlibFtx1Controller:
             return True
         except ConnectionRefusedError:
             pass
-        except OSError:
-            LOGGER.warning("[HAMLIB] daemon ownership unknown, delaying startup")
+        except TimeoutError:
+            if not _windows_port_available(self.tcp_port):
+                LOGGER.warning("[HAMLIB] daemon ownership unknown, delaying startup")
+                return False
+            LOGGER.info("[HAMLIB] loopback timeout, exclusive bind confirmed port %d free", self.tcp_port)
+        except OSError as exc:
+            LOGGER.warning("[HAMLIB] daemon probe failed, delaying startup: %s", exc)
             return False
         executable = discover_rigctld(self.rigctld_path)
         if executable is None:
@@ -184,7 +203,7 @@ class HamlibFtx1Controller:
             LOGGER.error("[HAMLIB] rigctld start failed: %s", exc)
             self.close()
             return False
-        deadline = time.monotonic() + max(1.0, self.timeout_seconds * 8)
+        deadline = time.monotonic() + max(4.0, self.timeout_seconds * 8)
         while time.monotonic() < deadline:
             if self._process.poll() is not None:
                 LOGGER.error("[HAMLIB] rigctld exited during startup code=%s", self._process.returncode)
@@ -193,6 +212,12 @@ class HamlibFtx1Controller:
             try:
                 connection = socket.create_connection(("127.0.0.1", self.tcp_port), timeout=self.timeout_seconds)
                 connection.settimeout(self.timeout_seconds)
+                # The port could have changed hands between probe and startup.
+                if not self._existing_daemon_matches(connection):
+                    connection.close()
+                    LOGGER.error("[HAMLIB] startup CAT port or baud rate could not be verified")
+                    self.close()
+                    return False
                 self._socket = connection
                 LOGGER.info(
                     "[HAMLIB] rigctld ready model=%d port=%s baud=%d tcp=127.0.0.1:%d",

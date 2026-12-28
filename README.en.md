@@ -12,6 +12,8 @@ The bundled engine is an unofficial fork of WSJT-X Improved PLUS. [Download the 
 
 ## Quick overview
 
+**Coming to Windows** · Click a decode to see how AutoPilot handled it. F12 requests an immediate stop. On the FTX-1, AutoPilot can remember a more conservative starting level after an ALC peak.
+
 **v1.0.41 · FT8 traffic** · Set CQ timing and QSO repeat limits. A countdown shows the earliest possible CQ slot.
 
 **v1.0.41 · FTX-1** · After a large automatic drive reduction, AutoPilot can relearn the band profile without clearing your settings.
@@ -35,6 +37,8 @@ In FT8, you can select a starting band from the main window. Stay on that band, 
 > **AutoPilot starts disarmed.** Once armed, it can initiate multiple transmissions in succession. You remain responsible for your transmissions and for complying with local regulations. An online spot alone never triggers a call.
 
 ## Quick start
+
+**Coming soon** · To interrupt operation, use **Disarm** or press **F12** with AutoPilot in the foreground, including in the arming dialog. Check that the radio returns to receive and keep a physical cutoff within reach. To finish the exchange normally, use **Stop after this QSO**.
 
 **v1.0.41** · Disarm, open **CQ → CQ timing**, then set the listening time and series length. To answer direct callers only, select **CQ and direct callers** before arming.
 
@@ -68,6 +72,8 @@ To learn FTX-1 profiles, enable Hamlib, SWR protection, automatic ALC control an
 To explore the interface without connecting the radio, run `FT8-AutoPilot.exe --preview-ui` (v1.0.19 and later) or launch [Apercu-AutoPilot.cmd](Apercu-AutoPilot.cmd) from the source tree. The preview uses simulated data.
 
 ## Full overview
+
+**Coming soon** · Hover over a decode or click it to see the candidate score, rejection reason or selection status at the time of decoding. A shortlisted station may never be called. Review the actual exchange in the local timeline under **Report → Simulation**.
 
 **v1.0.41** · In **CQ and direct callers**, other stations’ CQs and QRZs remain in the decode list and help identify busy frequencies. AutoPilot no longer presents them as candidates. MIX still considers them for replies.
 
@@ -108,6 +114,8 @@ The top panel shows the frequency, band, mode, UTC time and RX/TX state. The ban
 In **Preferences**, press **Ctrl+F** to find a setting such as `SWR`, `Wavelog` or `rotation`. Use the language button in the title bar to switch languages.
 
 ### Station and AP1
+
+**Coming to Windows** · Stopping cancels queued actions and asks WSJT-X to halt TX. With compatible Hamlib control, AutoPilot also requests PTT off and checks the result. If the stop remains unconfirmed, check the radio and CAT link before rearming. F12 works inside the AutoPilot window and its dialogs. It is not a system-wide shortcut.
 
 **Preferences → Station → Station setup** reopens the first-run assistant. It reads local WSJT-X and AP1 profiles, shows the configured radio and available COM ports, and suggests a callsign and a local UDP port. Check the profile name. The assistant does not open a serial port or change WSJT-X. Save your preferences to apply the changes.
 
@@ -183,7 +191,11 @@ If no suitable tone is available, CQ waits. In v1.0.39, two minutes of failed cl
 
 **Five-minute diagnostics.** The panel counts CQs for which WSJT-X reported both TX and a return to RX on the current band. It displays the latest slot outcome. Hover over the summary to see counts by reason and estimated clear ranges between 500 and 2,500 Hz. Decode end is measured in milliseconds relative to the FT8 slot boundary. A positive value means decoding finished late. A dash means no measurement is available. TX status does not measure radiated power. In v1.0.39, the PC and phone show the minimum listening time remaining, the next possible slot, the nearest signal to the TX DF and the best clearance per parity. For example, **40/90 Hz** means 40 Hz available with 90 Hz required. New activity or a safety check may still prevent TX.
 
-### Diagnostics and simulation · v1.0.40
+### Diagnostics and simulation
+
+**Coming soon** · In **Report → Simulation**, check **My FT8 exchanges in order** and open ALL.TXT. The timeline groups up to 240 messages by attempt over the 24 hours ending at the selected time. Compare reports, repeats and the final 73. Callsigns in angle brackets are recognized. A 73 alone does not prove a QSO was logged. Playback stays local and does not control the radio.
+
+Choose **Feedback → Create a local ZIP without sending it** to review diagnostics before sharing. Alongside incident captures, the archive includes up to 192 event codes from the last three minutes, without raw messages. The GitHub form opens separately.
 
 **Decisions** shows the active mode and why the station is waiting. The latest command includes the UTC time and callsign or CQ. Check for a rejection, then look for **Enable Tx**, TX and the return to RX reported by WSJT-X. After 31 seconds without a matching TX, check Quick Call and AP1. **PTT —** means the reading is unavailable. Check output power on the radio. The anonymous ZIP includes yes/no indicators for these steps without callsigns or message text.
 
@@ -277,6 +289,8 @@ Open **Preferences → Log and tools → Automatic logging**. All destinations a
 Avoid sending the same QSO to a logbook from multiple programs, particularly Wavelog Gate. To recover a missing QSO, open **Wavelog catch-up**, choose the UTC date range and click **Compare**. Check the station profile and select the contacts you want to upload. **Upload selected** checks again for duplicates. If an upload fails, open **Delivery history** and check the destination logbook before retrying.
 
 ### Radio and protection
+
+**FTX-1 protected start · coming soon.** After a substantial drive cut confirmed by AP1, three stable transmissions with median power from 80% to just under 85% of the target may save a separate starting attenuation. PTT, SWR, ALC and power readings must be consistent. Open **Radio details → ALC profiles** to compare the starting level and validated reference. Earlier versions ignore this starting level. A missing profile acknowledgment after a band change blocks automatic resumption.
 
 Set the radio, CAT port and baud rate under **Preferences → Radio**. Audio control and protection settings are under **Transmission**.
 

@@ -42,7 +42,7 @@ def validated_incident(raw):
 
 class TxRecorder:
     def __init__(self):
-        self.events = deque(maxlen=32)
+        self.events = deque(maxlen=192)
         self.incidents = deque(maxlen=5)
         self.state = ()
         self.pending = None
@@ -53,6 +53,10 @@ class TxRecorder:
             if self.events and self.events[-1][1] == event and 0 <= (now - self.events[-1][0]).total_seconds() < 1:
                 return
             self.events.append((now, event))
+
+    def snapshot(self):
+        # Immutable copy for export outside the radio worker.
+        return tuple(self.events)
 
     def decision(self, now, reason):
         reason = reason.lower()

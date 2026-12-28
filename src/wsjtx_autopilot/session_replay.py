@@ -75,6 +75,82 @@ def _read(path: Path, end=None):
 
 
 @dataclass(frozen=True)
+class Exchange:
+    utc: datetime
+    frequency: int
+    direction: str
+    audio: int
+    text: str
+    remote: str
+    phase: str
+    repeat: int
+    attempt: int
+
+
+def exchanges(path: Path, local: str, end=None) -> list[Exchange]:
+    """Chronological evidence only. A 73 in ALL.TXT is not a logbook receipt."""
+    local = local.strip().upper()
+    if not local:
+        return []
+    entries, seen = [], set()
+    latest = None
+    for utc, hz, side, _, _, df, text in _read(path, end):
+        if end and utc > end:
+            continue
+        latest = latest or utc
+        if latest - utc > timedelta(hours=24):
+            break
+        if local not in text.upper():
+            continue
+        parsed = parse_ft8_message(text)
+        if not parsed:
+            continue
+        phase = parsed.kind.name
+        if side == "Tx" and parsed.sender == local:
+            remote = parsed.addressee or "CQ"
+        elif side == "Rx" and (parsed.is_addressed_to(local) or parsed.rr73_addressee == local):
+            remote = parsed.sender
+            if parsed.rr73_addressee == local:
+                phase = "RR73"
+        else:
+            continue
+        key = (utc, hz, side, df, text)
+        if key in seen:
+            continue
+        seen.add(key)
+        entries.append((*key, remote, phase))
+        if len(entries) >= 240:
+            break
+
+    rows = []
+    attempt = 0
+    tracks = {}
+    previous_hz = last_peer = None
+    for utc, hz, side, df, text, remote, phase in reversed(entries):
+        if hz != previous_hz:
+            tracks.clear()
+            last_peer = None
+        previous_hz = hz
+        if side == "Tx" and remote != last_peer:
+            # Receiving other callers cannot by itself abandon the active exchange.
+            if last_peer:
+                tracks.pop(last_peer, None)
+            last_peer = remote
+        track = tracks.get(remote)
+        if (not track or not timedelta(0) <= utc - track[0] <= timedelta(seconds=90)
+                or (track[3] and phase in {"DIRECTED", "REPORT", "R_REPORT"})):
+            attempt += 1
+            track = utc, attempt, {}, False
+        _, number, previous, terminal = track
+        last, count = previous.get(side, (None, 0))
+        count = count + 1 if last == (phase, text) else 0
+        previous[side] = (phase, text), count
+        tracks[remote] = utc, number, previous, terminal or phase == "SEVENTY_THREE"
+        rows.append(Exchange(utc, hz, side, df, text, remote, phase, count, number))
+    return rows
+
+
+@dataclass(frozen=True)
 class ReplayProfile:
     # Only selection inputs cross threads. No API credentials, radio, or live database connection.
     config: AppConfig

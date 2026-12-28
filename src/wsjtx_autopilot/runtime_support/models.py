@@ -62,4 +62,5 @@ class PendingAtu100Tune:
     ack_deadline: datetime
     stop_at: datetime | None = None
     active_confirmed: bool = False
+    stop_requested: bool = False
 

@@ -118,3 +118,20 @@ def test_bundled_ap1_has_priority_over_standard_installation(monkeypatch, tmp_pa
     assert bundled_wsjtx_executable() == bundled
     assert discover_wsjtx_executable() == bundled
 
+
+
+def test_owned_wsjtx_gets_time_to_exit_without_termination(monkeypatch):
+    from unittest.mock import Mock
+
+    import wsjtx_autopilot.wsjtx_process as module
+    manager = module.WsjtxProcessManager()
+    process = Mock()
+    process.poll.return_value = None
+    manager._process = process
+    request = Mock(return_value=True)
+    monkeypatch.setattr(module, "_request_owned_exit", request)
+    assert manager.stop().state == "stopped"
+    request.assert_called_once_with(process)
+    process.wait.assert_called_once_with(timeout=5.0)
+    process.terminate.assert_not_called()
+    process.kill.assert_not_called()

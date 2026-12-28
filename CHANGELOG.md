@@ -1,5 +1,13 @@
 # Changelog de FT8 AutoPilot
 
+## À paraître
+
+- **Arrêt du trafic.** F12 agit aussi pendant la confirmation d’armement sur PC. AutoPilot annule les actions en attente, demande HaltTx et contrôle séparément le PTT quand Hamlib le permet.
+- **FTX-1.** Une forte baisse d’audio confirmée par AP1 peut donner lieu à un départ protégé après trois TX stables, sans effacer la référence. Un profil de bande non confirmé bloque la reprise.
+- **Fin de QSO.** Les indicatifs entre chevrons sont reconnus dans le dernier 73. Les répétitions ne peuvent plus laisser le logiciel bloqué en fin d’échange. Un délai expiré ne crée aucun QSO.
+- **Diagnostic.** Motif par décodage, chronologie locale des échanges FT8 dans ALL.TXT et trois minutes de codes d’événement dans le ZIP. Le menu Signaler sépare l’export local du formulaire GitHub.
+- **Windows.** Démarrage de Hamlib plus fiable avec contrôle du port série et du débit. Fermeture normale de la copie de WSJT-X lancée par AutoPilot.
+
 ## [v1.0.41](https://github.com/F4NJU/FT8-Autopilot/releases/tag/v1.0.41) — 28 décembre 2026
 
 ### CQ et répétitions FT8

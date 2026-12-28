@@ -279,6 +279,11 @@ class UserSettings:
                 **({"validated_attenuation": values["validated_attenuation"]}
                    if type(values.get("validated_attenuation")) is int
                    and 0 <= values["validated_attenuation"] <= 450 else {}),
+                **({"protective_attenuation": values["protective_attenuation"]}
+                   if type(values.get("protective_attenuation")) is int
+                   and type(values.get("validated_attenuation")) is int
+                   and 0 <= values["validated_attenuation"] < values["protective_attenuation"] <= 450
+                   and values["tx_audio_attenuation"] < values["protective_attenuation"] else {}),
             }
             for band, values in raw_band_profiles.items()
             if str(band).strip().lower() in {"160m", "80m", "60m", "40m", "30m", "20m", "17m", "15m", "12m", "10m", "6m"}

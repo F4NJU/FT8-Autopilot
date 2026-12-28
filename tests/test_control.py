@@ -2149,6 +2149,60 @@ def test_final_retry_limit_prevents_fourth_retry() -> None:
     assert len(transport.sent) == sent_before + 3
 
 
+    app.handle(None, NOW + timedelta(seconds=55), ENDPOINT)
+    assert app.engine.state.session.state is QsoState.IDLE
+    assert not app.finalization.active
+
+
+@pytest.mark.parametrize(("remote", "tx"), [
+    ("K1ABC/3", "K1ABC/3 <F4NJU> 73"),
+    ("AB35TEST", "AB35TEST <F4NJU> 73"),
+    ("AC35TEST", "AC35TEST <F4NJU> 73"),
+    ("UI6O", "<UI6O> F4NJU 73"),
+])
+def test_bracketed_terminal_from_wsjtx_status(remote, tx) -> None:
+    app = control_runtime(FakeTransport(), direct_reply_patched=True)
+    app.handle(runtime_status("", tx_enabled=False), NOW, ENDPOINT)
+    app.handle(runtime_decode(f"CQ {remote} LL75", ENDPOINT), NOW, ENDPOINT)
+    app.handle(runtime_decode(f"F4NJU <{remote}> -10", ENDPOINT), NOW + timedelta(seconds=1), ENDPOINT)
+    app.handle(runtime_decode(f"<F4NJU> {remote} RR73", ENDPOINT), NOW + timedelta(seconds=2), ENDPOINT)
+    assert app.engine.state.session.state is QsoState.WAITING_FINAL_TX
+    app.handle(runtime_status(remote, tx_enabled=True, transmitting=True, tx_message=tx),
+               NOW + timedelta(seconds=3), ENDPOINT)
+    assert app.finalization.state.tx_confirmed
+    app.handle(qso_logged(remote), NOW + timedelta(seconds=4), ENDPOINT)
+    app.handle(runtime_status(remote, tx_enabled=False), NOW + timedelta(seconds=15), ENDPOINT)
+    assert app.engine.state.session.state is QsoState.IDLE
+    assert app.session_diagnostics.qso_completed == 1
+
+
+def test_decode_reason_is_a_snapshot_per_packet() -> None:
+    app = control_runtime(FakeTransport(), direct_reply_patched=True)
+    packet = runtime_decode("CQ A6IOK LL75", ENDPOINT)
+    app.handle(packet, NOW, ENDPOINT)
+    feedback = app.decode_feedback
+    assert "score" in feedback[0]
+    app.handle(replace(packet, low_confidence=True), NOW + timedelta(seconds=1), ENDPOINT)
+    assert app.decode_feedback == ("Décodage incertain", "")
+    app.handle(replace(packet, is_new=False), NOW + timedelta(seconds=2), ENDPOINT)
+    assert app.decode_feedback == ("Décodage rejoué", "")
+    assert feedback != app.decode_feedback
+
+
+def test_missing_local_final_without_log_does_not_count_as_completed() -> None:
+    app = control_runtime(FakeTransport(), direct_reply_patched=True)
+    app.handle(runtime_status("", tx_enabled=False), NOW, ENDPOINT)
+    app.handle(runtime_decode("CQ A6IOK LL75", ENDPOINT), NOW, ENDPOINT)
+    app.handle(runtime_decode("F4NJU A6IOK R-05", ENDPOINT), NOW + timedelta(seconds=1), ENDPOINT)
+    app.handle(runtime_decode("F4NJU A6IOK RR73", ENDPOINT), NOW + timedelta(seconds=2), ENDPOINT)
+    assert app.engine.state.session.state is QsoState.WAITING_FINAL_TX
+    app.handle(runtime_decode("DL1XYZ A6IOK 73", ENDPOINT), NOW + timedelta(seconds=3), ENDPOINT)
+    assert app.finalization.active
+    app.handle(None, NOW + timedelta(seconds=35), ENDPOINT)
+    assert app.engine.state.session.state is QsoState.IDLE
+    assert app.session_diagnostics.qso_completed == 0
+
+
 def test_old_final_retry_does_not_interrupt_new_active_qso() -> None:
     transport = FakeTransport()
     app = control_runtime(transport, direct_reply_patched=True)

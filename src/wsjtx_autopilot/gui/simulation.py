@@ -5,7 +5,7 @@ from pathlib import Path
 from PySide6.QtCore import QObject, QRunnable, QThreadPool, Signal, Slot
 from PySide6.QtWidgets import QCheckBox, QFileDialog, QHBoxLayout, QLineEdit, QPushButton, QTableWidgetItem
 
-from wsjtx_autopilot.session_replay import simulate
+from wsjtx_autopilot.session_replay import exchanges, simulate
 
 from .operating_tools import table
 from .settings_pages import hint
@@ -17,14 +17,16 @@ class Results(QObject):
 
 
 class Task(QRunnable):
-    def __init__(self, *args):
+    def __init__(self, *args, timeline=False):
         super().__init__()
+        self.timeline = timeline
         self.args = args
         self.signals = Results()
 
     def run(self):
         try:
-            rows = simulate(*self.args)
+            path, local, _, end, _ = self.args
+            rows = exchanges(path, local, end) if self.timeline else simulate(*self.args)
         except Exception:
             rows = None
         self.signals.ready.emit(rows)
@@ -36,7 +38,11 @@ class SimulationDialog(ToolDialog):
     def __init__(self, parent):
         super().__init__(parent, "Simulation hors ligne", (940, 565))
         self.path = None
-        self.body.addWidget(hint("Chaque période est simulée séparément, station libre. Aucune commande radio ni écriture au carnet."))
+        self.explanation = hint("")
+        self.body.addWidget(self.explanation)
+        self.timeline = QCheckBox("Chronologie de mes échanges FT8")
+        self.timeline.toggled.connect(self.change_mode)
+        self.body.addWidget(self.timeline)
         self.personal = QCheckBox("Mes filtres, mes priorités et mon carnet local")
         worker = getattr(parent, "_worker", None)
         self.personal.setChecked(worker is not None)
@@ -70,8 +76,28 @@ class SimulationDialog(ToolDialog):
         self.language.changed.connect(self.translate)
         self.translate()
 
+    def change_mode(self):
+        self.grid.setRowCount(0)
+        self.rows = []
+        self.busy(False)
+        self.run_button.setEnabled(bool(self.path))
+        self.translate()
+        if self.path:
+            self.replay()
+
     def translate(self):
         self.language.apply(self)
+        if self.timeline.isChecked():
+            headings = ["Heure UTC", "MHz", "Sens", "Message", "DF", "Échange"]
+            info = "ALL.TXT · 240 messages sur 24 h au maximum. Un 73 ne prouve pas l’inscription au carnet."
+            note = "Sélectionne un message pour voir son étape et ses répétitions."
+        else:
+            headings = ["Heure UTC", "MHz", "Décodages", "Réponse proposée", "DF reçu", "TX enregistré à +15 s"]
+            info = "Chaque période est simulée séparément, station libre. Aucune commande radio ni écriture au carnet."
+            note = "120 dernières périodes RX avant la fin choisie. Sélectionne une ligne pour voir les refus."
+        self.grid.setHorizontalHeaderLabels([self.language(label) for label in headings])
+        self.explanation.setText(self.language(info))
+        self.note.setText(self.language(note))
         self.detail()
 
     def choose(self):
@@ -101,7 +127,7 @@ class SimulationDialog(ToolDialog):
         self.busy(True)
         self.note.setText(self.language("Simulation en cours…"))
         self.end = end
-        self.waiting = self.personal.isChecked()
+        self.waiting = not self.timeline.isChecked() and self.personal.isChecked()
         if self.waiting:
             self.request_profile.emit()
         else:
@@ -119,13 +145,16 @@ class SimulationDialog(ToolDialog):
         self.launch(profile)
 
     def launch(self, profile):
-        self.task = Task(self.path, self.parent()._settings.local_callsign, self.direct.isChecked(), self.end, profile)
+        self.task = Task(self.path, self.parent()._settings.local_callsign, self.direct.isChecked(), self.end,
+                         profile, timeline=self.timeline.isChecked())
         self.task.signals.ready.connect(self.ready)
         QThreadPool.globalInstance().start(self.task)
 
     def busy(self, state):
-        self.personal.setEnabled(not state and getattr(self.parent(), "_worker", None) is not None)
-        for widget in (self.open_file, self.direct, self.until, self.run_button):
+        simulation = not state and not self.timeline.isChecked()
+        self.personal.setEnabled(simulation and getattr(self.parent(), "_worker", None) is not None)
+        self.direct.setEnabled(simulation)
+        for widget in (self.open_file, self.timeline, self.until, self.run_button):
             widget.setEnabled(not state)
 
     @Slot(object)
@@ -133,12 +162,19 @@ class SimulationDialog(ToolDialog):
         self.busy(False)
         self.rows = rows
         if not rows:
+            if rows is not None and self.timeline.isChecked():
+                self.note.setText(self.language("Aucun échange local dans cet extrait."))
+                return
             self.note.setText(self.language("Lecture impossible. Vérifie ALL.TXT et le carnet local." if rows is None else "Aucune période RX FT8 dans cet extrait."))
             return
         self.grid.setRowCount(len(rows))
         for i, row in enumerate(rows):
-            values = (row.utc.strftime("%y%m%d_%H%M%S"), f"{row.frequency / 1e6:.6f}", row.heard,
-                      row.selected or "—", row.audio if row.audio is not None else "—", row.recorded_tx or "—")
+            time_and_dial = row.utc.strftime("%y%m%d_%H%M%S"), f"{row.frequency / 1e6:.6f}"
+            if self.timeline.isChecked():
+                values = (*time_and_dial, row.direction, row.text, row.audio, f"#{row.attempt} {row.remote}")
+            else:
+                values = (*time_and_dial, row.heard, row.selected or "—",
+                          row.audio if row.audio is not None else "—", row.recorded_tx or "—")
             for j, value in enumerate(values):
                 item = QTableWidgetItem(str(value))
                 item.setToolTip(str(value))
@@ -150,5 +186,11 @@ class SimulationDialog(ToolDialog):
         i = self.grid.currentRow()
         if i >= 0 and self.grid.selectedItems():
             row = self.rows[i]
+            if self.timeline.isChecked():
+                phase = {"DIRECTED": "Appel direct", "REPORT": "Rapport", "R_REPORT": "Rapport reçu",
+                         "SEVENTY_THREE": "73"}.get(row.phase, row.phase)
+                self.note.setText(self.language("Échange {} · {} · répétitions {}",
+                                                row.attempt, self.language(phase), row.repeat) + "     " + row.text)
+                return
             reasons = " · ".join(f"{call} {self.language.reason(why)}" for call, why in row.refusals[:3])
             self.note.setText(self.language("Périodes RX · {}     Refus · {}", len(self.rows), len(row.refusals)) + "  " + reasons)

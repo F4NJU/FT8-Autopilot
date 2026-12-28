@@ -75,6 +75,7 @@ class DecisionEngine:
         self._pending_rejection_reason = "USER_RULE"
         self._post_qso_rescan_pending = False
         self._rescanning_candidates = False
+        self.last_observation: EngineEvent | None = None
         self._rescan_rejection_reason = "normal eligibility recheck"
         self._candidate_window: CandidateWindow | None = None
         self._stations_busy_in_period: dict[str, BusyStation] = {}
@@ -1101,6 +1102,10 @@ class DecisionEngine:
         if self._rescanning_candidates and kind is EngineEventKind.CANDIDATE_REFUSED:
             self._rescan_rejection_reason = reason
         event = EngineEvent(kind, station, reason, candidate)
+        if (not self._rescanning_candidates and self._promoting_pending is None
+                and kind in (EngineEventKind.CANDIDATE_ADDED, EngineEventKind.CANDIDATE_REFUSED,
+                             EngineEventKind.PENDING_DIRECT_ADDED)):
+            self.last_observation = event
         for listener in tuple(self._event_listeners):
             listener(event)
 

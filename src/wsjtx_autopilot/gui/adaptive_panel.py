@@ -197,11 +197,15 @@ class AdaptivePanelMixin:
                 warnings.append(t("Désarmé · Profil TX non confirmé. Vérifier AP1 et le niveau audio."))
             if ftx1.get("learning_excluded"):
                 warnings.append(t("ALC · bandes écartées · {}", ", ".join(ftx1["learning_excluded"])))
-            if ftx1.get("relearning") is not None:
+            if ftx1.get("protective_start") is not None:
+                fields.append(t("Départ protégé · ATT {}", ftx1["protective_start"]))
+            if progress := ftx1.get("protective_progress"):
+                warnings.append(t("Protection ALC · {} · TX stables {}/3", current_band, progress))
+            elif ftx1.get("relearning") is not None:
                 warnings.append(t("Réapprentissage ALC · {} · TX stables {}/3", current_band, ftx1["relearning"]))
             elif ftx1.get("increase_blocked"):
                 warnings.append(t("Hausse audio bloquée · Vérifier le profil ALC de {}", current_band))
-            elif ftx1.get("profile_warning"):
+            elif ftx1.get("profile_warning") and (att is None or att != ftx1.get("protective_start")):
                 warnings.append(t("Écart d’ATT · Vérifier le profil ALC de {}", current_band))
             if (tx := ftx1.get("tx_diagnosis")) is not None:
                 summary = t("Dernier TX") + " · " + t(tx.message, tx.details)

@@ -195,7 +195,31 @@ def test_atu100_tune_is_bounded_after_a_confirmed_band_change() -> None:
 
     assert parse_datagram(transport.sent[-1][0]).header.packet_type == 24
     assert transport.sent[-1][0][-1] == 0
+    assert runtime._pending_atu100_tune.stop_requested
+    runtime.handle(TuneStatePacket(PacketHeader(3, 25, "WSJT-X"), False), NOW + timedelta(seconds=6), ENDPOINT)
     assert runtime._pending_atu100_tune is None
+    assert runtime.control.armed
+
+
+def test_atu100_tune_missing_start_or_stop_confirmation_forces_rx() -> None:
+    for confirmed in (False, True):
+        transport = FakeTransport()
+        rt = AutopilotRuntime(AppConfig(atu100_tune_on_band_change=True),
+                              control=WsjtxUdpControl(transport, 15, armed=True))
+        rt.handle(heartbeat(), NOW, ENDPOINT)
+        rt.handle(status(14_074_000), NOW, ENDPOINT)
+        rt._finish_band_change(PendingDialFrequency("WSJT-X", 7_074_000, "40m", NOW, "20m"), 15, NOW)
+        if confirmed:
+            active = TuneStatePacket(PacketHeader(3, 25, "WSJT-X"), True)
+            rt._observe_atu100_tune_state(active, NOW)
+            rt._observe_atu100_tune_state(active, NOW + timedelta(seconds=4))
+            rt._run_pending_atu100_tune(NOW + timedelta(seconds=5))
+            assert rt._pending_atu100_tune.stop_requested
+        transport.sent.clear()
+        rt._run_pending_atu100_tune(NOW + timedelta(seconds=8))
+        assert not rt.control.armed and rt._pending_atu100_tune is None
+        assert rt.stop_wait_instance == "WSJT-X"
+        assert any(parse_datagram(data).header.packet_type == 24 and data[-1] == 0 for data, _ in transport.sent)
 
 
 def test_atu100_tune_stays_disabled_by_default() -> None:
@@ -1517,7 +1541,8 @@ def test_manual_band_change_restores_saved_profile_once() -> None:
     assert sum(parse_datagram(data).header.packet_type == 21 for data, _ in transport.sent) == 1
 
 
-def test_forced_hop_attenuation_timeout_blocks_automatic_tx() -> None:
+@pytest.mark.parametrize("source", ["forced", "manual", "adaptive", "dx"])
+def test_profile_attenuation_timeout_blocks_automatic_tx(source) -> None:
     cat = FakeCat(35)
     transport = FakeTransport()
     controller = FTX1BandDriveController(cat, {
@@ -1539,6 +1564,7 @@ def test_forced_hop_attenuation_timeout_blocks_automatic_tx() -> None:
     runtime.handle(status(14_074_000), NOW, ENDPOINT)
     runtime.handle(None, NOW + timedelta(minutes=10), ENDPOINT)
     runtime.handle(status(7_074_000), NOW + timedelta(minutes=10, seconds=1), ENDPOINT)
+    runtime._pending_ftx1_profile_apply.source = source
     runtime._tx_audio_attenuation_deadline = NOW + timedelta(minutes=10, seconds=2)
 
     runtime.handle(None, NOW + timedelta(minutes=10, seconds=3), ENDPOINT)

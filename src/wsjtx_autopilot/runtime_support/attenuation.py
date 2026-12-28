@@ -52,6 +52,9 @@ class AttenuationMixin:
                     and self.status.dial_frequency == recovery.dial and self.status.mode == recovery.mode
                     and not self._band_transition_pending() and self.ap1_controls_available):
                 recovery.confirmed = True
+                band = BandResolver().resolve(recovery.dial)
+                if self.ftx1_band_drive and band and previous is not None and attenuation > previous:
+                    self.ftx1_band_drive.remember_cut(band, attenuation)
             else:
                 self._alc_recovery = None
         elif recovery and previous != attenuation:

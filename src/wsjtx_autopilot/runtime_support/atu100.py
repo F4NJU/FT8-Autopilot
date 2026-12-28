@@ -47,6 +47,11 @@ class Atu100Mixin:
         if pending is None or packet.header.instance_id != pending.instance_id:
             return
         if packet.active:
+            if pending.active_confirmed:
+                return
+            if now >= pending.ack_deadline:
+                self._stop_uncertain_tune("late start", pending)
+                return
             pending.active_confirmed = True
             pending.stop_at = now + _ATU100_TUNE_DURATION
             self.last_qso_notice = f"ATU-100 Tune active on {pending.band}"
@@ -60,19 +65,22 @@ class Atu100Mixin:
         if pending is None:
             return
         if not pending.active_confirmed:
-            if now > pending.ack_deadline:
-                self._pending_atu100_tune = None
-                self.last_qso_notice = f"ATU-100 Tune unconfirmed on {pending.band}; protection SWR uncertain"
-                self._band_resume_at = now + timedelta(seconds=self.status.period or 15)
-                self._band_resume_band = pending.band
-                LOGGER.warning("[ATU-100] Tune confirmation timeout band=%s", pending.band)
+            if now >= pending.ack_deadline:
+                self._stop_uncertain_tune("start timeout", pending)
             return
         if pending.stop_at is not None and now >= pending.stop_at:
-            if not self.control.set_tune(pending.instance_id, False):
-                self.last_qso_notice = f"ATU-100 Tune stop refused on {pending.band}; AutoPilot paused"
-                LOGGER.error("[ATU-100] Tune stop request rejected band=%s", pending.band)
-                return
-            self._finish_atu100_tune(now, "carrier completed")
+            if pending.stop_requested:
+                self._stop_uncertain_tune("stop timeout", pending)
+            elif not self.control.set_tune(pending.instance_id, False):
+                self._stop_uncertain_tune("stop refused", pending)
+            else:
+                pending.stop_requested = True
+                pending.stop_at = now + _ATU100_TUNE_ACK_TIMEOUT
+
+    def _stop_uncertain_tune(self, reason: str, pending: PendingAtu100Tune) -> None:
+        LOGGER.error("[ATU-100] %s band=%s", reason, pending.band)
+        self.operator_stop("atu100_unconfirmed", "ATU-100")
+        self.last_qso_notice = f"ATU-100 Tune unconfirmed on {pending.band} ({reason})"
 
     def _finish_atu100_tune(self, now: datetime, detail: str) -> None:
         pending = self._pending_atu100_tune

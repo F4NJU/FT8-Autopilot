@@ -19,6 +19,11 @@ def _normalize_callsign_token(value: str) -> str | None:
     return candidate if _CALLSIGN.fullmatch(candidate) else None
 
 
+def tx_tokens(text: str) -> list[str]:
+    """Compare WSJT-X Status tokens without modifying the original wire text."""
+    return [_normalize_callsign_token(token) or token for token in text.upper().split()]
+
+
 def parse_ft8_message(text: str) -> ParsedMessage | None:
     """Parse unambiguous common FT8 exchanges; return None for free text."""
     raw = " ".join(text.upper().split())

@@ -15,7 +15,7 @@ from typing import Any
 
 from wsjtx_autopilot import __version__
 from wsjtx_autopilot.config import AppPaths
-from wsjtx_autopilot.tx_incidents import MARKER, validated_incident
+from wsjtx_autopilot.tx_incidents import EVENTS, MARKER, validated_incident
 
 LOGGER = logging.getLogger(__name__)
 REDACTED = "***REDACTED***"
@@ -35,6 +35,7 @@ class DiagnosticContext:
     database_schema_version: int = 1
     feature_flags: dict[str, bool] = field(default_factory=dict)
     tx_incidents: tuple[str, ...] = ()
+    tx_timeline: tuple[tuple[datetime, str], ...] = ()
     tx_flags: dict[str, bool] = field(default_factory=dict)
     pending_direct_calls: list[dict[str, object]] = field(default_factory=list)
     adaptive: dict[str, object] = field(default_factory=dict)
@@ -170,6 +171,21 @@ def _event_counts(path: Path, captures=None) -> dict[str, int]:
     return dict(events)
 
 
+def _safe_timeline(entries, now):
+    """Only relative seconds and known events, never raw messages or endpoints."""
+    events = []
+    for entry in entries[-192:]:
+        if not isinstance(entry, tuple) or len(entry) != 2:
+            continue
+        at, event = entry
+        if type(at) is not datetime or at.tzinfo is None or type(event) is not str or event not in EVENTS:
+            continue
+        age = (now - at).total_seconds()
+        if 0 <= age <= 180:
+            events.append([-int(age), event])
+    return events
+
+
 def export_diagnostic(
     paths: AppPaths,
     settings: Any,
@@ -178,7 +194,7 @@ def export_diagnostic(
 ) -> Path:
     session = current_logging_session()
     created_at = now or datetime.now(timezone.utc)
-    destination = destination or paths.log_dir / f"FT8-AutoPilot-diagnostic-{created_at.strftime('%Y%m%d-%H%M%S')}.zip"
+    destination = destination or paths.log_dir / f"FT8-AutoPilot-diagnostic-{created_at.strftime('%Y%m%d-%H%M%S-%f')}.zip"
     destination.parent.mkdir(parents=True, exist_ok=True)
     context = session.context if session else DiagnosticContext()
     data = asdict(settings) if is_dataclass(settings) else settings
@@ -189,6 +205,13 @@ def export_diagnostic(
         "autolog_wave", "autolog_qrz", "autolog_lotw", "autolog_udp", "autolog_adif", "learn_band_activity",
     )
     safe_settings = {key: data[key] for key in flags if type(data.get(key)) is bool}
+    for key in ("max_call_repeats", "max_exchange_repeats", "max_final_retries"):
+        value = data.get(key)
+        if type(value) is int and -1 <= value <= 99:
+            safe_settings[key] = value
+    mode = data.get("cq_mode")
+    if type(mode) is str and mode in ("off", "cq", "alternate", "mix"):
+        safe_settings["cq_mode"] = mode
     version = context.wsjtx_version or ""
     diagnostic = {
         "app_version": __version__,
@@ -216,6 +239,7 @@ def export_diagnostic(
     if memory and len(memory) > len(captures.get("current", [])):
         captures["current"] = memory
     diagnostic["tx_incidents"] = captures
+    diagnostic["seconds_before_export"] = _safe_timeline(context.tx_timeline, created_at)
     with zipfile.ZipFile(destination, "w") as archive:
         for name, result in (("diagnostic.json", diagnostic), ("settings-sanitized.json", safe_settings),
                              ("event-counts.json", summary)):

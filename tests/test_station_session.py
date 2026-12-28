@@ -381,6 +381,9 @@ def test_arm_binds_confirmed_tab_without_restarting_station(station, monkeypatch
         ui._toggle_arm()
         assert not rt.control.armed
         if mode == "dx":
+            assert rt.stop_wait_instance == "WSJT-X"
+            poll(2, STATUS)
+            assert not rt.stop_wait_instance
             ui._toggle_arm()
             assert rt.control.armed and not rt.engine.dx.running and not rt.config.autocq_enabled
     finally:

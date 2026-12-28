@@ -1,5 +1,14 @@
 # Essais en station · FT8 AutoPilot
 
+## Contrôles du 28 décembre 2026 · PC après v1.0.41
+
+- **Réception réelle.** Parcours manuel dans AutoPilot, désarmé, sur 40, 20, 15 et 10 m puis retour sur 20 m. Fréquences concordantes dans AP1 et Hamlib. Aucun accord ni TX. La rotation adaptative a aussi été observée du 20 vers le 15 m en mode Réponses.
+- **Émission surveillée sur 20 m.** Deux pics d’ALC à 1,00 lors de la première séquence. Le second essai a démarré avec l’atténuation corrigée. Un QSO complet, RR73 reçu, dernier 73 émis jusqu’au bout, ADIF et réponse positive de Wavelog puis désarmement demandé en fin de contact. Sur ces trois TX, ALC à 0,234 et puissance médiane par période de 52,3 à 53,4 W pour 65 W demandés. Le niveau de départ protégé est resté distinct de la référence après relance. Ces valeurs sont propres à cette station.
+- **Hors antenne.** Relecture des mesures et des échanges. Tests simulés de l’arrêt, y compris F12 dans la confirmation, des profils sans accusé AP1 et du délai de fin de QSO.
+- **À vérifier en station.** Première émission après redémarrage avec départ protégé, autres bandes en TX, CQ sur fréquence principale, état de l’accordeur interne et reprise après accord si le cas se présente. Ne pas provoquer un ROS élevé. Les essais Android restent à faire séparément.
+
+## Préparation
+
 Les essais automatisés utilisent un poste simulé. Pour l’essai sur l’air, restez devant le poste, vérifiez l’antenne et la puissance, et gardez la commande de désarmement accessible. Arrêtez à la première anomalie. Ne débranchez rien en émission et ne provoquez pas de ROS élevé.
 
 ## v1.0.41 · Rythme CQ et répétitions FT8

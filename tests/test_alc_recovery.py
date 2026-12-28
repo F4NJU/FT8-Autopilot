@@ -190,3 +190,57 @@ def test_no_retry_into_overload_and_no_gain_on_peaks():
     for _ in range(4):
         assert s.tx(readings=[(49, 0.4, 1.0)] + [(49, 0.265, 1.0)] * 14) is None
     assert s.saved.validated_attenuation == 38
+
+
+def test_double_saturation_then_80_percent_saves_only_a_conservative_restart(tmp_path):
+    from wsjtx_autopilot.config import SettingsStore, UserSettings
+    from wsjtx_autopilot.ftx1 import FTX1BandDriveController
+
+    s = Station()
+    changes = []
+    s.drive._changed = changes.append
+    s.cut()
+    assert s.drive.start_attenuation("20m") == 50
+    assert s.tx(57.8, 1.0) == 62
+    s.ack(62)
+    assert s.drive.start_attenuation("20m") == 62
+    assert not changes
+    for count, watts in enumerate((52.88, 52.60), 1):
+        assert s.tx(watts, 0.234375) is None
+        assert s.app.adaptive_snapshot()["ftx1"]["protective_progress"] == count
+    # A reading just above and one just below 80% give a median of 52.04 W.
+    readings = [(52.32, 0.234375, 1.04)] * 11 + [(51.76, 0.234375, 1.04)] * 11
+    assert s.tx(readings=readings + [(0, 0, 1.0)]) is None
+    assert len(changes) == 1
+    assert s.saved.tx_audio_attenuation == s.saved.validated_attenuation == 38
+    assert s.saved.protective_attenuation == 62
+    store = SettingsStore(tmp_path / "settings.json")
+    store.save(UserSettings(ftx1_band_profiles=changes[-1]))
+    applied = []
+    drive = FTX1BandDriveController(s.cat, store.load().ftx1_band_profiles,
+                                   set_tx_audio_attenuation=lambda att: applied.append(att) or True)
+    assert drive.apply_profile("20m", 56)
+    assert applied == [62]
+    assert drive.profiles["20m"].validated_attenuation == 38
+    assert drive.confirm_protective_cut("20m", 38, 61)
+    assert drive.start_attenuation("20m") == 61
+    assert drive.profiles["20m"].protective_attenuation is None
+
+
+def test_rejected_cut_cannot_change_restart_and_bad_telemetry_breaks_run():
+    s = Station()
+    assert s.tx(57.8, 1.0) == 50
+    s.ack(50, endpoint=("127.0.0.1", 9900))
+    assert s.drive.start_attenuation("20m") == 38
+    s.ack(50)
+    for _ in range(2):
+        s.tx(52.88, 0.234375)
+    s.cat.read_ptt = lambda: None
+    s.tx(52.88, 0.234375)
+    s.cat.read_ptt = lambda: True
+    s.tx(52.88, 0.234375)
+    assert s.saved.protective_attenuation is None
+    assert s.drive.start_attenuation("20m") == 50
+    s.drive.reset_profiles()
+    s.drive.update_profile_attenuation("20m", 38, validated=True)
+    assert s.drive.start_attenuation("20m") == 38

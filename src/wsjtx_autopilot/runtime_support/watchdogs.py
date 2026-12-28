@@ -8,7 +8,7 @@ from datetime import datetime, timedelta
 from wsjtx_autopilot.control.dry_run import DryRunControl
 from wsjtx_autopilot.engine.adaptive import AttemptOutcome
 from wsjtx_autopilot.engine.models import MessageKind
-from wsjtx_autopilot.engine.parser import parse_ft8_message
+from wsjtx_autopilot.engine.parser import parse_ft8_message, tx_tokens
 from wsjtx_autopilot.engine.state import QsoState
 from wsjtx_autopilot.wsjtx.models import StatusPacket
 
@@ -61,7 +61,7 @@ class WatchdogMixin:
             return
 
         remote = (session.remote_callsign or "").upper()
-        tx_message_matches = remote and remote in self.status.tx_message.upper().split()
+        tx_message_matches = remote and remote in tx_tokens(self.status.tx_message)
         status_engaged = self.status.dx_call.upper() == remote and tx_message_matches
         inactive = not self.status.transmitting and (not self.status.tx_enabled or not status_engaged)
 

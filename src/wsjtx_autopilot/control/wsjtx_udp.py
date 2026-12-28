@@ -14,6 +14,7 @@ from wsjtx_autopilot.wsjtx.protocol import (
     ProtocolError,
     serialize_cq_once,
     serialize_halt_tx,
+    serialize_replay,
     serialize_reply,
     serialize_set_dial_frequency,
     serialize_set_tune,
@@ -51,6 +52,7 @@ class WsjtxUdpControl:
         self._local_callsign = local_callsign.upper()
         self._direct_reply_patched = direct_reply_patched
         self._armed = armed
+        self.stop_requested = False
         self.profile_pending = False
         self.primary_only = False
         self._actions_used = 0
@@ -202,6 +204,7 @@ class WsjtxUdpControl:
 
     def poll(self) -> None:
         if self._armed and self._kill_switch_file is not None and self._kill_switch_file.exists():
+            self.stop_requested = True
             self._disarm(f"kill_switch_file:{self._kill_switch_file}", "WsjtxUdpControl.poll")
 
     def disarm(self, reason: str = "software_kill_switch", *, source: str = "external") -> None:
@@ -264,6 +267,15 @@ class WsjtxUdpControl:
             reason,
         )
         return True
+
+    def request_rx_status(self, instance_id: str) -> None:
+        """Request a fresh Status even when HaltTx did not change an idle scheduler."""
+        session = self._sessions.get(instance_id)
+        if session is not None:
+            try:
+                self._transport.sendto(serialize_replay(session.schema, instance_id), session.endpoint)
+            except (OSError, ProtocolError):
+                LOGGER.warning("[CONTROL] RX Status request failed")
 
     def set_tx_period(self, instance_id: str, tx_first: bool) -> bool:
         session = self._ap1_session(instance_id)
@@ -342,7 +354,8 @@ class WsjtxUdpControl:
         return self._send_tune(session, instance_id, active)
 
     def set_tune(self, instance_id: str, active: bool) -> bool:
-        session = self._ap1_session(instance_id)
+        # Stopping a carrier must still work when the stop file has already disarmed us.
+        session = self._ap1_session(instance_id, require_armed=active)
         if session is None:
             return False
         return self._send_tune(session, instance_id, active)

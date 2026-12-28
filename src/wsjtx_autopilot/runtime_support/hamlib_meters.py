@@ -30,11 +30,12 @@ class AlcRecovery:
 
     dial: int
     mode: str
-    power: float
+    power: float | None
     reference: int
     expected: int
     confirmed: bool = False
     stable: int = 0
+    conservative: int = 0
 
 
 def _settled_after_cut(samples, ceiling):
@@ -97,6 +98,12 @@ class HamlibMetersMixin:
                 if callable(read_requested_power) and self.status.dial_frequency
                 else None
             )
+            # A restored cut has a fresh AP1 ACK but no power sample yet.
+            if self._alc_recovery and self._alc_recovery.power is None:
+                if self.last_hamlib_requested_power_watts and self.last_hamlib_requested_power_watts > 0:
+                    self._alc_recovery.power = self.last_hamlib_requested_power_watts
+                else:
+                    self._alc_recovery = None
             LOGGER.info("[HAMLIB] TX meter sampling armed")
             return
         if self._hamlib_next_meter_at is not None and now < self._hamlib_next_meter_at:
@@ -157,6 +164,7 @@ class HamlibMetersMixin:
         recovery = self._alc_recovery
         if recovery:
             stable, recovery.stable = recovery.stable, 0
+            conservative, recovery.conservative = recovery.conservative, 0
             if (self._tx_dial != recovery.dial or self.status.mode != recovery.mode
                     or self.last_hamlib_requested_power_watts != recovery.power
                     or self._tx_initial_att != recovery.expected or not recovery.confirmed):
@@ -294,6 +302,16 @@ class HamlibMetersMixin:
                 LOGGER.info("[HAMLIB] Holding drive: ALC peak %.3f", max(samples))
                 return
             if power_ratio is None and measured >= self.config.ftx1_alc_minimum:
+                return
+            # Three clean periods near the target after a large cut can support
+            # a safer starting point, never a new validated reference below 85%.
+            if (recovery and reliable and power_ratio is not None and power_ratio >= 0.80
+                    and measured >= self.config.ftx1_alc_minimum
+                    and min(power_samples) >= 0.75 * requested_power
+                    and max(power_samples) <= POWER_HIGH * requested_power):
+                recovery.conservative = min(3, conservative + 1)
+                if recovery.conservative == 3:
+                    drive.remember_cut(band, current, persist=True)
                 return
             # Do not let a low sample at a different dial, power or attenuation
             # contribute to this run. Every earlier return has already reset it.

@@ -315,7 +315,20 @@ class BackendWorker(QObject):
         if self._runtime is None:
             return
         self._phone_lease = None
-        self._disarm_control(reason, "BackendWorker.disarm")
+        rt = self._runtime
+        if isinstance(rt, AutopilotRuntime) and (rt.control.armed or reason in {"user_request", "emergency_key"}):
+            try:
+                result = rt.operator_stop(reason, "BackendWorker.disarm")
+                if result.radio_ok and result.wsjtx_ok:
+                    self.link_notice.emit("Arrêt TX demandé. Vérifie le retour en réception sur le poste.")
+                else:
+                    self.link_notice.emit("Arrêt TX non confirmé. Vérifie immédiatement le poste.")
+            except Exception:
+                LOGGER.exception("[GUI] operator stop failed")
+                self.link_notice.emit("Arrêt TX non confirmé. Vérifie immédiatement le poste.")
+                self._disarm_control(reason, "BackendWorker.disarm")
+        else:
+            self._disarm_control(reason, "BackendWorker.disarm")
         self._last_reported_armed = False
         self.armed_changed.emit(False)
 
@@ -649,10 +662,12 @@ class BackendWorker(QObject):
             self.link_notice.emit("Poste inaccessible. Vérifie le câble USB, le port CAT et le débit.")
         self._cat_down = True
         if runtime.control.armed:
-            if busy:
-                runtime.fail_safe_disarm("cat_offline", "BackendWorker._probe_radio")
-            else:
+            if busy or runtime.cq.pending_slot or runtime._qso_in_progress():
                 self.disarm("cat_offline")
+            else:
+                self._disarm_control("cat_offline", "BackendWorker._probe_radio")
+                self._last_reported_armed = False
+                self.armed_changed.emit(False)
         if not busy:
             cat.close()
             self._next_probe = now + timedelta(seconds=10)
@@ -740,7 +755,9 @@ class BackendWorker(QObject):
         if received is not None:
             packet = received.packet
             if isinstance(packet, DecodePacket):
-                row = ActivityRow.from_decode(packet, now)
+                row = replace(ActivityRow.from_decode(packet, now),
+                              feedback=getattr(self._runtime, "decode_feedback", ("", "")),
+                              disarmed=not getattr(self._runtime.control, "armed", False))
                 status = self._runtime.status
                 if (packet.is_new and not packet.low_confidence and not packet.off_air and status.dial_frequency
                         and packet.header.instance_id == status.instance_id and status.mode == "FT8"
@@ -1011,7 +1028,8 @@ class BackendWorker(QObject):
             self._fresh.clear()
             self.link_notice.emit("WSJT-X déconnecté. Vérifie son adresse et son port UDP avant de réarmer.")
             runtime = self._runtime
-            tx_risk = runtime.status.tx_enabled or runtime.status.transmitting or runtime._pending_atu100_tune is not None
+            tx_risk = (runtime.status.tx_enabled or runtime.status.transmitting or runtime._pending_atu100_tune is not None
+                       or runtime.cq.pending_slot or runtime._qso_in_progress() or runtime._swr_recovery)
             if getattr(runtime.control, "armed", False) and tx_risk:
                 # The last endpoint is still available for the stop request.
                 try:

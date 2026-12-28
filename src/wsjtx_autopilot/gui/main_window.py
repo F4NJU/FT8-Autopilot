@@ -4,14 +4,16 @@ from copy import deepcopy
 from dataclasses import fields, replace
 from urllib.parse import quote
 
-from PySide6.QtCore import QEvent, Qt, QThread, QTimer, QUrl, Signal
+from PySide6.QtCore import QEvent, QObject, Qt, QThread, QTimer, QUrl, Signal
 from PySide6.QtGui import QCloseEvent, QDesktopServices
 from PySide6.QtWidgets import (
+    QApplication,
     QComboBox,
     QFrame,
     QHBoxLayout,
     QLabel,
     QMainWindow,
+    QMenu,
     QMessageBox,
     QPlainTextEdit,
     QPushButton,
@@ -64,6 +66,26 @@ LOGGER = logging.getLogger(__name__)
 
 
 
+class _StopKey(QObject):
+    """Qt shortcuts on the parent are disabled by a modal confirmation."""
+
+    def eventFilter(self, watched, event):
+        if (event.type() != QEvent.Type.KeyPress or event.key() != Qt.Key.Key_F12
+                or event.modifiers() != Qt.KeyboardModifier.NoModifier or not isinstance(watched, QWidget)):
+            return False
+        owner = self.parent()
+        widget = watched
+        while widget is not None and widget is not owner:
+            widget = widget.parentWidget()
+        if widget is None:
+            return False
+        if not event.isAutoRepeat():
+            owner._emergency_stop()
+            if isinstance(watched.window(), QMessageBox):
+                watched.window().reject()
+        return True
+
+
 class MainWindow(
     ActivityPanelMixin,
     AdaptivePanelMixin,
@@ -112,6 +134,8 @@ class MainWindow(
         self.language = Language(None if preview else self._store.path.with_name("interface.ini"))
         self._last_adaptive = self._last_session = self._last_qso = None
         self._armed = False
+        self._stop_generation = 0
+        self._emergency_key = _StopKey(self)
         self._dial_known = False
         self._start_wait = QTimer(self)
         self._start_wait.setSingleShot(True)
@@ -284,7 +308,7 @@ class MainWindow(
         self.feedback_button.setText("SIGNALER")
         self.feedback_button.setObjectName("feedbackButton")
         self.feedback_button.setToolTip("Signaler un bug ou proposer une amélioration sur GitHub")
-        self.feedback_button.clicked.connect(self._open_feedback_form)
+        self.feedback_button.clicked.connect(self._feedback_menu)
         self.about_button = QToolButton()
         self.about_button.setText("ⓘ")
         self.about_button.setFixedSize(28, 28)
@@ -705,6 +729,15 @@ class MainWindow(
         self._cancel_start_wait()
         self._link_notice("Fréquence inconnue. Vérifie la liaison CAT et attends la fréquence dans WSJT-X.")
 
+    def _emergency_stop(self) -> None:
+        self._stop_generation += 1
+        if self._start_wait.isActive():
+            self._cancel_start_wait()
+        if self._mobile_measuring():
+            self.mobile_stop.emit()
+        self.disarm_requested.emit("emergency_key")
+        self._link_notice("Arrêt TX demandé. Vérifie le retour en réception sur le poste.")
+
     def _toggle_arm(self) -> None:
         if self._mobile_measuring():
             self.mobile_stop.emit()
@@ -734,6 +767,7 @@ class MainWindow(
             prefix += self.language("La chasse en cours sera arrêtée.") + "\n\n"
         if mode in MODES:
             prefix += self.language("CQ automatique actif sur les fréquences principales FT8 uniquement. AutoPilot pourra appeler CQ sans correspondant sélectionné.") + "\n\n"
+        generation = self._stop_generation
         answer = Prompt.warning(
             self,
             "Armer AutoPilot ?",
@@ -744,7 +778,7 @@ class MainWindow(
         )
         LOGGER.info("[GUI] ARM confirmation result=%r", answer)
         if answer == QMessageBox.StandardButton.Yes:
-            if (self._armed or self._mobile_measuring() or self._tab_mode() != mode
+            if (generation != self._stop_generation or self._armed or self._mobile_measuring() or self._tab_mode() != mode
                     or self.start_band.currentData() != band
                     or (mode in MODES and self.cq_panel.selection != (mode, free))):
                 return
@@ -767,6 +801,7 @@ class MainWindow(
         self.reset_swr_safety_button.setEnabled(self._antenna_reset_available and not self._armed and not self._mobile_measuring())
 
     def _confirm_reset_swr_safety(self) -> None:
+        generation = self._stop_generation
         answer = Prompt.warning(
             self,
             "Réinitialiser la protection SWR ?",
@@ -776,7 +811,7 @@ class MainWindow(
             QMessageBox.StandardButton.Cancel,
         )
         LOGGER.info("[GUI] SWR safety reset confirmation result=%r", answer)
-        if answer == QMessageBox.StandardButton.Yes:
+        if answer == QMessageBox.StandardButton.Yes and generation == self._stop_generation:
             self.reset_swr_safety_requested.emit()
 
     def _show_profiles(self):
@@ -876,6 +911,24 @@ class MainWindow(
         dialog.show_page(page)
         dialog.exec()
         dialog.deleteLater()
+
+    def _feedback_menu(self) -> None:
+        menu = QMenu(self)
+        menu.addAction(self.language("Créer un ZIP local sans envoi"), self._export_local_report)
+        menu.addAction(self.language("Ouvrir le formulaire GitHub"), self._open_feedback_form)
+        menu.aboutToHide.connect(menu.deleteLater)
+        menu.popup(self.feedback_button.mapToGlobal(self.feedback_button.rect().bottomLeft()))
+
+    def _export_local_report(self) -> None:
+        from wsjtx_autopilot.logging_setup import export_diagnostic
+
+        try:
+            path = export_diagnostic(AppPaths.from_environment().ensure_directories(), self._settings)
+        except Exception as exc:
+            LOGGER.exception("Diagnostic export failed")
+            Prompt.critical(self, "Échec de l’export", str(exc))
+            return
+        Prompt.information(self, "Diagnostic exporté", self.language("Fichier ZIP créé dans {}", path))
 
     def _open_feedback_form(self) -> None:
         url = QUrl(feedback_issue_url(self._build_metadata))
@@ -1018,11 +1071,21 @@ class MainWindow(
         self.statusBar().showMessage(self.language.message(message))
         Prompt.critical(self, "Erreur du moteur AutoPilot", message)
 
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        QApplication.instance().installEventFilter(self._emergency_key)
+
+    def hideEvent(self, event) -> None:
+        QApplication.instance().removeEventFilter(self._emergency_key)
+        super().hideEvent(event)
+
     def closeEvent(self, event: QCloseEvent) -> None:
         self._start_wait.stop()
         if self._preview:
             event.accept()
             return
+        # Queue the stop before waiting on any network or update thread.
+        self.disarm_requested.emit("application shutdown")
         if self.mobile_dialog:
             self.mobile_dialog.shutdown()
         LOGGER.info("[SHUTDOWN] requested")

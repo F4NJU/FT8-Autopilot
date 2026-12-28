@@ -3,6 +3,7 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from .engine.models import ActionOutcome
+from .engine.parser import tx_tokens
 
 
 @dataclass
@@ -25,7 +26,7 @@ class TxTrace:
         if self.transmitting and not packet.transmitting:
             self.finished = True
             return
-        fields = packet.tx_message.upper().split()
+        fields = tx_tokens(packet.tx_message)
         if self.station == "CQ":
             if fields and fields[0] != "CQ":
                 return

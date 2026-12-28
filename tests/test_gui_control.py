@@ -283,7 +283,11 @@ def test_gui_feedback_button_opens_prefilled_github_issue(tmp_path, monkeypatch)
         assert window.feedback_button.text() == "SIGNALER"
 
         window.feedback_button.click()
-
+        menu = window.findChildren(main_window_module.QMenu)[-1]
+        assert not opened
+        assert len(menu.actions()) == 2
+        menu.actions()[1].trigger()
+        menu.close()
         assert len(opened) == 1
         parts = urlparse(opened[0])
         assert f"{parts.netloc}{parts.path}" == "github.com/F4NJU/FT8-Autopilot/issues/new"
