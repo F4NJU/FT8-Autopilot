@@ -6,6 +6,7 @@ import logging
 import math
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
+from time import monotonic
 
 from wsjtx_autopilot.worked.bands import BandResolver
 
@@ -17,7 +18,10 @@ _SWR_TUNE_TIMEOUT = timedelta(seconds=15)
 _SWR_TUNE_RF_START_TIMEOUT = timedelta(seconds=3)
 _SWR_TUNE_POLL_INTERVAL = timedelta(seconds=0.5)
 _SWR_TUNE_MIN_ACTIVE_TIME = timedelta(seconds=2)
-_FTX1_SWEEP_INTERVAL = timedelta(milliseconds=250)
+# Reads are synchronous. Leave headroom for CAT and GUI timer jitter; never
+# queue catch-up reads if the serial link takes longer than one interval.
+_FTX1_SWEEP_INTERVAL = timedelta(milliseconds=200)
+_FTX1_MAX_SAMPLE_GAP = 2 * _FTX1_SWEEP_INTERVAL
 _FTX1_READY_CONFIRMATION = timedelta(milliseconds=500)
 _MAX_RF_SAMPLE_GAP = timedelta(seconds=1)
 
@@ -40,6 +44,19 @@ class SwrRecovery:
     awaiting_tuner_ready: bool = False
     ready_since: datetime | None = None
     tune_attempts: int = 0
+
+    def discard_stale_samples(self, measured_at: datetime) -> None:
+        """Distinguish a missing RF sample from a delayed tuner-ready flag."""
+        if not self.tuner_state_supported or self.last_rf_at is None or not self.swr_samples:
+            return
+        gap = measured_at - self.last_rf_at
+        # The first zero-watt sample closes the RF window. Only after we have
+        # seen that edge may the tuner take longer to report ready.
+        limit = _MAX_RF_SAMPLE_GAP if self.awaiting_tuner_ready else _FTX1_MAX_SAMPLE_GAP
+        if not timedelta(0) <= gap <= limit:
+            LOGGER.warning("[HAMLIB] Discarding stale tune SWR band=%s gap_ms=%.0f waiting_ready=%s",
+                           self.current_band, gap.total_seconds() * 1000, self.awaiting_tuner_ready)
+            self.swr_samples.clear()
 
 
 class SwrRecoveryMixin:
@@ -126,6 +143,7 @@ class SwrRecoveryMixin:
         read_power_meter = getattr(cat, "read_power", None)
         read_swr = getattr(cat, "read_swr", None)
         read_tuner_state = getattr(cat, "read_tuner_state", None)
+        started = monotonic()
         tuner_state = read_tuner_state() if recovery.tuner_state_supported and callable(read_tuner_state) else None
         if recovery.tuner_prefix and cat.ftx1_tuner_prefix != recovery.tuner_prefix:
             self._finish_swr_recovery_fault(now, "accordeur FTX-1 non confirmé, bande conservée")
@@ -134,18 +152,28 @@ class SwrRecoveryMixin:
         swr = read_swr() if callable(read_swr) else None
         self.last_hamlib_power_watts = float(power) if power is not None else None
         self.last_hamlib_swr = float(swr) if swr is not None else None
-        elapsed = now - recovery.tune_started_at
+        # now is the worker tick before the synchronous CAT requests. A slow
+        # first RX read must not make an old RF pair appear fresh.
+        cat_ms = int((monotonic() - started) * 1000)
+        read_time = timedelta(milliseconds=cat_ms) if recovery.tuner_state_supported else timedelta(0)
+        measured_at = now + read_time
+        elapsed = measured_at - recovery.tune_started_at
+        if elapsed >= _SWR_TUNE_TIMEOUT:
+            self._finish_swr_recovery_fault(measured_at, "délai d'accord dépassé")
+            return
         valid_power = power is not None and math.isfinite(power) and power >= 0
         rf_stopped = valid_power and power < _SWR_TUNE_MIN_RF_WATTS
-        recent_rf = recovery.last_rf_at is not None and now - recovery.last_rf_at <= _MAX_RF_SAMPLE_GAP
+        recovery.discard_stale_samples(measured_at)
+        recent_rf = recovery.last_rf_at is not None and measured_at - recovery.last_rf_at <= _MAX_RF_SAMPLE_GAP
         if valid_power and not rf_stopped:
             recovery.seen_rf = True
             if recovery.awaiting_tuner_ready or not recent_rf:
                 recovery.swr_samples.clear()
             recovery.awaiting_tuner_ready = False
-            recovery.last_rf_at = now
+            recovery.last_rf_at = measured_at
             active = not recovery.tuner_state_supported or tuner_state == 3
-            if active and swr is not None and math.isfinite(swr) and swr >= 1:
+            if (active and read_time <= _FTX1_MAX_SAMPLE_GAP
+                    and swr is not None and math.isfinite(swr) and swr >= 1):
                 recovery.swr_samples.append(float(swr))
             else:
                 recovery.swr_samples.clear()
@@ -165,7 +193,7 @@ class SwrRecoveryMixin:
             recovery.seen_tuning_state = True
         LOGGER.info(
             "[HAMLIB] tune poll band=%s elapsed=%.2fs tuner_state=%s power_w=%s swr=%s "
-            "seen_active=%s seen_rf=%s samples=%d",
+            "seen_active=%s seen_rf=%s samples=%d cat_ms=%d",
             recovery.current_band,
             elapsed.total_seconds(),
             tuner_state,
@@ -174,6 +202,7 @@ class SwrRecoveryMixin:
             recovery.seen_tuning_state,
             recovery.seen_rf,
             len(recovery.swr_samples),
+            cat_ms,
         )
         if recovery.seen_rf and rf_stopped and not recovery.tuner_state_supported:
             self._evaluate_swr_tune(now)
@@ -185,10 +214,10 @@ class SwrRecoveryMixin:
         if not ready:
             recovery.ready_since = None
         elif recovery.ready_since is None:
-            recovery.ready_since = now
-        elif elapsed >= _SWR_TUNE_MIN_ACTIVE_TIME and now - recovery.ready_since >= _FTX1_READY_CONFIRMATION:
+            recovery.ready_since = measured_at
+        elif elapsed >= _SWR_TUNE_MIN_ACTIVE_TIME and measured_at - recovery.ready_since >= _FTX1_READY_CONFIRMATION:
             if self._read_stop_ptt() is False:
-                self._evaluate_swr_tune(now)
+                self._evaluate_swr_tune(measured_at)
             else:
                 recovery.ready_since = None
             return

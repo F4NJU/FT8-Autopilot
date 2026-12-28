@@ -2,6 +2,8 @@
 
 ## À paraître
 
+- **Accord du FTX-1.** Lecture du ROS sous porteuse toutes les 200 ms si possible. Au-delà de 400 ms entre les relevés finaux ou avant la détection de la chute de puissance, les mesures anciennes sont écartées. Si les preuves manquent, le trafic s’arrête sans exclure la bande. Le journal indique le temps de lecture CAT et les intervalles trop longs.
+
 - **Arrêt du trafic.** F12 agit aussi pendant la confirmation d’armement sur PC. AutoPilot annule les actions en attente, demande HaltTx et contrôle séparément le PTT quand Hamlib le permet.
 - **FTX-1.** Une forte baisse d’audio confirmée par AP1 peut donner lieu à un départ protégé après trois TX stables, sans effacer la référence. Un échec d’envoi ou une absence de confirmation du profil bloque la reprise, y compris après un changement manuel de bande.
 - **Fin de QSO.** Les indicatifs entre chevrons sont reconnus dans le dernier 73. Les répétitions ne peuvent plus laisser le logiciel bloqué en fin d’échange. Un délai expiré ne crée aucun QSO.

@@ -12,7 +12,7 @@ Le moteur intégré est un fork non officiel de WSJT-X Improved PLUS. [Télécha
 
 ## Présentation rapide
 
-**À paraître sur PC** · Un clic sur un décodage explique la décision prise. F12 demande l’arrêt immédiat du trafic. Sur FTX-1, AutoPilot peut mémoriser un départ plus prudent après un pic d’ALC.
+**À paraître sur PC** · Un clic sur un décodage explique la décision prise. F12 demande l’arrêt immédiat du trafic. Sur FTX-1, AutoPilot peut mémoriser un départ plus prudent après un pic d’ALC. Après accord, une mesure de ROS trop ancienne ne suffit plus à écarter une bande.
 
 **v1.0.41 · Trafic FT8** · Réglez la cadence de vos CQ et les répétitions d’un QSO. Un compte à rebours indique le prochain créneau possible.
 
@@ -39,6 +39,8 @@ En FT8, choisissez la bande de départ dès l’écran principal. Vous pouvez en
 ## Guide rapide
 
 **À paraître** · Pour interrompre le trafic, utilisez **Désarmer** ou **F12** avec AutoPilot au premier plan, même dans la confirmation d’armement. Vérifiez le retour en réception sur le poste et gardez une coupure physique à portée de main. Pour finir normalement l’échange, choisissez **Arrêter après ce QSO**.
+
+**FTX-1** · Dans **Préférences → Radio → Émission**, vérifiez le choix de l’accordeur. **Détection par le poste** reprend la sélection signalée par le FTX-1.
 
 **v1.0.41** · Désarmez, ouvrez **CQ → Rythme CQ**, puis choisissez la durée d’écoute et la taille de la série. Pour ne répondre qu’aux appels qui vous sont adressés, sélectionnez **CQ et appels directs** avant d’armer.
 
@@ -74,6 +76,8 @@ Pour découvrir l’interface sans connecter le poste, lancez `FT8-AutoPilot.exe
 ## Présentation complète
 
 **À paraître** · Survolez une ligne de **Décodages** ou cliquez dessus pour consulter le score du candidat, un motif de refus ou l’état de la sélection au moment du décodage. Une présélection ne garantit aucune émission. Pour revoir l’échange réel, ouvrez la chronologie locale dans **Bilan → Simulation**.
+
+**Accord du FTX-1 · à paraître** · Pendant la recherche, le ROS peut monter puis redescendre juste avant la fin. AutoPilot vérifie les deux derniers relevés sous porteuse. Si le dialogue avec le poste est trop lent pour conclure, la bande reste disponible et le trafic s’arrête.
 
 **v1.0.41** · Dans le mode **CQ et appels directs**, les CQ et QRZ des autres stations servent à repérer les fréquences occupées et restent visibles dans les décodages. Ils ne sont plus annoncés comme candidats. Le mode MIX continue à les prendre en compte pour les réponses.
 
@@ -304,8 +308,9 @@ Configurez le poste, le port CAT et le débit dans **Préférences → Radio**. 
 - **Pics d’ALC.** Un pic isolé est signalé à titre informatif. Des pics intermittents déclenchent un avertissement. Dans les deux cas, la hausse est bloquée. Une ALC durablement élevée prime sur la puissance et fait baisser l’audio dès le premier retour en réception. Une saturation prolongée entraîne une baisse plus forte. Pendant la session, AutoPilot évite de revenir au niveau qui a provoqué la surcharge sur la même bande, dans le même mode et à la même consigne.
 - **Réapprentissage ALC · v1.0.41.** Si une réduction automatique atteint au moins 12 crans (1,2 dB) au-dessus de l’atténuation validée, AutoPilot attend la confirmation d’AP1 en réception. Trois émissions consécutives dans la cible à fréquence, mode, puissance demandée et atténuation identiques permettent de mémoriser le niveau réduit. Il faut un PTT actif observé et des mesures cohérentes de puissance, d’ALC et de ROS numérique. Le compteur revient à zéro si une émission ne remplit pas ces conditions. Un bref pic décroissant au début peut être accepté pour mémoriser une réduction. Il reste signalé et interdit toute hausse.
 - **Si la puissance reste faible**, trois émissions faibles comparables sans pic permettent de récupérer au plus 0,1 dB, sans revenir au niveau qui a provoqué la surcharge. La puissance basse ne valide jamais le profil. Le réapprentissage ne lance aucune émission. Un changement manuel du curseur, de bande ou de mode, une perte de liaison ou un désarmement annule le suivi. En cas de « Hausse audio bloquée » hors de ce suivi, vérifiez le profil et les niveaux avant de toucher au gain.
-- **ROS élevé (SWR).** Si la protection est active, AutoPilot demande l’arrêt du TX. Sur FTX-1, sélectionnez l’accordeur correspondant à la station, par exemple **Interne (Optima)**. Après retour en réception, la récupération peut lancer un accord contrôlé. Si le ROS reste trop élevé, la bande est exclue. Un changement ordinaire de bande ne lance pas d’accord Hamlib.
-- **Après accord sur FTX-1 (v1.0.36).** Si la porteuse tombe avant le signal de fin d’accord, AutoPilot conserve les dernières mesures jusqu’à une seconde après le dernier relevé sous porteuse. Si la porteuse revient, il repart de zéro. AutoPilot attend que l’accordeur reste prêt et la porteuse coupée pendant au moins 0,5 s, puis vérifie le PTT et la puissance réglée. Les deux dernières mesures consécutives sous porteuse déterminent la suite. Sous le seuil toutes les deux, elles autorisent la reprise. Au seuil ou au-dessus toutes les deux, elles entraînent l’exclusion pour la session. Si elles se contredisent ou manquent, AutoPilot se désarme et conserve la bande. Vérifiez l’installation et l’accord avant de réarmer. Le ROS affiché à 0 W ne valide jamais l’accord.
+- **ROS élevé (SWR).** Avec la protection active, AutoPilot demande l’arrêt du TX. Après retour en réception, la récupération peut lancer un accord contrôlé. Dans **Accordeur FTX-1 après défaut SWR**, choisissez **Détection par le poste** pour conserver le chemin CAT annoncé. Vérifiez la concordance avec le voyant TUNE avant de forcer un choix. Un changement ordinaire de bande ne lance aucun accord Hamlib.
+- **Fin d’accord FTX-1 · à paraître.** AutoPilot interroge le poste toutes les 200 ms si le CAT le permet. Il écarte les mesures trop anciennes si plus de 400 ms séparent deux relevés sous porteuse ou le dernier relevé de la première puissance nulle. Si la puissance tombe avant le signal de fin d’accord, ce signal peut encore arriver dans la seconde suivant le dernier relevé sous porteuse. Toute nouvelle porteuse démarre une nouvelle série.
+- **Décision après accord.** L’accordeur doit rester prêt et la porteuse coupée pendant au moins 0,5 s. AutoPilot vérifie ensuite le PTT et la puissance réglée. Les deux derniers ROS valides doivent être sous le seuil pour reprendre. Au seuil ou au-dessus tous les deux, ils entraînent l’exclusion de la bande pour la session. Si les mesures manquent ou se contredisent, AutoPilot se désarme et conserve la bande. Vérifiez l’installation et l’accord avant de réarmer. Le ROS à 0 W ne valide jamais l’accord.
 
 ### Pilotage Android
 

@@ -1009,7 +1009,7 @@ def test_ftx1_swr_tune_uses_ac_state_and_never_writes_temporary_five_watts(monke
     runtime.handle(status(21_074_000, transmitting=True), NOW, ENDPOINT)
     runtime._trip_hamlib_swr(2.5, NOW)
     runtime.handle(status(21_074_000), NOW + timedelta(seconds=1), ENDPOINT)
-    for seconds in (1.3, 1.9, 2.5, 3.1, 3.7):
+    for seconds in (2.2, 2.5, 2.8, 3.1, 3.7):
         runtime.handle(None, NOW + timedelta(seconds=seconds), ENDPOINT)
 
     assert runtime._swr_recovery is None
@@ -1044,7 +1044,7 @@ def test_ftx1_ignores_early_stale_tuner_completion_until_rf_is_observed(monkeypa
     assert runtime._swr_recovery.phase == "tuning"
     assert control.armed
 
-    for seconds in (2.5, 3.1, 3.7, 4.3):
+    for seconds in (2.5, 2.8, 3.1, 3.7):
         runtime.handle(None, NOW + timedelta(seconds=seconds), ENDPOINT)
 
     assert runtime._swr_recovery is None
@@ -1061,7 +1061,7 @@ def test_ftx1_inconclusive_tune_preserves_band_and_stays_disarmed(samples):
     runtime = _recovery_runtime(cat)
     runtime._swr_excluded_bands.add("30m")
     runtime.handle(status(14_074_000), NOW + timedelta(seconds=1), ENDPOINT)
-    for seconds in (1.3, 1.9, 2.5, 3.1, 3.7, 4.3):
+    for seconds in (2.2, 2.5, 2.8, 3.1, 3.7, 4.3):
         runtime.handle(None, NOW + timedelta(seconds=seconds), ENDPOINT)
     assert runtime._swr_excluded_bands == {"30m"}
     assert runtime._pending_dial_frequency is None and runtime._swr_recovery is None
@@ -1076,7 +1076,7 @@ def test_ftx1_confirmed_high_swr_waits_for_stable_rx_then_excludes_and_moves():
     cat = FakeFtx1TuneCat([5.0, 5.0, 5.0, 0.0], [1.5, 2.0, 2.7, 1.0], [3, 3, 3, 1])
     runtime = _recovery_runtime(cat, bands=("20m", "15m"))
     runtime.handle(status(14_074_000), NOW + timedelta(seconds=1), ENDPOINT)
-    for seconds in (1.3, 1.9, 2.5, 3.1):
+    for seconds in (2.2, 2.5, 2.8, 3.1):
         runtime.handle(None, NOW + timedelta(seconds=seconds), ENDPOINT)
     assert not runtime._swr_excluded_bands and runtime._pending_dial_frequency is None
     assert runtime._swr_recovery.phase == "tuning"
@@ -1095,7 +1095,7 @@ def test_ftx1_transient_ready_during_sweep_does_not_exclude_or_mix_samples():
     )
     runtime = _recovery_runtime(cat)
     runtime.handle(status(14_074_000), NOW + timedelta(seconds=1), ENDPOINT)
-    for seconds in (1.3, 1.9, 2.5, 3.1, 3.7, 4.3, 4.9, 5.5):
+    for seconds in (2.2, 2.5, 2.8, 3.1, 3.4, 3.7, 4.0, 4.6):
         runtime.handle(None, NOW + timedelta(seconds=seconds), ENDPOINT)
     assert runtime._swr_recovery is None and not runtime._swr_excluded_bands
     assert runtime.control.armed and not runtime._hamlib_swr_fault_latched
@@ -1108,7 +1108,7 @@ def test_ftx1_no_swr_decision_until_hardware_ptt_confirms_rx(monkeypatch, ptt):
     runtime = _recovery_runtime(cat)
     runtime.handle(status(14_074_000), NOW + timedelta(seconds=1), ENDPOINT)
     monkeypatch.setattr(cat, "read_ptt", lambda: ptt)
-    for seconds in (1.3, 1.9, 2.5, 3.1, 3.7):
+    for seconds in (2.2, 2.5, 2.8, 3.1, 3.7):
         runtime.handle(None, NOW + timedelta(seconds=seconds), ENDPOINT)
     assert runtime._swr_recovery.phase == "tuning" and runtime._hamlib_swr_fault_latched
     runtime.handle(None, NOW + timedelta(seconds=16.5), ENDPOINT)
@@ -1121,7 +1121,7 @@ def test_ftx1_no_confirmation_across_a_carrier_gap(gap):
     cat = FakeFtx1TuneCat([5.0, gap, 5.0, 0.0], [1.4, 1.2, 1.3, 1.0], [3, 3, 3, 1])
     runtime = _recovery_runtime(cat)
     runtime.handle(status(14_074_000), NOW + timedelta(seconds=1), ENDPOINT)
-    for seconds in (1.3, 1.9, 2.5, 3.1, 3.7):
+    for seconds in (2.2, 2.5, 2.8, 3.1, 3.7):
         runtime.handle(None, NOW + timedelta(seconds=seconds), ENDPOINT)
     assert not runtime.control.armed and not runtime._swr_excluded_bands
     assert "insuffisantes" in runtime.last_qso_notice
@@ -1686,7 +1686,7 @@ def test_optima_conflicting_terminal_swr_keeps_internal_tuner_on(monkeypatch):
     swrs = iter([5.0, 1.03889, 1.0, 1.0])
     monkeypatch.setattr(cat, "read_power", lambda: next(powers))
     monkeypatch.setattr(cat, "read_swr", lambda: next(swrs))
-    for seconds in (2.1, 2.7, 3.3, 3.9):
+    for seconds in (2.7, 3.0, 3.3, 3.9):
         runtime.handle(None, NOW + timedelta(seconds=seconds), ENDPOINT)
     assert commands[-2:] == ["t", "l RFPOWER"]
     assert [c for c in commands if c.startswith("\\send_raw 0")] == ["\\send_raw 0 AC003;"]
@@ -1766,7 +1766,7 @@ def test_tuner_ready_with_unknown_or_active_rf_never_resumes_or_excludes(power):
     cat = FakeFtx1TuneCat([5.0, 5.0, power], [1.4, 1.4, 1.4], [3, 3, 1])
     runtime = _recovery_runtime(cat)
     runtime.handle(status(14_074_000), NOW + timedelta(seconds=1), ENDPOINT)
-    for seconds in (1.3, 2, 3.2):
+    for seconds in (2.6, 2.9, 3.2):
         runtime.handle(None, NOW + timedelta(seconds=seconds), ENDPOINT)
     assert runtime._swr_recovery.phase == "tuning"
     runtime.handle(None, NOW + timedelta(seconds=16.5), ENDPOINT)
@@ -1787,7 +1787,7 @@ def test_invalid_last_swr_sample_cannot_confirm_a_match():
     cat = FakeFtx1TuneCat([5.0, 5.0, 5.0, 0.0], [1.4, 1.4, None, 1.0], [3, 3, 3, 1])
     runtime = _recovery_runtime(cat)
     runtime.handle(status(14_074_000), NOW + timedelta(seconds=1), ENDPOINT)
-    for seconds in (1.3, 2, 2.6, 3.2, 3.8):
+    for seconds in (2.3, 2.6, 2.9, 3.2, 3.8):
         runtime.handle(None, NOW + timedelta(seconds=seconds), ENDPOINT)
     assert not runtime.control.armed and not runtime._swr_excluded_bands
     assert "insuffisantes" in runtime.last_qso_notice
