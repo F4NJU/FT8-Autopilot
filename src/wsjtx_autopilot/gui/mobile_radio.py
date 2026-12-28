@@ -95,6 +95,7 @@ class MobileRadio:
             return
         self.original = None
         self.samples = []
+        self.raw_samples = []
         self.ack = self.off = False
         self.started = False
         self.active = "probe"
@@ -114,7 +115,8 @@ class MobileRadio:
             if not lease.valid() or time.monotonic() >= deadline:
                 return self.cancel("refused")
             # Independent of the Qt event loop and potentially blocking CAT reads.
-            self.until = time.monotonic() + 2.0
+            self.probe_start = time.monotonic()
+            self.until = self.probe_start + 2.0
             self.next_sample = self.until - 1.6
             self.timer = threading.Timer(2.0, self._halt_udp, (rt.control, self.instance, self.dial))
             self.timer.daemon = True
@@ -180,14 +182,24 @@ class MobileRadio:
             return
         power = self.cat.read_power()
         swr = self.cat.read_swr()
-        if power is None or not math.isfinite(power) or power > 5.5:
+        # Keep rejected readings separate from validated SWR. Defer log I/O until shutdown.
+        elapsed_ms = round((time.monotonic() - self.probe_start) * 1000)
+        if power is None or not math.isfinite(power):
+            self.raw_samples.append((elapsed_ms, power, swr, "invalid_power"))
+            return self._stop("power")
+        if power > 5.5:
+            self.raw_samples.append((elapsed_ms, power, swr, "over_5.5W"))
             return self._stop("power")
         if time.monotonic() >= self.until or not self.lease.valid():
+            self.raw_samples.append((elapsed_ms, power, swr, "expired"))
             return self._stop("noReading")
         if power < 0.25 or rt._read_stop_ptt() is not True:
+            self.raw_samples.append((elapsed_ms, power, swr, "insufficient_rf_or_ptt"))
             return
         if swr is None or not math.isfinite(swr) or swr < 1:
+            self.raw_samples.append((elapsed_ms, power, swr, "invalid_swr"))
             return self._stop("noReading")
+        self.raw_samples.append((elapsed_ms, power, swr, "accepted"))
         self.samples.append(swr)
         self.result.update(swr=max(self.samples), watts=power)
         if swr >= rt.config.ftx1_swr_limit:
@@ -251,3 +263,5 @@ class MobileRadio:
                 rt.antenna_safety_level = "fault"
                 rt._hamlib_swr_fault_latched = True
             self._report(code)
+            for sample in self.raw_samples:
+                LOG.info("[SWR_TEST] elapsed_ms=%d power_w=%s swr_raw=%s sample=%s", *sample)

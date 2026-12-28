@@ -12,7 +12,7 @@ Le moteur intégré est un fork non officiel de WSJT-X Improved PLUS. [Télécha
 
 ## Présentation rapide
 
-**À paraître sur PC** · Un clic sur un décodage explique la décision prise. F12 demande l’arrêt immédiat du trafic. Sur FTX-1, AutoPilot peut mémoriser un départ plus prudent après un pic d’ALC. Après accord, une mesure de ROS trop ancienne ne suffit plus à écarter une bande.
+**À paraître sur PC** · Un clic sur un décodage explique la décision prise. F12 demande l’arrêt immédiat du trafic. Sur FTX-1, AutoPilot peut mémoriser un départ plus prudent après un pic d’ALC. Après accord, une mesure de ROS trop ancienne ne suffit plus à écarter une bande. Le journal conserve même le premier relevé rejeté du test ROS manuel.
 
 **v1.0.41 · Trafic FT8** · Réglez la cadence de vos CQ et les répétitions d’un QSO. Un compte à rebours indique le prochain créneau possible.
 
@@ -59,7 +59,7 @@ Pour apprendre les profils du FTX-1, activez Hamlib et les trois options de la r
 1. **Installez [FT8 AutoPilot pour Windows](https://github.com/F4NJU/FT8-Autopilot/releases/latest)**, puis ouvrez **FT8 AutoPilot** depuis le menu Démarrer. Les versions antérieures à la v1.0.19 utilisent encore l’ancien nom du raccourci. Le compagnon WSJT-X AP1-CQ1 est inclus et démarre par défaut en mode réduit sur une installation neuve. Vérifiez l’indicatif proposé et le port UDP dans l’**Assistant de station** avant de démarrer.
 2. **Affichez la fenêtre de WSJT-X AP1** et vérifiez votre indicatif, votre locator, le poste et les périphériques audio. Réglez les trois options du tableau ci-dessous.
 3. **Dans AutoPilot**, ouvrez **Préférences → Station**. Saisissez votre propre indicatif et le même port UDP que dans WSJT-X. Dans **Bandes**, choisissez **Manuel**, puis cliquez sur **Enregistrer**.
-4. **Restez en réception.** Attendez que le voyant AP1 passe au vert. Vérifiez la fréquence et les décodages. Ouvrez **Préférences → Journal et outils → Diagnostic → Tester la station**. Ce contrôle ne lance ni émission ni accord. En v1.0.39, si AP1 est signalé en orange, utilisez **Utiliser la version intégrée** avant d’armer.
+4. **Restez en réception.** Attendez que le voyant AP1 passe au vert. Vérifiez la fréquence et les décodages. Ouvrez **Préférences → Journal et outils → Diagnostic → Tester la station**. Ce contrôle ne lance ni émission ni accord. En v1.0.39, si AP1 est signalé en orange, utilisez **Utiliser la version intégrée** avant d’armer. La commande distincte **Mesurer le ROS** émet une porteuse.
 5. **Choisissez le départ** au-dessus d’**Armer**. Laissez **Actuelle** si le poste est déjà sur la bonne fréquence ou si vous utilisez le FT4. En mode FT8, vous pouvez sélectionner une bande pour y passer à l’armement.
 6. **Pour commencer**, vérifiez l’antenne, la puissance et le niveau audio TX. Cliquez sur **Armer**, vérifiez la fréquence proposée en cas de changement, puis confirmez. Surveillez le premier échange et comparez les deux fréquences affichées au changement de bande. Si la régulation ALC est active, attendez le retour en réception pour vérifier la correction. Cliquez sur **Désarmer** pour reprendre la main. Pour finir le contact en cours, cliquez sur **Arrêter après ce QSO**.
 
@@ -77,7 +77,7 @@ Pour découvrir l’interface sans connecter le poste, lancez `FT8-AutoPilot.exe
 
 **À paraître** · Survolez une ligne de **Décodages** ou cliquez dessus pour consulter le score du candidat, un motif de refus ou l’état de la sélection au moment du décodage. Une présélection ne garantit aucune émission. Pour revoir l’échange réel, ouvrez la chronologie locale dans **Bilan → Simulation**.
 
-**Accord du FTX-1 · à paraître** · Pendant la recherche, le ROS peut monter puis redescendre juste avant la fin. AutoPilot vérifie les deux derniers relevés sous porteuse. Si le dialogue avec le poste est trop lent pour conclure, la bande reste disponible et le trafic s’arrête.
+**Accord du FTX-1 · à paraître** · Pendant la recherche, le ROS peut monter puis redescendre juste avant la fin. AutoPilot vérifie les deux derniers relevés sous porteuse. Si le dialogue avec le poste est trop lent pour conclure, la bande reste disponible et le trafic s’arrête. Lors d’un test ROS manuel distinct de l’accord, le PC enregistre la puissance et le ROS brut même si la porteuse est trop brève pour lire le cadran.
 
 **v1.0.41** · Dans le mode **CQ et appels directs**, les CQ et QRZ des autres stations servent à repérer les fréquences occupées et restent visibles dans les décodages. Ils ne sont plus annoncés comme candidats. Le mode MIX continue à les prendre en compte pour les réponses.
 
@@ -337,6 +337,7 @@ La veille ne prolonge jamais un armement à distance. Pour piloter, gardez l’a
 - **Filtres de réponse** règle les contacts déjà faits, les stations rares, les trajets favorables, les indicatifs spéciaux et les DXCC non confirmés. Touchez un indicatif décodé pour lui donner la priorité ou l’ignorer temporairement.
 - **Contrôle ROS** affiche le seuil, les exclusions et les derniers relevés disponibles. Un relevé sans puissance ne valide pas l’antenne. Après avoir corrigé le problème, **Réinitialiser sans armer** efface toutes les exclusions ROS de la session et le défaut. L’armement reste une action séparée.
 - **Mesurer le ROS** déclenche une émission après confirmation. Ce test expérimental exige un FTX-1 reconnu, Hamlib, la protection ROS, AP1-CQ1-R1 local, une fréquence principale FT8 libre et le poste désarmé en RX. Le PC vérifie une consigne de 5 W maximum puis demande l’arrêt après deux mesures valides, dès le premier ROS excessif ou au bout de 2 s. Un ROS excessif exclut la bande. Il n’y a aucun accord automatique.
+- **Lire le journal du test · à paraître.** Après la demande d’arrêt, recherchez `[SWR_TEST]` dans le journal du PC. Chaque ligne indique le temps écoulé en millisecondes, la puissance en watts, le ROS brut et la décision. Les motifs `over_5.5W` (plus de 5,5 W) et `invalid_power` (puissance absente ou invalide) déclenchent tous deux l’arrêt. Seuls les relevés marqués `accepted` comptent pour le résultat du test.
 - Faites le premier essai devant le poste, sur charge adaptée. Pendant la mesure, **Arrêt TX** est disponible sur le téléphone et remplace **Armer** sur le PC. Le délai de 2 s concerne la commande logicielle. Surveillez la puissance réelle et le retour RX. Si le PTT ou l’arrêt d’AP1 reste incertain, utilisez l’arrêt local et vérifiez le poste. La puissance initiale n’est restaurée qu’après confirmation de la fin de porteuse et de la réception. Le résultat horodaté reste associé à sa fréquence.
 
 ### Dépannage

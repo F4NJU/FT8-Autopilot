@@ -175,6 +175,54 @@ def test_probe_reads_under_carrier_stops_then_restores_only_after_rx(rig, swr, c
         assert not rig.rt._swr_excluded_bands and rig.ops.result["code"] == "cleared"
 
 
+@pytest.mark.parametrize("power,reason", [
+    (5.51, "over_5.5W"), (None, "invalid_power"), (float("nan"), "invalid_power"),
+])
+def test_rejected_first_sample_is_logged_only_after_stop(rig, caplog, power, reason):
+    caplog.set_level("INFO", logger=MobileRadio.__module__)
+    rig.start()
+    rig.cat.read_power.return_value = power
+    rig.cat.read_swr.return_value = 3.2
+    rig.cat.read_ptt.return_value = True
+    rig.poll(tune(True))
+    rig.poll(packet(tx=True))
+    rig.ops.next_sample = 0
+    rig.ops.poll()
+    assert rig.ops.active == "stopping"
+    assert serialize_set_tune(3, "AP", False) in rig.sent
+    assert "[SWR_TEST]" not in caplog.text
+    rig.poll(tune(False))
+    rig.cat.read_ptt.return_value = False
+    rig.poll(packet())
+    assert rig.ops.result["code"] == "power"
+    assert not rig.ops.samples and "swr" not in rig.ops.result
+    assert not rig.rt._swr_excluded_bands
+    assert rig.cat.read_rf_power_fraction() == 0.6
+    assert caplog.text.count("[SWR_TEST] elapsed_ms=") == 1
+    assert f"power_w={power} swr_raw=3.2 sample={reason}" in caplog.text
+
+
+def test_probe_log_keeps_each_reading_separate_from_peak_swr(rig, caplog):
+    caplog.set_level("INFO", logger=MobileRadio.__module__)
+    rig.start()
+    rig.cat.read_ptt.return_value = True
+    rig.poll(tune(True))
+    rig.poll(packet(tx=True))
+    for power, swr in [(0.0, 1.0), (5.5, 1.4), (4.8, 1.2)]:
+        rig.cat.read_power.return_value = power
+        rig.cat.read_swr.return_value = swr
+        rig.ops.next_sample = 0
+        rig.ops.poll()
+    rig.poll(tune(False))
+    rig.cat.read_ptt.return_value = False
+    rig.poll(packet())
+    assert rig.ops.result["code"] == "measured" and rig.ops.result["swr"] == 1.4
+    assert rig.ops.samples == [1.4, 1.2]
+    assert "power_w=0.0 swr_raw=1.0 sample=insufficient_rf_or_ptt" in caplog.text
+    assert "power_w=5.5 swr_raw=1.4 sample=accepted" in caplog.text
+    assert "power_w=4.8 swr_raw=1.2 sample=accepted" in caplog.text
+
+
 def test_lost_lease_and_unconfirmed_stop_never_restore_power(rig):
     rig.start()
     rig.lease.revoked = True

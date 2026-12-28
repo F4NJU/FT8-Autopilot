@@ -12,7 +12,7 @@ The bundled engine is an unofficial fork of WSJT-X Improved PLUS. [Download the 
 
 ## Quick overview
 
-**Coming to Windows** · Click a decode to see how AutoPilot handled it. F12 requests an immediate stop. On the FTX-1, AutoPilot can remember a more conservative starting level after an ALC peak. After tuning, stale SWR readings can no longer rule out a band.
+**Coming to Windows** · Click a decode to see how AutoPilot handled it. F12 requests an immediate stop. On the FTX-1, AutoPilot can remember a more conservative starting level after an ALC peak. After tuning, stale SWR readings can no longer rule out a band. The manual SWR test now logs even the first rejected reading.
 
 **v1.0.41 · FT8 traffic** · Set CQ timing and QSO repeat limits. A countdown shows the earliest possible CQ slot.
 
@@ -59,7 +59,7 @@ To learn FTX-1 profiles, enable Hamlib, SWR protection, automatic ALC control an
 1. **Install [FT8 AutoPilot for Windows](https://github.com/F4NJU/FT8-Autopilot/releases/latest)**, then open **FT8 AutoPilot** from the Start menu. Versions before v1.0.19 still use the old shortcut name. The installer includes WSJT-X AP1-CQ1. On a fresh installation, AP1 starts minimized by default. Check the suggested callsign and UDP port in **Station setup** before starting.
 2. **Bring up the WSJT-X AP1 window** and check your callsign, grid locator, radio and audio devices. Configure the three settings in the table below.
 3. **In AutoPilot**, open **Preferences → Station**. Enter your own callsign and the same UDP port you use in WSJT-X. Under **Bands**, select **Manual**, then click **Save**.
-4. **Stay in receive mode.** Wait for the AP1 indicator to turn green. Check the frequency and incoming decodes. Open **Preferences → Log and tools → Diagnostics → Test station**. This check does not transmit or start an antenna tuning cycle. In v1.0.39, if AP1 appears in amber, click **Use bundled version** before arming.
+4. **Stay in receive mode.** Wait for the AP1 indicator to turn green. Check the frequency and incoming decodes. Open **Preferences → Log and tools → Diagnostics → Test station**. This check does not transmit or start an antenna tuning cycle. In v1.0.39, if AP1 appears in amber, click **Use bundled version** before arming. The separate **Measure SWR** command transmits a carrier.
 5. **Choose a starting band** using **Start** above **Arm**. Leave it on **Current** if the radio is already on the right frequency or you are using FT4. In FT8, you can select a band to switch to when you arm AutoPilot.
 6. **Before you start**, check the antenna, power and TX audio level. Click **Arm**, check the proposed frequency if switching bands, then confirm. Watch the first exchange and compare both frequency displays when changing bands. With ALC control enabled, wait for the return to receive mode before checking the correction. Click **Disarm** to take back control. To finish the current contact first, click **Stop after this QSO**.
 
@@ -77,7 +77,7 @@ To explore the interface without connecting the radio, run `FT8-AutoPilot.exe --
 
 **Coming soon** · Hover over a decode or click it to see the candidate score, rejection reason or selection status at the time of decoding. A shortlisted station may never be called. Review the actual exchange in the local timeline under **Report → Simulation**.
 
-**FTX-1 tuning · coming soon** · SWR can peak during the search and drop just before the carrier ends. AutoPilot checks the last two readings under RF. If the radio link is too slow to reach a decision, automatic operation stops and the band stays available.
+**FTX-1 tuning · coming soon** · SWR can peak during the search and drop just before the carrier ends. AutoPilot checks the last two readings under RF. If the radio link is too slow to reach a decision, automatic operation stops and the band stays available. A separate manual SWR test records power and raw SWR in the PC log, even when the carrier stops too quickly to read the meter.
 
 **v1.0.41** · In **CQ and direct callers**, other stations’ CQs and QRZs remain in the decode list and help identify busy frequencies. AutoPilot no longer presents them as candidates. MIX still considers them for replies.
 
@@ -337,6 +337,7 @@ Monitoring never extends remote arming. Keep the app in the foreground to contro
 - **Reply filters** controls previously worked calls, rare stations, favorable paths, special calls and unconfirmed DXCCs. Tap a decoded callsign to prioritize or temporarily ignore it.
 - **SWR check** shows the threshold, exclusions and latest available readings. A reading without RF cannot confirm the antenna match. Once the fault is corrected, **Reset without arming** clears all session SWR exclusions and the fault. Arming is a separate action.
 - **Measure SWR** transmits after confirmation. This experimental test requires a recognized FTX-1, Hamlib, SWR protection, local AP1-CQ1-R1, a clear primary FT8 frequency and a disarmed station in RX. The PC verifies a setpoint of at most 5 W, then requests a stop after two valid readings, on the first high SWR reading or at 2 s. High SWR excludes the band. The test never starts the tuner.
+- **Reading the test log · coming soon.** After the stop request, look for `[SWR_TEST]` in the PC log. Each entry gives elapsed milliseconds, power in watts, raw SWR and the decision. Both `over_5.5W` (above 5.5 W) and `invalid_power` (missing or invalid power) trigger a stop. Only `accepted` readings count toward the SWR result.
 - Run the first test at the radio with a suitable dummy load. During measurement, **Stop TX** is available on the phone and replaces **Arm** on the PC. The 2 s limit applies to the software stop request. Watch actual power and verify RX. If PTT or AP1 stop remains uncertain, stop locally and check the radio. Original power is restored only after the carrier stops and RX is confirmed. Results retain the test frequency and UTC time.
 
 ### Troubleshooting

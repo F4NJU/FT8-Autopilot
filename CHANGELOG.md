@@ -2,6 +2,8 @@
 
 ## À paraître
 
+- **Test ROS manuel.** Le journal PC conserve la puissance, le ROS brut, le temps écoulé et le motif de rejet, même si le test s’arrête au premier relevé. Les seuils de protection et les délais restent inchangés.
+
 - **Accord du FTX-1.** Lecture du ROS sous porteuse toutes les 200 ms si possible. Au-delà de 400 ms entre les relevés finaux ou avant la détection de la chute de puissance, les mesures anciennes sont écartées. Si les preuves manquent, le trafic s’arrête sans exclure la bande. Le journal indique le temps de lecture CAT et les intervalles trop longs.
 
 - **Arrêt du trafic.** F12 agit aussi pendant la confirmation d’armement sur PC. AutoPilot annule les actions en attente, demande HaltTx et contrôle séparément le PTT quand Hamlib le permet.

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Manual SWR test.** The PC log now records power, raw SWR, timing and the reason for rejected readings, including a stop on the first sample. Protection thresholds and time limits are unchanged.
+
 - **FTX-1 tuning.** SWR is sampled under RF every 200 ms when possible. A gap over 400 ms between the final readings or before the power drop is detected invalidates older readings. Insufficient evidence stops operation without excluding the band. Logs include CAT read duration and excessive gaps.
 
 - **Stopping.** F12 also works in the Windows arming dialog. AutoPilot cancels pending actions, requests HaltTx and checks PTT independently where Hamlib supports it.
