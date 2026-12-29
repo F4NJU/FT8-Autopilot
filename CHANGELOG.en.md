@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **High SWR fallback.** AutoPilot waits for **Enable Tx** to clear before tuning. Fallback follows the allowed bands, scheduled order and UTC windows. Resuming requires verified reception, dial frequency and, when enabled, the new band's AP1 drive profile. Missing confirmation blocks operation and preserves the exclusions.
+
 - **Anonymous diagnostics.** The ZIP distinguishes PTT timeouts, rejected commands and transport errors. It also counts confirmed returns to receive after failed commands.
 
 - **FTX-1.** PTT release is sent immediately. The acknowledgement gets a bounded time allowance and its timing is logged separately from PTT readback.

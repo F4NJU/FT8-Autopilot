@@ -76,9 +76,10 @@ class SwrRecoveryMixin:
             self._finish_swr_recovery_fault(now, "bande modifiée ou inconnue pendant la récupération SWR")
             return
         if recovery.phase == "wait_rx":
-            if self.status.transmitting:
+            if self.status.transmitting or self.status.tx_enabled:
                 if recovery.rx_deadline is not None and now >= recovery.rx_deadline:
-                    self._finish_swr_recovery_fault(now, "émission toujours active après 5 secondes")
+                    self._halt_tx(self.status.instance_id, "swr_rx_timeout")
+                    self._finish_swr_recovery_fault(now, "émission toujours active ou programmée après 5 secondes")
                 return
             if recovery.next_poll_at and now < recovery.next_poll_at:
                 return
@@ -316,12 +317,13 @@ class SwrRecoveryMixin:
         if band:
             self._swr_excluded_bands.add(band)
             self._antenna_event(now, f"Bande {band} exclue pour la session : {detail}")
-        target = self._next_swr_recovery_band()
+        target = next(iter(self._swr_recovery_bands(now)), None)
         if target is None:
             self._finish_swr_recovery_fault(now, "aucune bande autorisée utilisable")
             return
         frequency = self._band_frequency(target, self.status.mode or "FT8")
         if frequency is None or not self._request_band_change(target, frequency, now, "swr_recovery"):
+            self._halt_tx(self.status.instance_id, "swr_fallback_failed")
             self._finish_swr_recovery_fault(now, f"changement vers {target} impossible")
             return
         recovery.phase = "changing_band"
@@ -338,13 +340,15 @@ class SwrRecoveryMixin:
         recovery.tune_attempts = 0
         self._antenna_event(now, f"Essai de la bande {target}")
 
-    def _next_swr_recovery_band(self) -> str | None:
-        allowed = tuple(dict.fromkeys(band.lower() for band in self.config.allowed_auto_hop_bands))
-        for band in allowed:
-            if (band not in self._swr_excluded_bands and band not in self._learning_excluded
-                    and self._band_frequency(band, self.status.mode or "FT8") is not None):
-                return band
-        return None
+    def _swr_recovery_bands(self, now: datetime) -> tuple[str, ...]:
+        # A safety fallback may narrow the configured antenna list, never expand it.
+        allowed = dict.fromkeys(b.strip().lower() for b in self.config.allowed_auto_hop_bands if isinstance(b, str))
+        order = self._forced_band_hop_bands(now) if self.config.forced_band_hopping_enabled else allowed
+        drive = self.ftx1_band_drive
+        return tuple(b for b in order if b in allowed and b not in self._swr_excluded_bands
+                     and b not in self._learning_excluded and self._band_frequency(b, self.status.mode or "FT8")
+                     and (not self.config.ftx1_auto_apply_band_profiles
+                          or (drive and (b in drive.profiles or self._learning_enabled(b)))))
 
     def _stop_swr_tune(self) -> bool:
         recovery = self._swr_recovery

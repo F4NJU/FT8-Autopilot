@@ -178,6 +178,11 @@ class AdaptiveMixin:
         cat = self.ftx1_band_drive.cat if self.ftx1_band_drive is not None else None
         set_frequency = getattr(cat, "set_frequency", None)
         read_frequency = getattr(cat, "read_frequency", None)
+        if source == "swr_recovery" and (
+            target not in self._swr_recovery_bands(now) or self.status.tx_enabled or self.status.transmitting
+            or self.ptt_unconfirmed or (callable(getattr(cat, "read_ptt", None)) and self._read_stop_ptt() is not False)
+        ):
+            return False
         if source not in ("arm", "swr_recovery") and (
             not self._scheduled_band_allowed(target, now) or not self._window_profile_ready(target)
         ):
@@ -220,7 +225,7 @@ class AdaptiveMixin:
             source,
             origin_hz=self.status.dial_frequency,
             mode=self.status.mode,
-            verify_cat=rotation and via_cat,
+            verify_cat=(rotation or source == "swr_recovery") and via_cat,
         )
         self.adaptive_state = AdaptiveState.BAND_CHANGING
         if source == "forced":

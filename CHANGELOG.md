@@ -2,6 +2,8 @@
 
 ## À paraître
 
+- **Repli après ROS élevé.** AutoPilot attend aussi la coupure de **Enable Tx** avant l’accord. Le repli respecte les bandes autorisées, l’ordre programmé et les créneaux UTC. La reprise vérifie la réception, la fréquence et, si activé, le profil audio AP1 de la nouvelle bande. Une confirmation manquante bloque la reprise sans effacer les exclusions.
+
 - **Diagnostic anonymisé.** Le ZIP distingue les délais PTT dépassés, les refus et les erreurs de liaison. Il compte aussi les retours en réception confirmés après un échec.
 
 - **FTX-1.** L’arrêt PTT part immédiatement. La réponse bénéficie d’une marge limitée et le journal distingue son délai de celui de la relecture du PTT.

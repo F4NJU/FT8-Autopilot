@@ -101,6 +101,8 @@ class Language(QObject):
             return " — ".join((self("Arrêt SWR définitif"), self.message(detail), self("AutoPilot désarmé")))
         if match := re.fullmatch(r"confirmation de la bande (\S+) expirée", source):
             return self("confirmation de la bande {} expirée", match[1])
+        if match := re.fullmatch(r"reprise sur (\S+) non confirmée", source):
+            return self("reprise sur {} non confirmée", match[1])
         if match := re.fullmatch(r"changement vers (\S+) impossible", source):
             return self("changement vers {} impossible", match[1])
         if source in ENGLISH or source in _FRENCH or source in _ALIASES:

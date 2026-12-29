@@ -200,7 +200,16 @@ class BandTransitionMixin:
         pending = self._pending_dial_frequency
         if pending is None or packet.header.instance_id != pending.instance_id:
             return
-        if pending.verify_cat and (
+        if pending.source == "swr_recovery":
+            # The fault latch intentionally remains set until both ends agree.
+            # A late Status must not release it after a UTC window has closed.
+            if not self._swr_transition_safe(pending, packet, now):
+                self._pending_dial_frequency = None
+                self.adaptive_state = AdaptiveState.NORMAL
+                self._halt_tx(pending.instance_id, "swr_fallback_unconfirmed")
+                self._finish_swr_recovery_fault(now, f"reprise sur {pending.band} non confirmée")
+                return
+        elif pending.verify_cat and (
             not self._rotation_rx_safe(pending, now)
             or packet.dial_frequency not in (pending.origin_hz, pending.frequency_hz)
         ):
@@ -210,7 +219,7 @@ class BandTransitionMixin:
             return
         if packet.dial_frequency != pending.frequency_hz:
             return
-        if pending.verify_cat:
+        if pending.verify_cat and pending.source != "swr_recovery":
             if now > pending.deadline:
                 return
             observed = self._rotation_readback(pending)
@@ -244,6 +253,23 @@ class BandTransitionMixin:
             self._complete_pending_ftx1_band_change(now)
             return
         self._finish_band_change(pending, _tr_period_seconds(packet.tr_period), now)
+
+    def _swr_transition_safe(self, pending: PendingDialFrequency, packet: StatusPacket, now: datetime) -> bool:
+        recovery = self._swr_recovery
+        if (not self.control.armed or not recovery or recovery.phase != "changing_band"
+                or recovery.current_band != pending.band or now > pending.deadline
+                or packet.mode != pending.mode or packet.transmitting or packet.tx_enabled or self.ptt_unconfirmed
+                or packet.dial_frequency not in (pending.origin_hz, pending.frequency_hz)
+                or pending.band not in self._swr_recovery_bands(now)):
+            return False
+        if packet.dial_frequency != pending.frequency_hz:
+            return True  # Wait for the new dial without accepting the old one.
+        if pending.verify_cat:
+            observed = self._rotation_readback(pending)
+            if observed is None or not abs(observed - pending.frequency_hz) <= 5:
+                return False
+        cat = getattr(self.ftx1_band_drive, "cat", None)
+        return not callable(getattr(cat, "read_ptt", None)) or self._read_stop_ptt() is False
 
     def _observe_manual_band_change(self, packet: StatusPacket, now: datetime) -> None:
         band = BandResolver().resolve(packet.dial_frequency)
@@ -366,7 +392,10 @@ class BandTransitionMixin:
                 self.last_qso_notice = f"SWR BAND EXCLUDED - resumed on {pending.band} without tune"
             self._band_resume_at = now + timedelta(seconds=period_seconds or 15)
             self._band_resume_band = pending.band
-            self._learn_after_swr_recovery(pending.band)
+            # Recovery ends in RX. Gate the next transmission on the same
+            # fresh destination profile acknowledgement as a new session.
+            if not self._prepare_arm_profile():
+                return
             LOGGER.info("[BAND] SWR recovery confirmed=%s without retune", pending.band)
             return
         if pending.source == "dx":
@@ -390,8 +419,7 @@ class BandTransitionMixin:
 
 
     def _requires_band_drive_restore(self, pending: PendingDialFrequency) -> bool:
-        # A safety recovery must never wait on a WSJT-X audio profile: the
-        # tuner and RF power are controlled and verified directly via Hamlib.
+        # Finish recovery first, then use the pre-transmission profile gate.
         if pending.source == "swr_recovery":
             return False
         return self.ftx1_band_drive is not None and self.config.ftx1_auto_apply_band_profiles
@@ -406,6 +434,7 @@ class BandTransitionMixin:
             return
         if pending.source == "swr_recovery":
             self._pending_dial_frequency = None
+            self._halt_tx(pending.instance_id, "swr_fallback_timeout")
             self._finish_swr_recovery_fault(now, f"confirmation de la bande {pending.band} expirée")
             return
         if self._retry_rotation(pending, now):

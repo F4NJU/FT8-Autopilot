@@ -331,6 +331,10 @@ Set the radio, CAT port and baud rate under **Preferences → Radio**. Audio con
 - **End of FTX-1 tuning · coming soon.** AutoPilot polls every 200 ms when CAT permits. It discards stale readings if more than 400 ms separate consecutive RF samples or the last RF sample and the first zero-power reading. If power drops before the tuner reports ready, that indication can still arrive within one second of the last RF sample. A new burst starts a fresh set of readings.
 - **After tuning.** The tuner must stay ready with the carrier off for at least 0.5 s. AutoPilot then checks PTT and the power setting. Both final valid SWR readings must be below the limit to resume. Two readings at or above the limit exclude the band for the session. If they disagree or are missing, AutoPilot disarms and keeps the band available. Check the antenna system and match before rearming. SWR at 0 W never confirms a match.
 
+**Fallback after an SWR exclusion · coming soon.** Before starting a recovery tune, AutoPilot waits for WSJT-X to clear **Enable Tx** and stop transmitting. If the band is excluded after tuning, AutoPilot looks for another band allowed for the antenna. With scheduled rotation enabled, the band must also be on the schedule and its UTC window must be open. The scheduled order takes priority. If no destination qualifies, AutoPilot disarms and keeps the exclusions.
+
+After switching, AutoPilot checks the window, receive state and WSJT-X dial again. If Hamlib handled the change, a fresh CAT reading must confirm the dial. With automatic profiles enabled, AP1 must confirm the destination band's drive level before the next call. Missing or conflicting confirmation disarms AutoPilot. No new tune starts on the destination band.
+
 ### Android remote control
 
 1. Install FT8 AutoPilot v1.0.38 or newer on Windows. On your phone (Android 8 or later), [download the Android APK](https://github.com/F4NJU/FT8-Autopilot/releases/latest/download/FT8-AutoPilot-Android.apk) and open it to install. The demo runs without a station.

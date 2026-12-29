@@ -794,6 +794,8 @@ ENGLISH = {
     "Arrêt SWR définitif": "Final SWR shutdown",
     "AutoPilot désarmé": "AutoPilot disarmed",
     "émission toujours active après 5 secondes": "still transmitting after 5 seconds",
+    "émission toujours active ou programmée après 5 secondes": "TX still active or enabled after 5 seconds",
+    "reprise sur {} non confirmée": "recovery on {} not confirmed",
     "commandes Hamlib d'accord indisponibles": "Hamlib tuner controls unavailable",
     "Détection par le poste": "As reported by the radio",
     "Interne (Optima)": "Internal (Optima)",
