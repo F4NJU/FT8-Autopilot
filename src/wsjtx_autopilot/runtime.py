@@ -518,6 +518,9 @@ class AutopilotRuntime(
         if self.stop_wait_instance or self.control.stop_requested:
             self.arm_failure = "Arrêt TX en attente. Vérifie le retour en réception dans WSJT-X et sur le poste."
             return False
+        if start_band in self._swr_excluded_bands or (not start_band and self._on_swr_excluded_band()):
+            self.arm_failure = "Bande exclue pour ROS élevé. Vérifie l’antenne ou choisis une autre bande."
+            return False
         if self.config.autocq_enabled and not start_band and not self._primary_ft8():
             self.arm_failure = "CQ limité aux fréquences principales FT8. Choisis une bande de départ avant de réarmer."
             return False
@@ -857,6 +860,9 @@ class AutopilotRuntime(
         elif isinstance(packet, StatusPacket):
             if (self.status.dial_frequency, self.status.mode, self.status.instance_id) != (
                     packet.dial_frequency, packet.mode, packet.header.instance_id):
+                if self.status.instance_id:
+                    self.engine.clear_candidates()
+                    self.engine.invalidate_instance_decodes(self.status.instance_id, reason="CONTEXT_CHANGED")
                 self.tx_recorder.finish(now, "interrupted")
                 self.last_live_decode = self.tx_trace = None
                 if self.engine.dx.notice and self.engine.dx.notice[0] == "local":
@@ -898,6 +904,13 @@ class AutopilotRuntime(
                 LOGGER.info("[CONTROL] WSJT-X RX observed after operator stop")
                 self.stop_wait_instance = ""
             self.tx_recorder.sample(self, now)
+            if (getattr(self.control, "armed", False) and self._on_swr_excluded_band()
+                    and self._swr_recovery is None and not (
+                        dial and dial.source == "arm" and packet.dial_frequency == dial.origin_hz
+                        and not packet.tx_enabled and not packet.transmitting)):
+                self.arm_failure = "Bande exclue pour ROS élevé. Vérifie l’antenne ou choisis une autre bande."
+                self.operator_stop("swr_excluded_band", "status_guard")
+                return None
             if self.config.autocq_enabled and getattr(self.control, "armed", False) and not self._primary_ft8():
                 # Allow RX on the old dial only while the explicit start QSY is being confirmed.
                 starting = dial and dial.source == "arm" and not packet.tx_enabled and not packet.transmitting
@@ -940,11 +953,17 @@ class AutopilotRuntime(
                 LOGGER.info("[ENGINE] QSO active remote=%s", self.engine.state.session.remote_callsign)
             tx_started = packet.transmitting and not was_transmitting
         elif isinstance(packet, DecodePacket):
-            if self.config.autocq_enabled and getattr(self.control, "armed", False):
+            live_context = self._decode_matches_status(packet, endpoint)
+            if not live_context:
+                self.decode_feedback = ("Décodage hors du mode ou de la session en cours", "")
+            elif self.config.autocq_enabled and getattr(self.control, "armed", False):
                 self.cq.listen(packet, now)
             # Rare replies and direct preemption can send from _handle_decode
             # before the normal decision loop. Drop decodes during the stop.
-            if (not getattr(self.control, "profile_pending", False) and not self.ptt_unconfirmed
+            if (live_context and not getattr(self.control, "profile_pending", False) and not self.ptt_unconfirmed
+                    and not self._on_swr_excluded_band() and not self._swr_recovery
+                    and not self._hamlib_swr_fault_latched and not self.manual_swr_active
+                    and self._pending_dial_frequency is None
                     and self._pending_watchdog_halt is None
                     and (self._watchdog_resume_at is None or now >= self._watchdog_resume_at)):
                 self._handle_decode(packet, now, endpoint)
@@ -1088,6 +1107,7 @@ class AutopilotRuntime(
             or self._band_transition_pending()
             or self.pending_tx_audio_attenuation is not None
             or self._swr_recovery is not None
+            or self._on_swr_excluded_band() or self._hamlib_swr_fault_latched or self.manual_swr_active
         ):
             action = None
         elif self._rotation_settling(now) and (
@@ -1124,8 +1144,36 @@ class AutopilotRuntime(
         LOGGER.debug("[ENGINE] state=%s remote=%s", session.state.name, session.remote_callsign or "-")
         return action or handled_action
 
+    def _decode_matches_status(self, packet: DecodePacket, endpoint: Endpoint | None) -> bool:
+        if not self.status.instance_id:
+            return True
+        if packet.header.instance_id != self.status.instance_id or self._automation_mode(packet.mode) != self.status.mode:
+            return False
+        return not isinstance(self.control, WsjtxUdpControl) or (
+            endpoint is not None and self.control.accepts_endpoint(packet.header.instance_id, endpoint)
+        )
+
+    def _on_swr_excluded_band(self) -> bool:
+        dial = self.status.dial_frequency
+        return bool(self._swr_excluded_bands and dial and BandResolver().resolve(dial) in self._swr_excluded_bands)
+
     def _primary_ft8(self) -> bool:
         return self.status.mode == "FT8" and self.status.dial_frequency in PRIMARY_FT8_DIALS.values()
+
+    def _confirm_cq_dial(self) -> bool:
+        """Check the live dial for every CQ-mode transmission, including Reply."""
+        if not self.config.autocq_enabled:
+            return True
+        if not getattr(self.control, "armed", False):
+            return False
+        read_dial = getattr(getattr(self.ftx1_band_drive, "cat", None), "read_frequency", None)
+        try:
+            if self._primary_ft8() and (not callable(read_dial) or read_dial() == self.status.dial_frequency):
+                return True
+        except (OSError, ValueError, OverflowError):
+            LOGGER.warning("[CQ] CAT dial unavailable")
+        self._stop_off_primary()
+        return False
 
     def _stop_off_primary(self) -> None:
         self.arm_failure = "CQ limité aux fréquences principales FT8. Choisis une bande de départ avant de réarmer."
@@ -1158,9 +1206,7 @@ class AutopilotRuntime(
         target = self._next_forced_band_hop_band(now)
         if not target or target == self._blocked_alc_band:
             return
-        read_dial = getattr(getattr(self.ftx1_band_drive, "cat", None), "read_frequency", None)
-        if callable(read_dial) and read_dial() != self.status.dial_frequency:
-            self._stop_off_primary()
+        if not self._confirm_cq_dial():
             return
         frequency = self._band_frequency(target, "FT8")
         if frequency and self._request_band_change(target, frequency, now, "forced"):
@@ -1223,9 +1269,7 @@ class AutopilotRuntime(
                 )
                 self._rotate_busy_cq(now, slot)
             return
-        read_dial = getattr(getattr(self.ftx1_band_drive, "cat", None), "read_frequency", None)
-        if callable(read_dial) and read_dial() != status.dial_frequency:
-            self._stop_off_primary()
+        if not self._confirm_cq_dial():
             return
         sent = self.control.send_cq_once(self.status.instance_id, status.dial_frequency, audio, slot, now)
         self.tx_trace = TxTrace(now, "CQ", self.status.instance_id, status.dial_frequency,
@@ -1453,7 +1497,8 @@ class AutopilotRuntime(
                     # Keep the existing deadline. Dropping the tracker here
                     # stranded WAITING_FINAL_TX forever. Do not extend it.
                     return
-                if event.original is not None and self.control.retry_final(event.original, "repeated terminal message"):
+                if (event.original is not None and self._confirm_cq_dial()
+                        and self.control.retry_final(event.original, "repeated terminal message")):
                     count = self.finalization.record_retry(event, now)
                     self.last_qso_notice = (
                         f"{parsed.sender} repeats {parsed.kind.name}; retransmission 73 "

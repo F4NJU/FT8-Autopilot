@@ -2,6 +2,9 @@
 
 ## À paraître
 
+- **Réponses et CQ.** Les appels en attente expirent au changement de fréquence, de mode ou d’instance WSJT-X. AutoPilot filtre les décodages hors session et respecte aussi les délais de reprise pour les indicatifs rares.
+- **Protections.** Les exclusions ROS restent prioritaires sans profil automatique. Les modes CQ, MIX et alternance vérifient également le cadran CAT avant les réponses.
+
 - **Repli après ROS élevé.** AutoPilot attend aussi la coupure de **Enable Tx** avant l’accord. Le repli respecte les bandes autorisées, l’ordre programmé et les créneaux UTC. La reprise vérifie la réception, la fréquence et, si activé, le profil audio AP1 de la nouvelle bande. Une confirmation manquante bloque la reprise sans effacer les exclusions.
 
 - **Diagnostic anonymisé.** Le ZIP distingue les délais PTT dépassés, les refus et les erreurs de liaison. Il compte aussi les retours en réception confirmés après un échec.

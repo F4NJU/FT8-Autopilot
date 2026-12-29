@@ -20,6 +20,7 @@ ENGLISH = {
     "Sélection en pause": "Selection paused",
     "Échange en cours ou sans réponse possible": "Ongoing exchange or no reply possible",
     "Décodage rejoué": "Replayed decode",
+    "Décodage hors du mode ou de la session en cours": "Decode from a different mode or session",
     "Enregistrement hors antenne": "Off-air recording",
     "Mode non pris en charge": "Unsupported mode",
     "Message libre ou ambigu": "Free text or ambiguous message",

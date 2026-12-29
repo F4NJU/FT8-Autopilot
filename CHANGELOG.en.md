@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Replies and CQ.** Queued calls expire on dial, mode or WSJT-X instance changes. AutoPilot filters out-of-session decodes and respects settling delays for rare stations.
+- **Safeguards.** SWR exclusions also apply without automatic profiles. CQ, MIX and alternating modes now check the CAT dial before replies as well.
+
 - **High SWR fallback.** AutoPilot waits for **Enable Tx** to clear before tuning. Fallback follows the allowed bands, scheduled order and UTC windows. Resuming requires verified reception, dial frequency and, when enabled, the new band's AP1 drive profile. Missing confirmation blocks operation and preserves the exclusions.
 
 - **Anonymous diagnostics.** The ZIP distinguishes PTT timeouts, rejected commands and transport errors. It also counts confirmed returns to receive after failed commands.

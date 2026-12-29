@@ -167,6 +167,10 @@ Dans les détails de session, consultez la dernière paire de reports et la méd
 
 Sur PC, **Armer** utilise l’onglet affiché. **Réponses** répond aux CQ admissibles, même si vous aviez utilisé le CQ automatique auparavant. **Chasse DX** démarre ou reprend la chasse avec les priorités affichées et conserve une chasse ciblée déjà lancée. **CQ** utilise le sous-mode sélectionné ci-dessous. Armer depuis Réponses ou CQ arrête une chasse en cours après confirmation.
 
+**Après un changement de fréquence, de mode ou d’instance WSJT-X**, AutoPilot efface les candidatures et appels en attente de l’ancienne session. Même sur la même bande, il faut un nouveau décodage. Une réponse rapide à une station rare attend aussi la fin de la stabilisation et la confirmation de l’atténuation.
+
+**Bande exclue pour ROS élevé.** L’armement sur la fréquence actuelle est refusé, même sans profil automatique. Choisissez une autre bande dans **Départ**. Revenir manuellement sur une bande exclue pendant le trafic désarme AutoPilot. En mode CQ, MIX ou alternance, une lecture CAT disponible doit confirmer la fréquence principale FT8 avant un CQ ou une réponse. Le mode **Réponses** conserve ses fréquences secondaires.
+
 Vérifiez **Mode de départ** avant de confirmer. Changer d’onglet pendant l’attente de la fréquence annule la demande. Après armement, **Mode actif** reste affiché pendant la consultation des autres onglets. Désarmez pour choisir un autre mode. Sur Android, le sélecteur **Trafic** reste indépendant de l’onglet affiché sur le PC.
 
 Dans **CQ**, choisissez le mode et la recherche du TX DF. **Armer** depuis cet onglet applique le choix confirmé. **Appliquer** l’enregistre sans armer. **Annuler** rétablit le choix précédent. Ces changements conservent les exclusions ROS de la session.

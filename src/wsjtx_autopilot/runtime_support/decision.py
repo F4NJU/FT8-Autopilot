@@ -33,6 +33,9 @@ class DecisionMixin:
         parsed = event.parsed
         if not (
             self._remote_hunt_enabled
+            and not self.status.transmitting and not self.status.tx_enabled
+            and not self._band_transition_pending() and self.pending_tx_audio_attenuation is None
+            and (self._band_resume_at is None or now >= self._band_resume_at)
             and self._rare_target_accepts(parsed.sender)
             and self.engine.outgoing_allowed(event, now)
             and parsed.kind in {MessageKind.DIRECTED, MessageKind.REPORT, MessageKind.R_REPORT}
@@ -114,6 +117,9 @@ class DecisionMixin:
         LOGGER.info("[DIRECT] rejected station=%s blocker=%s", parsed.sender, blocker)
 
     def _send_traced(self, action, now):
+        if (isinstance(self.control, WsjtxUdpControl) and self.control.armed
+                and not self._confirm_cq_dial()):
+            return ActionOutcome.REJECTED_LOCAL
         outcome = self.control.execute(action, now)
         reason = getattr(self.control, "last_rejection", "") if outcome == ActionOutcome.REJECTED_LOCAL else ""
         self.tx_trace = TxTrace(now, action.station, self.status.instance_id, self.status.dial_frequency, outcome, reason or "")

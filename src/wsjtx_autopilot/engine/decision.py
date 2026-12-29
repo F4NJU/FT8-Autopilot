@@ -665,8 +665,8 @@ class DecisionEngine:
         self._emit(EngineEventKind.CANDIDATE_REFUSED, action.station, f"working {busy.other} before Reply")
         return False
 
-    def invalidate_instance_decodes(self, instance_id: str) -> None:
-        """Discard candidates and pending actions invalidated by WSJT-X Clear."""
+    def invalidate_instance_decodes(self, instance_id: str, *, reason: str = "CLEAR") -> None:
+        """Discard candidates and pending actions on Clear or a change of dial, mode or instance."""
         self._candidates = {
             station: candidate
             for station, candidate in self._candidates.items()
@@ -683,9 +683,9 @@ class DecisionEngine:
             if event.original is None or event.original.instance_id != instance_id
         }
         for entry in self.pending_direct_calls.invalidate_instance(instance_id):
-            LOGGER.info("[DIRECT] pending rejected station=%s reason=CLEAR", entry.station)
-            self._emit(EngineEventKind.PENDING_DIRECT_REMOVED, entry.station, "CLEAR")
-        LOGGER.info("[ENGINE] invalidated Decode candidates instance=%s reason=Clear", instance_id)
+            LOGGER.info("[DIRECT] pending rejected station=%s reason=%s", entry.station, reason)
+            self._emit(EngineEventKind.PENDING_DIRECT_REMOVED, entry.station, reason)
+        LOGGER.info("[ENGINE] invalidated Decode candidates instance=%s reason=%s", instance_id, reason)
 
     def queue_pending_direct(self, event: DecodeEvent, now: datetime, reason: str) -> None:
         """Retain an addressed Direct Call until the active QSO/finalization can release it."""
