@@ -2,6 +2,8 @@
 
 ## À paraître
 
+- **Fin du QSO.** Un ancien enregistrement ou un contact sur une autre bande ou dans un autre mode ne clôt plus l’échange en cours. Un RRR ou RR73 tardif ne relance plus le 73. AutoPilot demande l’arrêt si le retour en réception reste sans confirmation après un RR73 enregistré pendant l’émission.
+
 - **Réponses et CQ.** Les appels en attente expirent au changement de fréquence, de mode ou d’instance WSJT-X. AutoPilot filtre les décodages hors session et respecte aussi les délais de reprise pour les indicatifs rares.
 - **Protections.** Les exclusions ROS restent prioritaires sans profil automatique. Les modes CQ, MIX et alternance vérifient également le cadran CAT avant les réponses.
 

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **QSO completion.** Old log entries and contacts on another band or mode no longer close the current exchange. Late RRR or RR73 messages no longer trigger another 73. AutoPilot requests a halt if RX remains unconfirmed after a contact is logged during an outgoing RR73.
+
 - **Replies and CQ.** Queued calls expire on dial, mode or WSJT-X instance changes. AutoPilot filters out-of-session decodes and respects settling delays for rare stations.
 - **Safeguards.** SWR exclusions also apply without automatic profiles. CQ, MIX and alternating modes now check the CAT dial before replies as well.
 

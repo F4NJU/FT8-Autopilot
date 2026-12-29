@@ -927,7 +927,10 @@ def test_consecutive_qsos_keep_sending_without_disarming() -> None:
     app.handle(runtime_decode("F4NJU DL1XYZ -05", ENDPOINT, df=1201), NOW + timedelta(seconds=40), ENDPOINT)
     assert app.engine.state.session.state is QsoState.QSO_ACTIVE
     assert app.control.actions_used == 2
-    app.handle(qso_logged("DL1XYZ"), NOW + timedelta(seconds=50), ENDPOINT)
+    # The second log must describe this exchange, not one ending before the second CQ.
+    second_log = replace(qso_logged("DL1XYZ"), time_on=NOW + timedelta(seconds=30),
+                         time_off=NOW + timedelta(seconds=50))
+    app.handle(second_log, NOW + timedelta(seconds=50), ENDPOINT)
     assert app.engine.state.session.state is QsoState.IDLE
 
     app.handle(runtime_decode("CQ F5ABC JN18", ENDPOINT, df=1300), NOW + timedelta(seconds=60), ENDPOINT)

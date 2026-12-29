@@ -808,6 +808,13 @@ class AutopilotRuntime(
                 and (packet.header.instance_id != self.status.instance_id
                      or not self.control.accepts_endpoint(packet.header.instance_id, endpoint))):
             packet = None
+        final = self.finalization.state
+        if (isinstance(packet, StatusPacket) and final and final.instance_id
+                and (packet.header.instance_id != final.instance_id
+                     or (isinstance(self.control, WsjtxUdpControl)
+                         and (endpoint is None or not self.control.accepts_endpoint(final.instance_id, endpoint))))):
+            # Only the original WSJT-X session can confirm the TX -> RX edge.
+            packet = None  # Keep the safety deadline running.
         if packet is not None:
             self.control.observe(packet, endpoint)
         handled_action: IntendedAction | None = None
@@ -992,32 +999,10 @@ class AutopilotRuntime(
                 self.worked_service.record_qso_logged(packet)
             if BandResolver().resolve(packet.tx_frequency) == self.opportunities.band:
                 self.opportunities.mark_worked(packet.dx_call)
-            if self.engine.state.matches_remote(packet.dx_call, packet.header.instance_id):
-                self._adaptive_success()
-            if self.finalization.note_qso_logged(packet.dx_call, packet.header.instance_id):
-                LOGGER.info(
-                    "[FINALIZE] QSOLogged retained remote=%s waiting local TX",
-                    packet.dx_call,
-                )
-            elif (
-                self.status.transmitting
-                and self.engine.state.matches_remote(packet.dx_call, packet.header.instance_id)
-                and self.finalization.begin_qso_logged_hold(
-                    packet.dx_call,
-                    packet.header.instance_id,
-                    self.status.mode or packet.mode,
-                    self.status.dial_frequency,
-                    self.status.period or 15,
-                    now,
-                )
-            ):
-                LOGGER.info(
-                    "[FINALIZE] QSOLogged retained remote=%s current transmission still active",
-                    packet.dx_call,
-                )
-            elif self.engine.complete_qso(packet.dx_call, packet.header.instance_id, "QSOLogged received"):
-                self.note_qso_completed(packet.dx_call)
-                self._log_ready_for_next_qso()
+            if self._matches_live_log(packet, endpoint, now):
+                self._observe_live_log(packet, now)
+            else:
+                LOGGER.debug("[FINALIZE] QSOLogged outside active exchange remote=%s", packet.dx_call)
 
         if (self._watchdog_resume_at and self._pending_watchdog_halt is None
                 and isinstance(packet, StatusPacket) and (packet.tx_enabled or packet.transmitting)
@@ -1143,6 +1128,65 @@ class AutopilotRuntime(
         session = self.engine.state.session
         LOGGER.debug("[ENGINE] state=%s remote=%s", session.state.name, session.remote_callsign or "-")
         return action or handled_action
+
+    def _matches_live_log(self, packet: QsoLoggedPacket, endpoint: Endpoint | None, now: datetime) -> bool:
+        """A contact belongs in history even if it cannot complete this exchange."""
+        instance = packet.header.instance_id
+        if not self.engine.state.matches_remote(packet.dx_call, instance):
+            return False
+        if self.status.instance_id and self.status.instance_id != instance:
+            return False
+        if isinstance(self.control, WsjtxUdpControl) and (
+            endpoint is None or not self.control.accepts_endpoint(instance, endpoint)
+        ):
+            return False
+        session = self.engine.state.session
+        if packet.my_call.strip() and packet.my_call.strip().upper() != session.local_callsign:
+            return False
+        if session.mode and packet.mode.strip().upper() != session.mode:
+            return False
+        # QSOLogged includes the TX audio offset, whereas the session stores the dial.
+        dial = session.frequency or self.status.dial_frequency
+        if dial:
+            bands = BandResolver()
+            band = bands.resolve(dial)
+            if not band or bands.resolve(packet.tx_frequency) != band:
+                return False
+        # Allow one T/R interval for slot rounding. A delayed log can still be
+        # received much later, so compare its end against the exchange start.
+        def utc(value: datetime) -> datetime:
+            return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
+
+        tolerance = timedelta(seconds=session.period or self.status.period or 15)
+        end = utc(packet.time_off)
+        return (end - utc(now) <= tolerance
+                and (session.started_at is None or utc(session.started_at) - end <= tolerance))
+
+    def _observe_live_log(self, packet: QsoLoggedPacket, now: datetime) -> None:
+        self._adaptive_success()
+        if self.finalization.note_qso_logged(packet.dx_call, packet.header.instance_id):
+            LOGGER.info(
+                "[FINALIZE] QSOLogged retained remote=%s waiting local TX",
+                packet.dx_call,
+            )
+        elif (
+            self.status.transmitting
+            and self.finalization.begin_qso_logged_hold(
+                packet.dx_call,
+                packet.header.instance_id,
+                self.status.mode or packet.mode,
+                self.status.dial_frequency,
+                self.status.period or 15,
+                now,
+            )
+        ):
+            LOGGER.info(
+                "[FINALIZE] QSOLogged retained remote=%s current transmission still active",
+                packet.dx_call,
+            )
+        elif self.engine.complete_qso(packet.dx_call, packet.header.instance_id, "QSOLogged received"):
+            self.note_qso_completed(packet.dx_call)
+            self._log_ready_for_next_qso()
 
     def _decode_matches_status(self, packet: DecodePacket, endpoint: Endpoint | None) -> bool:
         if not self.status.instance_id:
@@ -1411,6 +1455,18 @@ class AutopilotRuntime(
             parsed.rr73_addressee is not None
             and parsed.terminal_addressed_to(local_callsign)
         )
+        # Expiry runs after packet processing. A late terminal decode must not
+        # renew the deadline or replace a terminal transmission still in flight.
+        final_state = self.finalization.state
+        if final_state and parsed.sender == final_state.remote_callsign:
+            retry = dual_rr73_to_local or (
+                parsed.kind in {MessageKind.RRR, MessageKind.RR73} and parsed.is_addressed_to(local_callsign)
+            )
+            awaiting_rx = final_state.tx_confirmed and not final_state.tx_completed
+            if retry and (now >= final_state.deadline or awaiting_rx):
+                return None
+            if awaiting_rx and parsed.kind is MessageKind.SEVENTY_THREE and parsed.is_addressed_to(local_callsign):
+                return None
         if dual_rr73_to_local:
             session = self.engine.state.session
             if (
@@ -1448,7 +1504,6 @@ class AutopilotRuntime(
                 self.finalization.close("remote 73 received")
                 self.last_qso_notice = ""
         if parsed.kind in {MessageKind.RRR, MessageKind.RR73} and parsed.is_addressed_to(self.config.local_callsign):
-            final_state = self.finalization.state
             session = self.engine.state.session
             terminal_progress = (
                 final_state is not None
@@ -1497,6 +1552,10 @@ class AutopilotRuntime(
                     # Keep the existing deadline. Dropping the tracker here
                     # stranded WAITING_FINAL_TX forever. Do not extend it.
                     return
+                if (self.status.transmitting or self.status.tx_enabled or self.pending_tx_audio_attenuation is not None
+                        or (self.status.dx_call and self.status.dx_call.upper() != parsed.sender)):
+                    LOGGER.info("[FINALIZE] retry skipped while WSJT-X busy or target changed remote=%s", parsed.sender)
+                    return None
                 if (event.original is not None and self._confirm_cq_dial()
                         and self.control.retry_final(event.original, "repeated terminal message")):
                     count = self.finalization.record_retry(event, now)
@@ -1653,6 +1712,12 @@ class AutopilotRuntime(
 
     def _release_missing_final(self, state, now: datetime, reason: str) -> None:
         session = self.engine.state.session
+        # QSOLogged during a local RR73 can create a hold before WAITING_FINAL_TX.
+        # A retry can also outlive the session. Both require a confirmed return to RX.
+        if (state.tx_confirmed and not state.tx_completed and self.status.transmitting
+                and getattr(self.control, "armed", False)):
+            self.operator_stop("unconfirmed_final_tx", "finalization")
+            return
         if (session.state is not QsoState.WAITING_FINAL_TX
                 or not self.engine.state.matches_remote(state.remote_callsign, state.instance_id)
                 or (session.reply_sent_at and session.reply_sent_at > state.started_at)):
