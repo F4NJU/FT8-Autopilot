@@ -51,6 +51,7 @@ class PendingWatchdogHalt:
     disarm_reason: str = "halt_tx_unconfirmed_wsjtx_watchdog"
     source: str = "AutopilotRuntime._poll_watchdog_halt_confirmation"
     context: str = "WATCHDOG"
+    rx_confirmed: bool = False
 
 
 @dataclass(slots=True)

@@ -12,7 +12,7 @@ The bundled engine is an unofficial fork of WSJT-X Improved PLUS. [Download the 
 
 ## Quick overview
 
-**Coming to Windows** · Click a decode to see how AutoPilot handled it. F12 requests an immediate stop. On the FTX-1, AutoPilot can remember a more conservative starting level after an ALC peak. After tuning, stale SWR readings can no longer rule out a band. The manual SWR test now logs even the first rejected reading. FTX-1 Optima power readings are corrected for Hamlib 4.7.0 through 4.7.2.
+**Coming to Windows** · Click a decode to see how AutoPilot handled it. F12 requests an immediate stop. A watchdog trip during TX pauses calls. On the FTX-1, AutoPilot can remember a more conservative starting level after an ALC peak. After tuning, stale SWR readings can no longer rule out a band. The manual SWR test now logs even the first rejected reading. FTX-1 Optima power readings are corrected for Hamlib 4.7.0 through 4.7.2.
 
 **v1.0.41 · FT8 traffic** · Set CQ timing and QSO repeat limits. A countdown shows the earliest possible CQ slot.
 
@@ -38,7 +38,7 @@ In FT8, you can select a starting band from the main window. Stay on that band, 
 
 ## Quick start
 
-**Coming soon** · To interrupt operation, use **Disarm** or press **F12** with AutoPilot in the foreground, including in the arming dialog. Check that the radio returns to receive and keep a physical cutoff within reach. To finish the exchange normally, use **Stop after this QSO**.
+**Coming soon** · To interrupt operation, use **Disarm** or press **F12** with AutoPilot in the foreground, including in the arming dialog. Check that the radio returns to receive and keep a physical cutoff within reach. To finish the exchange normally, use **Stop after this QSO**. Leave the WSJT-X TX watchdog enabled.
 
 **FTX-1** · Check the tuner selection in **Preferences → Radio → Transmission**. **As reported by the radio** follows the selection reported by the FTX-1.
 
@@ -75,7 +75,7 @@ To explore the interface without connecting the radio, run `FT8-AutoPilot.exe --
 
 ## Full overview
 
-**Coming soon** · Hover over a decode or click it to see the candidate score, rejection reason or selection status at the time of decoding. A shortlisted station may never be called. Review the actual exchange in the local timeline under **Report → Simulation**.
+**Coming soon** · Hover over a decode or click it to see the candidate score, rejection reason or selection status at the time of decoding. A shortlisted station may never be called. Review the actual exchange in the local timeline under **Report → Simulation**. The session report counts WSJT-X watchdog events separately from AutoPilot limits.
 
 **FTX-1 tuning · coming soon** · SWR can peak during the search and drop just before the carrier ends. AutoPilot checks the last two readings under RF. If the radio link is too slow to reach a decision, automatic operation stops and the band stays available. A separate manual SWR test records power and raw SWR in the PC log, even when the carrier stops too quickly to read the meter. The SWR test, tuning and audio control use the same power estimate.
 
@@ -120,6 +120,8 @@ In **Preferences**, press **Ctrl+F** to find a setting such as `SWR`, `Wavelog` 
 ### Station and AP1
 
 **Coming to Windows** · Stopping cancels queued actions and asks WSJT-X to halt TX. With compatible Hamlib control, AutoPilot also requests PTT off and checks the result. If the stop remains unconfirmed, check the radio and CAT link before rearming. F12 works inside the AutoPilot window and its dialogs. It is not a system-wide shortcut.
+
+**WSJT-X TX watchdog · coming soon.** If the watchdog trips with TX active or enabled, AutoPilot requests a stop and discards queued replies. It waits for fresh RX confirmation with TX disabled and at least one period from the alert (15 s in FT8, 7.5 s in FT4). If RX remains unconfirmed after 2 s or TX restarts during the pause, AutoPilot requests another stop and disarms.
 
 **Preferences → Station → Station setup** reopens the first-run assistant. It reads local WSJT-X and AP1 profiles, shows the configured radio and available COM ports, and suggests a callsign and a local UDP port. Check the profile name. The assistant does not open a serial port or change WSJT-X. Save your preferences to apply the changes.
 

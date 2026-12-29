@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **WSJT-X TX watchdog.** After a watchdog stop, wait for RX with TX disabled and skip one period before calling again. A missing confirmation or unexpected restart triggers another stop and disarms AutoPilot.
+
 - **FTX-1 Optima.** Corrected the SPA-1 power meter with Hamlib 4.7.0–4.7.2. The SWR test logs raw RM5 and estimated watts. The 5.5 W cutoff is unchanged.
 
 - **Manual SWR test.** The PC log now records power, raw SWR, timing and the reason for rejected readings, including a stop on the first sample. Protection thresholds and time limits are unchanged.

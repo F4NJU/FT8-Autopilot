@@ -12,7 +12,7 @@ Le moteur intégré est un fork non officiel de WSJT-X Improved PLUS. [Télécha
 
 ## Présentation rapide
 
-**À paraître sur PC** · Un clic sur un décodage explique la décision prise. F12 demande l’arrêt immédiat du trafic. Sur FTX-1, AutoPilot peut mémoriser un départ plus prudent après un pic d’ALC. Après accord, une mesure de ROS trop ancienne ne suffit plus à écarter une bande. Le journal conserve même le premier relevé rejeté du test ROS manuel. Le wattmètre du FTX-1 Optima bénéficie d’une correction pour Hamlib 4.7.0 à 4.7.2.
+**À paraître sur PC** · Un clic sur un décodage explique la décision prise. F12 demande l’arrêt immédiat du trafic. Une alerte de durée TX en émission suspend les nouveaux appels. Sur FTX-1, AutoPilot peut mémoriser un départ plus prudent après un pic d’ALC. Après accord, une mesure de ROS trop ancienne ne suffit plus à écarter une bande. Le journal conserve même le premier relevé rejeté du test ROS manuel. Le wattmètre du FTX-1 Optima bénéficie d’une correction pour Hamlib 4.7.0 à 4.7.2.
 
 **v1.0.41 · Trafic FT8** · Réglez la cadence de vos CQ et les répétitions d’un QSO. Un compte à rebours indique le prochain créneau possible.
 
@@ -38,7 +38,7 @@ En FT8, choisissez la bande de départ dès l’écran principal. Vous pouvez en
 
 ## Guide rapide
 
-**À paraître** · Pour interrompre le trafic, utilisez **Désarmer** ou **F12** avec AutoPilot au premier plan, même dans la confirmation d’armement. Vérifiez le retour en réception sur le poste et gardez une coupure physique à portée de main. Pour finir normalement l’échange, choisissez **Arrêter après ce QSO**.
+**À paraître** · Pour interrompre le trafic, utilisez **Désarmer** ou **F12** avec AutoPilot au premier plan, même dans la confirmation d’armement. Vérifiez le retour en réception sur le poste et gardez une coupure physique à portée de main. Pour finir normalement l’échange, choisissez **Arrêter après ce QSO**. Laissez le watchdog TX de WSJT-X actif.
 
 **FTX-1** · Dans **Préférences → Radio → Émission**, vérifiez le choix de l’accordeur. **Détection par le poste** reprend la sélection signalée par le FTX-1.
 
@@ -75,7 +75,7 @@ Pour découvrir l’interface sans connecter le poste, lancez `FT8-AutoPilot.exe
 
 ## Présentation complète
 
-**À paraître** · Survolez une ligne de **Décodages** ou cliquez dessus pour consulter le score du candidat, un motif de refus ou l’état de la sélection au moment du décodage. Une présélection ne garantit aucune émission. Pour revoir l’échange réel, ouvrez la chronologie locale dans **Bilan → Simulation**.
+**À paraître** · Survolez une ligne de **Décodages** ou cliquez dessus pour consulter le score du candidat, un motif de refus ou l’état de la sélection au moment du décodage. Une présélection ne garantit aucune émission. Pour revoir l’échange réel, ouvrez la chronologie locale dans **Bilan → Simulation**. Le bilan distingue les alertes du watchdog WSJT-X des limites propres à AutoPilot.
 
 **Accord du FTX-1 · à paraître** · Pendant la recherche, le ROS peut monter puis redescendre juste avant la fin. AutoPilot vérifie les deux derniers relevés sous porteuse. Si le dialogue avec le poste est trop lent pour conclure, la bande reste disponible et le trafic s’arrête. Lors d’un test ROS manuel distinct de l’accord, le PC enregistre la puissance et le ROS brut même si la porteuse est trop brève pour lire le cadran. La mesure du ROS, l’accord et la régulation audio utilisent la même estimation de puissance.
 
@@ -120,6 +120,8 @@ Dans **Préférences**, utilisez **Ctrl+F** pour trouver un réglage, par exempl
 ### Station et AP1
 
 **À paraître sur PC** · À l’arrêt, AutoPilot annule les commandes en attente et demande à WSJT-X de couper le TX. Avec Hamlib compatible, il demande aussi la coupure du PTT et contrôle son état. Si l’arrêt reste incertain, contrôlez le poste et la liaison CAT avant de réarmer. F12 fonctionne dans la fenêtre AutoPilot et ses boîtes de dialogue. Ce raccourci ne fonctionne pas en arrière-plan.
+
+**Watchdog TX de WSJT-X · à paraître.** Si l’alerte survient avec le TX actif ou programmé, AutoPilot demande l’arrêt et écarte les réponses en attente. Il attend un nouveau statut RX avec TX désactivé et laisse passer au moins une période depuis l’alerte (15 s en FT8, 7,5 s en FT4). Si la réception reste incertaine après 2 s ou si le TX repart pendant la pause, AutoPilot redemande l’arrêt et se désarme.
 
 **Préférences → Station → Assistant de station** rouvre l’assistant du premier démarrage. Il lit les profils locaux WSJT-X et AP1, affiche le poste configuré et les ports COM visibles, puis propose un indicatif et un port UDP local. Vérifiez le nom du profil. L’assistant n’ouvre aucun port série et ne modifie pas WSJT-X. Enregistrez les préférences pour appliquer les changements.
 

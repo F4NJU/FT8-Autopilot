@@ -167,8 +167,11 @@ class WatchdogMixin:
         self.session_diagnostics.note(f"Watchdog WSJT-X : {remote or 'station inconnue'}")
         if packet.transmitting or packet.tx_enabled:
             halt_result = self._request_halt_tx(packet.header.instance_id, "WSJT-X Runaway TX watchdog")
-            halted = halt_result.radio_ok and halt_result.wsjtx_ok
-            if not halted and halt_result.wsjtx_ok and not isinstance(self.control, DryRunControl):
+            # PTT OFF does not acknowledge the AP1 scheduler. Discard queued
+            # replies and wait for a fresh RX status before the next period.
+            if halt_result.wsjtx_ok and not isinstance(self.control, DryRunControl):
+                self.engine.invalidate_instance_decodes(instance_id)
+                self._watchdog_resume_at = now + timedelta(seconds=7.5 if packet.mode == "FT4" else 15)
                 self._pending_watchdog_halt = PendingWatchdogHalt(
                     packet.header.instance_id,
                     remote,
@@ -179,7 +182,7 @@ class WatchdogMixin:
                     _WATCHDOG_HALT_CONFIRM_TIMEOUT.total_seconds(),
                     remote or "unknown",
                 )
-            elif not halted and not isinstance(self.control, DryRunControl):
+            elif not isinstance(self.control, DryRunControl):
                 self._disarm_control("halt_tx_failed_wsjtx_watchdog", "AutopilotRuntime._handle_wsjtx_tx_watchdog")
                 self._watchdog_halt_failed = True
                 self.last_qso_notice = f"SAFETY FAULT - HaltTx failed ({remote})"
@@ -200,13 +203,15 @@ class WatchdogMixin:
             self.last_qso_notice = f"QSO abandoned - WSJT-X TX watchdog ({remote})"
             self._log_ready_for_next_qso()
 
-    def _poll_watchdog_halt_confirmation(self, now: datetime) -> None:
+    def _poll_watchdog_halt_confirmation(self, now: datetime, packet: object = None) -> None:
         pending = self._pending_watchdog_halt
         if pending is None:
             return
-        if self.ptt_unconfirmed and not self.status.transmitting and now >= pending.deadline:
+        if isinstance(packet, StatusPacket) and packet.header.instance_id == pending.instance_id:
+            pending.rx_confirmed = not packet.transmitting and not packet.tx_enabled
+        if self.ptt_unconfirmed and pending.rx_confirmed and now >= pending.deadline:
             self.ptt_unconfirmed = self._read_stop_ptt() is not False
-        if not self.status.transmitting and not self.ptt_unconfirmed:
+        if pending.rx_confirmed and not self.ptt_unconfirmed:
             self._pending_watchdog_halt = None
             self._watchdog_halt_failed = False
             LOGGER.warning(
@@ -218,7 +223,8 @@ class WatchdogMixin:
         if now < pending.deadline:
             return
         self._pending_watchdog_halt = None
-        self._disarm_control(pending.disarm_reason, pending.source)
+        self._watchdog_resume_at = None
+        self.fail_safe_disarm(pending.disarm_reason, pending.source)
         self._watchdog_halt_failed = True
         state = "TX still active" if self.status.transmitting else "RX unconfirmed"
         self.last_qso_notice = f"SAFETY FAULT - {state} after HaltTx ({pending.remote})"

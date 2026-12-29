@@ -1339,6 +1339,52 @@ def test_latched_wsjtx_watchdog_does_not_abort_next_qso(caplog: pytest.LogCaptur
     assert "WSJT-X Runaway TX watchdog remote=DC5TT" not in caplog.text
 
 
+def test_watchdog_ptt_off_does_not_send_queued_reply_in_same_period(monkeypatch: pytest.MonkeyPatch) -> None:
+    app = control_runtime(FakeTransport())
+    app.handle(runtime_decode("CQ OH2ZZ KP20", ENDPOINT), NOW, ENDPOINT)
+    app.handle(runtime_decode("CQ R3KLE KO91", ENDPOINT, df=1202), NOW + timedelta(seconds=1), ENDPOINT)
+    monkeypatch.setattr(app, "_request_halt_tx", lambda *_args: HaltTxResult(True, True, False))
+    trip = NOW + timedelta(seconds=2)
+    assert app.handle(runtime_status("OH2ZZ", tx_enabled=False, transmitting=True, tx_watchdog=True),
+                      trip, ENDPOINT) is None
+    assert app._pending_watchdog_halt is not None
+    assert app.handle(runtime_status("OH2ZZ", tx_enabled=True), trip + timedelta(milliseconds=10), ENDPOINT) is None
+    assert app._pending_watchdog_halt is not None
+    assert app.handle(runtime_status("OH2ZZ", tx_enabled=False), trip + timedelta(milliseconds=35), ENDPOINT) is None
+    assert app._pending_watchdog_halt is None
+    assert app.handle(None, trip + timedelta(seconds=1)) is None
+    assert app.handle(None, trip + timedelta(seconds=15)) is None
+    assert app.control.armed and app.engine.state.session.state is QsoState.IDLE
+    action = app.handle(runtime_decode("CQ DC5TT JN49", ENDPOINT), trip + timedelta(seconds=16), ENDPOINT)
+    assert action is not None and action.station == "DC5TT"
+
+
+def test_watchdog_tx_restarts_after_rx_confirmation_stops_again(monkeypatch: pytest.MonkeyPatch) -> None:
+    app = control_runtime(FakeTransport())
+    app.handle(runtime_decode("CQ OH2ZZ KP20", ENDPOINT), NOW, ENDPOINT)
+    stops = []
+
+    def halt(instance, reason):
+        stops.append(reason)
+        return HaltTxResult(True, True, False)
+
+    monkeypatch.setattr(app, "_request_halt_tx", halt)
+    app.handle(runtime_status("OH2ZZ", tx_enabled=True, tx_watchdog=True), NOW + timedelta(seconds=1), ENDPOINT)
+    app.handle(runtime_status("OH2ZZ", tx_enabled=False), NOW + timedelta(seconds=1.1), ENDPOINT)
+    app.handle(runtime_status("OH2ZZ", tx_enabled=True), NOW + timedelta(seconds=1.5), ENDPOINT)
+    assert stops == ["WSJT-X Runaway TX watchdog", "unexpected_tx_after_watchdog"]
+    assert not app.control.armed
+
+
+def test_watchdog_tx_enabled_without_new_status_times_out(monkeypatch: pytest.MonkeyPatch) -> None:
+    app = control_runtime(FakeTransport())
+    app.handle(runtime_decode("CQ OH2ZZ KP20", ENDPOINT), NOW, ENDPOINT)
+    monkeypatch.setattr(app, "_request_halt_tx", lambda *_args: HaltTxResult(True, True, False))
+    app.handle(runtime_status("OH2ZZ", tx_enabled=True, tx_watchdog=True), NOW + timedelta(seconds=1), ENDPOINT)
+    app.handle(None, NOW + timedelta(seconds=4))
+    assert not app.control.armed and app._watchdog_halt_failed
+
+
 def test_wsjtx_watchdog_waits_for_rx_confirmation_before_disarming(monkeypatch: pytest.MonkeyPatch) -> None:
     transport = FakeTransport()
     app = control_runtime(transport)

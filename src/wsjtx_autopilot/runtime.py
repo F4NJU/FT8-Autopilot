@@ -269,6 +269,7 @@ class AutopilotRuntime(
         self.engine.add_event_listener(self.note_engine_event)
         self._watchdog_halt_failed = False
         self._pending_watchdog_halt: PendingWatchdogHalt | None = None
+        self._watchdog_resume_at: datetime | None = None
         self._wsjtx_watchdog_active: dict[str, bool] = {}
         self.finalization = FinalizationTracker(
             config.finalization_hold_periods,
@@ -445,6 +446,7 @@ class AutopilotRuntime(
         self._pending_ftx1_profile_apply = self._pending_ftx1_profile_save_band = None
         self.profile_arm_error = False
         self._pending_atu100_tune = self._pending_watchdog_halt = None
+        self._watchdog_resume_at = None
         self._wsjtx_watchdog_active.clear()
         self._band_resume_at = self._band_resume_band = None
         self._clear_rotation_clock()
@@ -719,6 +721,7 @@ class AutopilotRuntime(
             if instance:
                 self.engine.invalidate_instance_decodes(instance)
             self._pending_watchdog_halt = None
+            self._watchdog_resume_at = None
             self._cancel_pending_start()
             self._pending_dial_frequency = self._pending_ftx1_band_change = None
             self._pending_ftx1_profile_apply = self._forced_band_hop_pending_band = None
@@ -988,7 +991,13 @@ class AutopilotRuntime(
                 self.note_qso_completed(packet.dx_call)
                 self._log_ready_for_next_qso()
 
-        self._poll_watchdog_halt_confirmation(now)
+        if (self._watchdog_resume_at and self._pending_watchdog_halt is None
+                and isinstance(packet, StatusPacket) and (packet.tx_enabled or packet.transmitting)
+                and getattr(self.control, "armed", False)):
+            self.operator_stop("unexpected_tx_after_watchdog", "watchdog_rx_guard")
+            self.last_qso_notice = "SAFETY FAULT - TX restarted after watchdog stop"
+            return None
+        self._poll_watchdog_halt_confirmation(now, packet)
 
         remote_before_expiry = self.engine.state.session.remote_callsign
         if self.engine.state.expire_direct_reply(
@@ -1020,6 +1029,10 @@ class AutopilotRuntime(
         if self._finish_requested_stop():
             self._expire_tx_audio_attenuation_request(now)
             return None
+        if self._watchdog_resume_at is not None:
+            if self._pending_watchdog_halt or now < self._watchdog_resume_at:
+                return None
+            self._watchdog_resume_at = None
         if self.cq.pending_slot:
             check = self.cq.check(now, self.config.local_callsign)
             if check == "idle":
