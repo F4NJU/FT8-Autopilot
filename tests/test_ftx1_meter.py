@@ -17,6 +17,18 @@ def controller(version="4.7.2", pc="PC2065;", meter="RM5050;", identity="ID0840"
 
 
 @pytest.mark.parametrize("reply,watts", [
+    ("PC2065;", 65), ("PC1005;", 5), ("PC1011;", None), ("PC2101;", None),
+    ("PC2065", None), ("PC2065;PC2100;", None), (None, None),
+])
+def test_ftx1_setpoint_read_on_open_hamlib_session(reply, watts):
+    cat = controller(pc=reply)
+    assert cat.identify()
+    cat._command.reset_mock()
+    assert cat.read_configured_power() == watts
+    cat._command.assert_called_once_with("\\send_raw ; PC;")
+
+
+@pytest.mark.parametrize("reply,watts", [
     ("RM5000;", 0), ("RM5050;", 5), ("RM5050000;", 5), ("RM5052;", 5.5),
     ("RM5053;", 5.75), ("RM5059;", 7.25), ("RM5070;", 10),
     ("RM5095;", 20), ("RM5125;", 40), ("RM5150;", 65), ("RM5235;", 150),

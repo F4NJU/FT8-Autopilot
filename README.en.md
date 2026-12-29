@@ -121,7 +121,7 @@ In **Preferences**, press **Ctrl+F** to find a setting such as `SWR`, `Wavelog` 
 
 **Coming to Windows** · Stopping cancels queued actions and asks WSJT-X to halt TX. With compatible Hamlib control, AutoPilot also requests PTT off and checks the result. If the stop remains unconfirmed, check the radio and CAT link before rearming. F12 works inside the AutoPilot window and its dialogs. It is not a system-wide shortcut.
 
-**WSJT-X TX watchdog · coming soon.** If the watchdog trips with TX active or enabled, AutoPilot requests a stop and discards queued replies. It waits for fresh RX confirmation with TX disabled and at least one period from the alert (15 s in FT8, 7.5 s in FT4). If RX remains unconfirmed after 2 s or TX restarts during the pause, AutoPilot requests another stop and disarms. During this pause, new decodes cannot trigger a reply, even for direct calls or rare stations. AutoPilot does not queue them for later.
+**WSJT-X TX watchdog · coming soon.** When a new watchdog alert interrupts a contact, AutoPilot discards queued replies. If TX is active or enabled, it requests a stop and waits for fresh RX confirmation with TX disabled. Even if WSJT-X already reports RX, AutoPilot waits at least one period from the alert (15 s in FT8, 7.5 s in FT4). If RX remains unconfirmed after 2 s or TX restarts during the pause, AutoPilot requests another stop and disarms. During this pause, new decodes cannot trigger a reply, even for direct calls or rare stations. AutoPilot does not queue them for later.
 
 **Preferences → Station → Station setup** reopens the first-run assistant. It reads local WSJT-X and AP1 profiles, shows the configured radio and available COM ports, and suggests a callsign and a local UDP port. Check the profile name. The assistant does not open a serial port or change WSJT-X. Save your preferences to apply the changes.
 
@@ -214,6 +214,14 @@ In **Report → Simulation**, open the local ALL.TXT file from the WSJT-X log di
 **My filters, priorities and local logbook** applies a copy of current settings, including session priorities and active DX Hunt targets. Duplicate checks only read local QSOs logged before the simulated slot, following your band and date rules. Clear this option to compare with basic selection.
 
 Each slot is independent and assumes an idle station. Settings and DXCC confirmations reflect the start of the replay. Historical spots, rig readings and full QSO sequences are not reconstructed. Replay sends no radio commands and never writes to the logbook. An armed live session continues independently.
+
+### Supervised FTX‑1 background test
+
+For a Windows source installation with the GUI dependencies installed, close FT8 AutoPilot while receiving. From the project’s Python environment, run `python -m wsjtx_autopilot.station_test --band 20m --watts 65`. This checks the current band, AP1 link, PTT and power setting, prints the log path and exits without arming. An occupied UDP port prevents startup.
+
+**Only with the operator at the radio**, add `--live --seconds 360` to allow a band change in receive followed by real FT8 replies on the primary dial. Set the power on the radio beforehand (65 W maximum). AutoPilot compares CAT and Hamlib setpoints and requires an audio profile and a band permitted by the rotation schedule. SWR and ALC protection remain active. The session sends no CQs, runs no tuning cycle and makes no further band changes. Real contacts use the configured logbooks.
+
+The duration ranges from 90 to 600 seconds. The final minute is reserved for the current contact. At the deadline AutoPilot requests a stop even during an unfinished contact. The first WSJT-X watchdog trip ends the test without rearming. To interrupt the session, press Ctrl+C in its terminal or run `python -m wsjtx_autopilot.station_test --stop` in a second terminal in the same environment. It prints the path to the `DISARM_AUTOPILOT` file created in the active profile. Verify the return to receive before removing the file to allow future arming. Test mode also monitors FT8-AutoPilot when data is still stored in WSJTX-AutoPilot. F12 only works in the desktop interface. Monitor the radio, keep a physical cutoff within reach and check that it returns to receive.
 
 ### Band rotation
 

@@ -165,13 +165,15 @@ class WatchdogMixin:
         )
         self.session_diagnostics.wsjtx_watchdogs += 1
         self.session_diagnostics.note(f"Watchdog WSJT-X : {remote or 'station inconnue'}")
+        # AP1 can report the trip with TX already off. Its watchdog flag
+        # can still be set when the next batch of decodes arrives.
+        if not isinstance(self.control, DryRunControl):
+            self.engine.invalidate_instance_decodes(instance_id)
+            self._watchdog_resume_at = now + timedelta(seconds=7.5 if packet.mode == "FT4" else 15)
         if packet.transmitting or packet.tx_enabled:
             halt_result = self._request_halt_tx(packet.header.instance_id, "WSJT-X Runaway TX watchdog")
-            # PTT OFF does not acknowledge the AP1 scheduler. Discard queued
-            # replies and wait for a fresh RX status before the next period.
+            # PTT OFF does not acknowledge the AP1 scheduler.
             if halt_result.wsjtx_ok and not isinstance(self.control, DryRunControl):
-                self.engine.invalidate_instance_decodes(instance_id)
-                self._watchdog_resume_at = now + timedelta(seconds=7.5 if packet.mode == "FT4" else 15)
                 self._pending_watchdog_halt = PendingWatchdogHalt(
                     packet.header.instance_id,
                     remote,

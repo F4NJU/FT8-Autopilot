@@ -1278,7 +1278,7 @@ def test_qso_timeout_ignores_persistent_dx_call_and_returns_idle() -> None:
     assert app.engine.state.session.remote_callsign is None
 
 
-def test_wsjtx_runaway_watchdog_aborts_immediately_and_uses_waiting_candidate(caplog: pytest.LogCaptureFixture) -> None:
+def test_wsjtx_runaway_watchdog_already_in_rx_discards_queued_and_early_decodes(caplog: pytest.LogCaptureFixture) -> None:
     transport = FakeTransport()
     app = control_runtime(transport)
     app.handle(runtime_decode("CQ OH2ZZ KP20", ENDPOINT), NOW, ENDPOINT)
@@ -1290,9 +1290,14 @@ def test_wsjtx_runaway_watchdog_aborts_immediately_and_uses_waiting_candidate(ca
         ENDPOINT,
     )
 
-    assert action is not None
-    assert action.station == "R3KLE"
-    assert app.engine.state.session.remote_callsign == "R3KLE"
+    assert action is None
+    assert app.engine.state.session.state is QsoState.IDLE
+    assert app._pending_watchdog_halt is None
+    trip = NOW + timedelta(seconds=2)
+    assert app.handle(runtime_decode("CQ YO3NSS KN34", ENDPOINT), trip + timedelta(seconds=12.675), ENDPOINT) is None
+    assert app.handle(None, trip + timedelta(seconds=15)) is None
+    action = app.handle(runtime_decode("CQ YO0XMAS KN34", ENDPOINT), trip + timedelta(seconds=16), ENDPOINT)
+    assert action is not None and action.station == "YO0XMAS"
     cooldown = app.engine.cooldown_for("OH2ZZ", NOW + timedelta(seconds=2))
     assert cooldown is not None
     assert cooldown.kind is CooldownKind.STALLED_QSO
@@ -1311,27 +1316,27 @@ def test_latched_wsjtx_watchdog_does_not_abort_next_qso(caplog: pytest.LogCaptur
     assert app.engine.state.session.state is QsoState.IDLE
     assert app.engine.cooldown_for("PE1JLZ", NOW + timedelta(seconds=1)) is not None
 
-    app.handle(runtime_decode("CQ DC5TT JN49", ENDPOINT), NOW + timedelta(seconds=2), ENDPOINT)
+    app.handle(runtime_decode("CQ DC5TT JN49", ENDPOINT), NOW + timedelta(seconds=17), ENDPOINT)
     assert app.engine.state.session.remote_callsign == "DC5TT"
 
     # WSJT-X repeats the still-latched flag on every Status packet.  A TX DF
     # change must not be mistaken for a new watchdog event.
     app.handle(
         runtime_status("DC5TT", tx_enabled=False, tx_watchdog=True, tx_df=901),
-        NOW + timedelta(seconds=3),
+        NOW + timedelta(seconds=18),
         ENDPOINT,
     )
     assert app.engine.state.session.state is QsoState.CALLING_STATION
     assert app.engine.state.session.remote_callsign == "DC5TT"
-    dc5tt_cooldown = app.engine.cooldown_for("DC5TT", NOW + timedelta(seconds=3))
+    dc5tt_cooldown = app.engine.cooldown_for("DC5TT", NOW + timedelta(seconds=18))
     assert dc5tt_cooldown is None or dc5tt_cooldown.kind is not CooldownKind.STALLED_QSO
 
-    app.handle(runtime_status("", tx_enabled=False), NOW + timedelta(seconds=4), ENDPOINT)
-    assert app.engine.abort_qso("test reset", NOW + timedelta(seconds=4))
-    app.handle(runtime_decode("CQ PA1XYZ JO22", ENDPOINT), NOW + timedelta(seconds=5), ENDPOINT)
+    app.handle(runtime_status("", tx_enabled=False), NOW + timedelta(seconds=19), ENDPOINT)
+    assert app.engine.abort_qso("test reset", NOW + timedelta(seconds=19))
+    app.handle(runtime_decode("CQ PA1XYZ JO22", ENDPOINT), NOW + timedelta(seconds=20), ENDPOINT)
     assert app.engine.state.session.remote_callsign == "PA1XYZ"
-    app.handle(runtime_status("PA1XYZ", tx_enabled=False, tx_watchdog=True), NOW + timedelta(seconds=6), ENDPOINT)
-    pa1xyz_cooldown = app.engine.cooldown_for("PA1XYZ", NOW + timedelta(seconds=6))
+    app.handle(runtime_status("PA1XYZ", tx_enabled=False, tx_watchdog=True), NOW + timedelta(seconds=21), ENDPOINT)
+    pa1xyz_cooldown = app.engine.cooldown_for("PA1XYZ", NOW + timedelta(seconds=21))
     assert pa1xyz_cooldown is not None
     assert pa1xyz_cooldown.kind is CooldownKind.STALLED_QSO
 

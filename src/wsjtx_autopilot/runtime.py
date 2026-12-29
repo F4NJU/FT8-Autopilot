@@ -225,6 +225,7 @@ class AutopilotRuntime(
         self.arm_failure = ""
         self._hamlib_next_meter_at: datetime | None = None
         self._hamlib_tx_started_at: datetime | None = None
+        self.allow_swr_recovery = True
         self._hamlib_tx_active = False
         self._blocked_alc_band: str | None = None
         self._alc_recovery: AlcRecovery | None = None
@@ -1679,7 +1680,7 @@ class AutopilotRuntime(
         reason = f"Hamlib SWR {measured_swr:.2f} >= {self.config.ftx1_swr_limit:.2f}"
         halted = self._halt_tx(self.status.instance_id or None, reason)
         band = BandResolver().resolve(self.status.dial_frequency) if self.status.dial_frequency else None
-        if not _SWR_AUTOMATIC_RECOVERY_ENABLED:
+        if not self.allow_swr_recovery or not _SWR_AUTOMATIC_RECOVERY_ENABLED:
             self._swr_recovery = None
             self.antenna_safety_level = "fault"
             self._antenna_event(

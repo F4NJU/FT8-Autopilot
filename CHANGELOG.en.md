@@ -2,7 +2,8 @@
 
 ## Unreleased
 
-- **WSJT-X TX watchdog.** After a watchdog stop, wait for RX with TX disabled and skip one period before calling again. A missing confirmation or unexpected restart triggers another stop and disarms AutoPilot. The pause also covers direct calls and rare stations.
+- **Supervised background test from Windows sources.** Receive checks by default, explicit opt-in for single-band FT8 replies, CAT and Hamlib setpoint comparison and automatic stop on watchdog, faults or timeout. The `--stop` command locates the active profile, including upgraded installations.
+- **WSJT-X TX watchdog.** After a watchdog stop, wait for RX with TX disabled and skip one period before calling again. A missing confirmation or unexpected restart triggers another stop and disarms AutoPilot. The pause also covers direct calls and rare stations, even if WSJT-X already reports RX when the alert arrives.
 
 - **FTX-1 Optima.** Corrected the SPA-1 power meter with Hamlib 4.7.0–4.7.2. The SWR test logs raw RM5 and estimated watts. The 5.5 W cutoff is unchanged.
 

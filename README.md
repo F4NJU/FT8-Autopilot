@@ -121,7 +121,7 @@ Dans **Préférences**, utilisez **Ctrl+F** pour trouver un réglage, par exempl
 
 **À paraître sur PC** · À l’arrêt, AutoPilot annule les commandes en attente et demande à WSJT-X de couper le TX. Avec Hamlib compatible, il demande aussi la coupure du PTT et contrôle son état. Si l’arrêt reste incertain, contrôlez le poste et la liaison CAT avant de réarmer. F12 fonctionne dans la fenêtre AutoPilot et ses boîtes de dialogue. Ce raccourci ne fonctionne pas en arrière-plan.
 
-**Watchdog TX de WSJT-X · à paraître.** Si l’alerte survient avec le TX actif ou programmé, AutoPilot demande l’arrêt et écarte les réponses en attente. Il attend un nouveau statut RX avec TX désactivé et laisse passer au moins une période depuis l’alerte (15 s en FT8, 7,5 s en FT4). Si la réception reste incertaine après 2 s ou si le TX repart pendant la pause, AutoPilot redemande l’arrêt et se désarme. Pendant cette pause, les nouveaux décodages ne déclenchent aucune réponse, même pour un appel direct ou une station rare. Ils ne sont pas remis en file à la reprise.
+**Watchdog TX de WSJT-X · à paraître.** Lorsqu’une nouvelle alerte interrompt un échange, AutoPilot écarte les réponses en attente. Si le TX est actif ou programmé, il demande l’arrêt et attend un nouveau statut RX avec TX désactivé. Même si WSJT-X signale déjà le retour en réception, AutoPilot laisse passer au moins une période depuis l’alerte (15 s en FT8, 7,5 s en FT4). Si la réception reste incertaine après 2 s ou si le TX repart pendant la pause, AutoPilot redemande l’arrêt et se désarme. Pendant cette pause, les nouveaux décodages ne déclenchent aucune réponse, même pour un appel direct ou une station rare. Ils ne sont pas remis en file à la reprise.
 
 **Préférences → Station → Assistant de station** rouvre l’assistant du premier démarrage. Il lit les profils locaux WSJT-X et AP1, affiche le poste configuré et les ports COM visibles, puis propose un indicatif et un port UDP local. Vérifiez le nom du profil. L’assistant n’ouvre aucun port série et ne modifie pas WSJT-X. Enregistrez les préférences pour appliquer les changements.
 
@@ -214,6 +214,14 @@ Dans **Bilan → Simulation**, ouvrez le fichier local ALL.TXT du répertoire de
 **Mes filtres, mes priorités et mon carnet local** applique une copie des réglages actuels, y compris les priorités de session et les cibles de la Chasse DX active. Le contrôle des doublons lit uniquement les QSO locaux antérieurs au créneau simulé, selon vos règles de bande et de date. Décochez cette option pour comparer avec les règles de base.
 
 Chaque période est indépendante et suppose la station libre. Les réglages et confirmations DXCC sont ceux disponibles au lancement du test. La simulation ne reconstitue pas les anciens spots, les mesures du poste ou le déroulement complet d’un QSO. Elle ne commande pas la radio et ne modifie pas le carnet. Une session déjà armée continue indépendamment.
+
+### Essai supervisé du FTX‑1 en arrière-plan
+
+Depuis les sources Windows avec les dépendances de l’interface installées, fermez d’abord FT8 AutoPilot en réception. Dans l’environnement Python du projet, lancez `python -m wsjtx_autopilot.station_test --band 20m --watts 65`. Cette commande contrôle la bande actuelle, la liaison AP1, le PTT et la consigne. Elle affiche le chemin du journal et quitte sans armer. Un port UDP occupé bloque le lancement.
+
+**Uniquement en présence de l’opérateur**, ajoutez `--live --seconds 360` pour autoriser le changement de bande en réception puis de vraies réponses FT8 sur la fréquence principale. Le poste doit déjà être réglé à la puissance demandée (65 W maximum). AutoPilot compare les consignes CAT et Hamlib. Il exige un profil audio et une bande autorisée par la rotation et ses horaires. Les protections ROS et ALC restent actives. Aucun CQ, accord ou changement de bande supplémentaire. Les QSO réels suivent les réglages des carnets.
+
+La durée va de 90 à 600 secondes. La dernière minute est réservée au QSO en cours. À l’échéance, AutoPilot demande l’arrêt même si le contact est incomplet. Au premier déclenchement du watchdog WSJT-X, l’essai prend fin sans réarmement. Pour interrompre la session, utilisez Ctrl+C dans son terminal ou lancez `python -m wsjtx_autopilot.station_test --stop` depuis un second terminal dans le même environnement. La commande affiche le chemin du fichier `DISARM_AUTOPILOT` créé dans le profil actif. Vérifiez le retour en réception avant de retirer ce fichier pour un futur armement. Le mode de test surveille aussi le dossier FT8-AutoPilot si les données se trouvent encore dans WSJTX-AutoPilot. F12 est propre à l’interface graphique. Surveillez le poste, gardez une coupure physique accessible et vérifiez le retour en réception.
 
 ### Rotation des bandes
 

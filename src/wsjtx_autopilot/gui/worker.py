@@ -860,7 +860,7 @@ class BackendWorker(QObject):
                     LOGGER.exception("[DISCORD] presence close failed after publication failure")
             self.error.emit(str(exc))
 
-    def _open_backend(self) -> None:
+    def _open_backend(self, *, exclusive: bool = False) -> None:
         self._settings.normalize()
         self._discord_presence = DiscordPresencePublisher(
             self._settings.discord_presence_enabled,
@@ -927,6 +927,9 @@ class BackendWorker(QObject):
         try:
             self._listener.reopen()
         except OSError:
+            if exclusive:
+                # Never start another AP1 or CAT controller behind an active desktop.
+                raise
             self._recovering = True
             self._retry_udp_at = datetime.now(timezone.utc) + timedelta(seconds=5)
             self.link_notice.emit("Port UDP indisponible. Nouvelle tentative automatique, AutoPilot reste désarmé.")

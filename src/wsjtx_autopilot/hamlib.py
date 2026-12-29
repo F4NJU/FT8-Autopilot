@@ -506,6 +506,16 @@ class HamlibFtx1Controller:
         return self._read_level("RFPOWER_METER_WATTS")
 
     def read_configured_power(self) -> int | None:
+        if self.is_ftx1:
+            # Keep the existing rigctld connection open. PC is the setpoint, not PO.
+            response = self._command("\\send_raw ; PC;")
+            self.last_configured_power_response = response
+            match = re.fullmatch(r"PC([12])([0-9]{3});", response or "")
+            if match:
+                watts = int(match[2])
+                if 5 <= watts <= (100 if match[1] == "2" else 10):
+                    return watts
+            return None
         result = self._with_vendor(lambda vendor: vendor.read_configured_power())
         return result if isinstance(result, int) and not isinstance(result, bool) else None
 
