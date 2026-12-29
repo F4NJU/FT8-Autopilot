@@ -505,6 +505,15 @@ class HamlibFtx1Controller:
             return _spa1_meter_watts(self.last_power_rm5)
         return self._read_level("RFPOWER_METER_WATTS")
 
+    def read_supply_meter(self, *, voltage: bool) -> int | None:
+        """FTX-1 CAT RM8 (VDD) / RM7 (IDD), uncalibrated 0..255 scale."""
+        if not self.identify() or not self.is_ftx1:
+            return None
+        meter = "RM8" if voltage else "RM7"
+        reply = self._command(f"\\send_raw ; {meter};")
+        match = re.fullmatch(meter + r"([0-9]{3})(?:000)?;", reply or "")
+        return int(match[1]) if match and int(match[1]) <= 255 else None
+
     def read_configured_power(self) -> int | None:
         if self.is_ftx1:
             # Keep the existing rigctld connection open. PC is the setpoint, not PO.

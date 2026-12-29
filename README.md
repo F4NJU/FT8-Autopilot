@@ -217,6 +217,8 @@ Chaque période est indépendante et suppose la station libre. Les réglages et 
 
 ### Essai supervisé du FTX‑1 en arrière-plan
 
+L’option `--power-trace` ajoute au journal les indicateurs bruts de tension (VDD) et de courant (IDD) en réception. Pendant une émission autorisée, les lignes `[POWER-TRACE]` alternent ces lectures après les contrôles de protection et indiquent le temps écoulé, le décalage audio, l’atténuation, la puissance, l’ALC et le ROS. Comparez les valeurs au cœur de chaque trame, en écartant la retombée du PTT. L’échelle CAT de 0 à 255 ne donne ni volts ni ampères. L’option ne commande aucune émission et ne modifie pas la régulation. Une lecture indisponible interrompt cet essai.
+
 Depuis les sources Windows avec les dépendances de l’interface installées, fermez d’abord FT8 AutoPilot en réception. Dans l’environnement Python du projet, lancez `python -m wsjtx_autopilot.station_test --band 20m --watts 65`. Cette commande contrôle la bande actuelle, la liaison AP1, le PTT et la consigne. Elle affiche le chemin du journal et quitte sans armer. Un port UDP occupé bloque le lancement.
 
 **Uniquement en présence de l’opérateur**, ajoutez `--live --seconds 360` pour autoriser le changement de bande en réception puis de vraies réponses FT8 sur la fréquence principale. Le poste doit déjà être réglé à la puissance demandée (65 W maximum). AutoPilot compare les consignes CAT et Hamlib. Il exige un profil audio et une bande autorisée par la rotation et ses horaires. Les protections ROS et ALC restent actives. Aucun CQ, accord ou changement de bande supplémentaire. Les QSO réels suivent les réglages des carnets.

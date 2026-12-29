@@ -45,6 +45,44 @@ def test_hamlib_milliwatt_truncation(value, ok):
     assert st.matches_setting(value, 65) is ok
 
 
+def test_supply_trace_is_opt_in_and_checked_before_arming():
+    w = worker()
+    cat = w._runtime.ftx1_band_drive.cat
+    st.verify_station(w, PLAN, target=True)
+    cat.read_supply_meter.assert_not_called()
+    cat.read_supply_meter.side_effect = [209, None]
+    with pytest.raises(st.Refused, match="supply meter"):
+        st.run_session(st.Plan("20m", 65, 360, True, True), w, Mock(), None)
+    w.arm.assert_not_called()
+
+
+def test_trace_after_guard_once_per_sample_and_reset_in_rx():
+    w = worker()
+    rt = w._runtime
+    rt.control.armed = rt.status.transmitting = True
+    rt.status.tx_df = 404
+    rt.current_tx_audio_attenuation = 62
+    probe = rt.ftx1_band_drive.cat.read_supply_meter
+    probe.side_effect = [202, 97, 203, None]
+    guard = st.Guard(st.Plan("20m", 65, 360, True, True), None, "ap1")
+    guard.check(rt, NOW, 1)
+    guard.check(rt, NOW, 1.1)
+    rt._hamlib_drive_samples.append((44, .23))
+    guard.check(rt, NOW, 1.5)
+    rt.status.transmitting = False
+    guard.check(rt, NOW, 2)
+    rt.status.transmitting = True
+    rt._hamlib_drive_samples = [(42, .22)]
+    guard.check(rt, NOW, 30)
+    rt._hamlib_drive_samples.append((66, .22))
+    with pytest.raises(st.Refused, match="power or SWR"):
+        guard.check(rt, NOW, 30.5)
+    assert [c.kwargs["voltage"] for c in probe.call_args_list] == [True, False, True]
+    rt._hamlib_drive_samples[-1] = (42, .22)
+    with pytest.raises(st.Refused, match="supply meter"):
+        guard.check(rt, NOW, 30.6)
+
+
 def test_temporary_limits():
     saved = settings()
     temp = PLAN.settings(saved, NOW)
@@ -164,6 +202,38 @@ def test_grace_period_stops_new_calls(monkeypatch):
     assert clock[0] == 360
     assert not rt.control.armed
     rt.operator_stop.assert_called_once()
+
+
+@pytest.mark.parametrize("reason,watchdog,immediate", [
+    ("after_qso", False, False), ("after_qso", False, True),
+    ("swr_trip", False, False), ("after_qso", True, False),
+])
+def test_planned_disarm_still_verifies_rx(monkeypatch, reason, watchdog, immediate):
+    w = worker()
+    rt = w._runtime
+    clock = [0]
+    monkeypatch.setattr(st, "time", NS(monotonic=lambda: clock[0]))
+
+    def finish():
+        rt.stop_after_qso = False
+        rt.control.armed = False
+        rt.control.last_disarm_reason = reason
+        rt._wsjtx_watchdog_active["ap1"] = watchdog
+
+    def pump(stopping=False):
+        if rt.stop_after_qso:
+            finish()
+        clock[0] += 1
+
+    rt.request_stop_after_qso = finish if immediate else lambda: setattr(rt, "stop_after_qso", True)
+    if reason == "after_qso" and not watchdog:
+        st.run_session(PLAN, w, pump, None)
+    else:
+        with pytest.raises(st.Refused, match="watchdog|disarmed"):
+            st.run_session(PLAN, w, pump, None)
+    rt.operator_stop.assert_called_once()
+    rt._read_stop_ptt.assert_called()
+    assert not rt.control.armed
 
 
 def test_unconfirmed_stop_is_an_error(monkeypatch):

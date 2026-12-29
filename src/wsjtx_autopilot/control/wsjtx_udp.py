@@ -52,6 +52,7 @@ class WsjtxUdpControl:
         self._local_callsign = local_callsign.upper()
         self._direct_reply_patched = direct_reply_patched
         self._armed = armed
+        self.last_disarm_reason = ""
         self.stop_requested = False
         self.profile_pending = False
         self.primary_only = False
@@ -215,6 +216,7 @@ class WsjtxUdpControl:
 
     def _disarm(self, reason: str, source: str) -> None:
         if self._armed:
+            self.last_disarm_reason = reason
             self._armed = False
             self.profile_pending = False
             context: Mapping[str, object] = {}
@@ -239,6 +241,7 @@ class WsjtxUdpControl:
             return False
         if not self._armed:
             self._actions_used = 0
+        self.last_disarm_reason = ""
         self._armed = True
         LOGGER.warning("[CONTROL] ARMED implementation=%s", type(self).__name__)
         return True

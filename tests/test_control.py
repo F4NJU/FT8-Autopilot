@@ -335,7 +335,9 @@ def test_explicit_rearm_keeps_control_ready_for_more_replies() -> None:
 
     adapter.disarm("user_request", source="test")
     assert not adapter.armed
+    assert adapter.last_disarm_reason == "user_request"
     assert adapter.arm()
+    assert not adapter.last_disarm_reason
     second = original(message="CQ OH3ZZ JO99")
     assert second.source_endpoint is not None
     adapter.observe(packet(second), second.source_endpoint)

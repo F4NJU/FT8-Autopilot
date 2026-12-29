@@ -2,6 +2,10 @@
 
 ## À paraître
 
+- **Fin d’essai.** Le banc reconnaît désormais l’arrêt programmé après le dernier contact et vérifie toujours le retour en réception et la coupure du PTT.
+
+- **Diagnostic FTX-1.** L’option `--power-trace` de l’essai supervisé permet de comparer puissance, ALC, ROS et indicateurs bruts d’alimentation au fil de chaque trame.
+
 - **Régulation FTX-1.** Au départ protégé mémorisé, deux trames FT8 nettement sous la consigne et vérifiées peuvent autoriser une première hausse de 0,2 dB au maximum. Le journal donne les puissances minimale, médiane et maximale par trame.
 - **Essai supervisé en arrière-plan depuis les sources Windows.** Contrôle RX par défaut, réponses FT8 sur une seule bande sur autorisation explicite, comparaison des consignes CAT et Hamlib, arrêt sur watchdog, anomalie ou limite de durée. La commande `--stop` retrouve le profil actif, même après migration.
 - **Watchdog TX de WSJT-X.** Après une coupure, AutoPilot attend la confirmation RX avec TX désactivé et laisse passer une période avant de rappeler. Si la confirmation manque ou que le TX repart pendant la pause, il redemande l’arrêt et se désarme. La pause s’applique aussi aux appels directs et aux stations rares, même si WSJT-X indique déjà le retour en réception lors de l’alerte.

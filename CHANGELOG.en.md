@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **End of test.** The supervised test now recognizes a planned stop after the final contact and still verifies receive mode and PTT release.
+
+- **FTX-1 diagnostics.** The supervised test now accepts `--power-trace` to compare output power, ALC, SWR and raw supply readings throughout each frame.
+
 - **FTX-1 power control.** When restoring a saved protective level, two verified FT8 frames well below target can allow a first increase of up to 0.2 dB. The log shows minimum, median and maximum power per frame.
 - **Supervised background test from Windows sources.** Receive checks by default, explicit opt-in for single-band FT8 replies, CAT and Hamlib setpoint comparison and automatic stop on watchdog, faults or timeout. The `--stop` command locates the active profile, including upgraded installations.
 - **WSJT-X TX watchdog.** After a watchdog stop, wait for RX with TX disabled and skip one period before calling again. A missing confirmation or unexpected restart triggers another stop and disarms AutoPilot. The pause also covers direct calls and rare stations, even if WSJT-X already reports RX when the alert arrives.

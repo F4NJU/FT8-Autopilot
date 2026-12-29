@@ -66,6 +66,19 @@ def test_native_watts_are_never_converted_again(options):
     assert all(c.args[0] != "\\send_raw ; RM5;" for c in cat._command.call_args_list)
 
 
+@pytest.mark.parametrize("voltage,reply,expected", [
+    (True, "RM8209;", 209), (False, "RM7000000;", 0), (False, "RM7255000;", 255),
+    (True, "RM7209;", None), (False, "RM7256;", None), (True, "RM8209001;", None),
+    (True, "RM8209;RM8209;", None), (False, None, None),
+])
+def test_supply_meter_raw_readback(voltage, reply, expected):
+    cat = controller()
+    assert cat.identify()
+    cat._command = Mock(return_value=reply)
+    assert cat.read_supply_meter(voltage=voltage) == expected
+    cat._command.assert_called_once_with("\\send_raw ; RM8;" if voltage else "\\send_raw ; RM7;")
+
+
 def test_multiline_banner_is_drained_before_pc_query():
     cat = HamlibFtx1Controller("unused", 4800, .25)
     cat._socket = Mock()

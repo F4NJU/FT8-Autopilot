@@ -217,6 +217,8 @@ Each slot is independent and assumes an idle station. Settings and DXCC confirma
 
 ### Supervised FTX‑1 background test
 
+Add `--power-trace` to log the raw voltage (VDD) and current (IDD) indicators in receive. During an authorized transmission, `[POWER-TRACE]` lines alternate these readings after protection checks and include elapsed time, audio offset, attenuation, output power, ALC and SWR. Compare readings within each frame and exclude PTT release. The 0–255 CAT scale does not give volts or amps. This option alone cannot start a transmission and does not change drive control. An unavailable reading ends the test.
+
 For a Windows source installation with the GUI dependencies installed, close FT8 AutoPilot while receiving. From the project’s Python environment, run `python -m wsjtx_autopilot.station_test --band 20m --watts 65`. This checks the current band, AP1 link, PTT and power setting, prints the log path and exits without arming. An occupied UDP port prevents startup.
 
 **Only with the operator at the radio**, add `--live --seconds 360` to allow a band change in receive followed by real FT8 replies on the primary dial. Set the power on the radio beforehand (65 W maximum). AutoPilot compares CAT and Hamlib setpoints and requires an audio profile and a band permitted by the rotation schedule. SWR and ALC protection remain active. The session sends no CQs, runs no tuning cycle and makes no further band changes. Real contacts use the configured logbooks.

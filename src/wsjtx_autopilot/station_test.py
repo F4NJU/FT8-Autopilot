@@ -52,6 +52,7 @@ class Plan:
     watts: int
     seconds: int
     live: bool = False
+    power_trace: bool = False
 
     @property
     def dial(self):
@@ -85,6 +86,7 @@ class Guard:
     instance: str
     tx_since: float | None = None
     periods: int = 0
+    traced_samples: int = 0
 
     def check(self, rt, now: datetime, tick: float):
         s = rt.status
@@ -99,6 +101,7 @@ class Guard:
             raise Refused("unexpected station, mode, frequency or schedule")
         if not s.transmitting:
             self.tx_since = None
+            self.traced_samples = 0
             return
         if self.tx_since is None:
             self.tx_since = tick
@@ -120,6 +123,18 @@ class Guard:
             raise Refused("power or SWR limit")
         if alc > rt.config.ftx1_alc_maximum:
             raise Refused("ALC limit")
+        # Only after the safety checks. Alternate meters to keep each poll
+        # to one extra read. Never use these raw values for drive control.
+        n = len(rt._hamlib_drive_samples)
+        if self.plan.power_trace and n > self.traced_samples and power >= 1:
+            self.traced_samples = n
+            voltage = n % 2 == 1
+            raw = rt.ftx1_band_drive.cat.read_supply_meter(voltage=voltage)
+            if raw is None:
+                raise Refused("supply meter unavailable")
+            LOG.info("[POWER-TRACE] frame=%d t=%.2f df=%s att=%s W=%.2f ALC=%.4f SWR=%.2f %s=%d",
+                     self.periods, elapsed, s.tx_df, rt.current_tx_audio_attenuation, power, alc, swr,
+                     "VDD_raw" if voltage else "IDD_raw", raw)
 
 
 def verify_station(worker, plan, *, target):
@@ -143,6 +158,12 @@ def verify_station(worker, plan, *, target):
         LOG.info("[TEST] RX power readback Hamlib=%s W CAT=%s W", requested, configured)
         if not matches_setting(requested, plan.watts) or configured != plan.watts:
             raise Refused(f"expected {plan.watts} W, Hamlib={requested} W, CAT={configured} W")
+        if plan.power_trace:
+            voltage = cat.read_supply_meter(voltage=True)
+            current = cat.read_supply_meter(voltage=False)
+            LOG.info("[POWER-TRACE] RX VDD_raw=%s IDD_raw=%s", voltage, current)
+            if voltage is None or current is None or cat.read_ptt() is not False:
+                raise Refused("supply meter or RX unavailable")
 
 
 def prepare(worker, plan, pump):
@@ -202,19 +223,26 @@ def run_session(plan, worker, pump, window):
         if not rt.control.armed:
             raise Refused("arming refused")
         LOG.info("[TEST] replies only, hard limit %d s, no rearm", plan.seconds)
+        finishing = False
         while True:
             tick = time.monotonic()
             if tick >= deadline:
                 LOG.warning("[TEST] hard time limit")
                 break
-            if rt.stop_after_qso and not rt.control.armed:
+            # Runtime clears stop_after_qso when disarming. Check the actual
+            # transition, then still require independent RX/PTT confirmation.
+            if (finishing and not rt.control.armed and rt.control.last_disarm_reason == "after_qso"
+                    and not rt._wsjtx_watchdog_active.get(guard.instance)
+                    and not rt.ptt_unconfirmed and not rt._swr_recovery and rt.antenna_safety_level != "fault"):
+                LOG.info("[TEST] planned stop after contact")
                 break
             guard.check(rt, datetime.now(timezone.utc), tick)
-            if deadline - tick <= 60 and not rt.stop_after_qso:
+            if deadline - tick <= 60 and not finishing:
                 LOG.info("[TEST] finishing current contact")
+                finishing = True
                 rt.request_stop_after_qso()
                 if not rt.control.armed:
-                    break
+                    continue
             pump()
     finally:
         try:
@@ -296,6 +324,7 @@ def main():
     parser.add_argument("--watts", type=int, help="Expected setting, never written (1-65 W)")
     parser.add_argument("--seconds", default=360, type=int, help="Hard limit including 60 s to finish the QSO (90-600)")
     parser.add_argument("--live", action="store_true", help="Allow supervised QSY and FT8 replies. Default checks RX only.")
+    parser.add_argument("--power-trace", action="store_true", help="Trace raw FTX-1 VDD and IDD readings in the log.")
     args = parser.parse_args()
     paths = AppPaths.from_environment()
     if args.stop:
@@ -307,7 +336,7 @@ def main():
     session = configure_logging(paths)
     print(session.path, flush=True)
     try:
-        run(Plan(args.band, args.watts, args.seconds, args.live), paths)
+        run(Plan(args.band, args.watts, args.seconds, args.live, args.power_trace), paths)
     except (Refused, OSError) as exc:
         LOG.error("[TEST] %s", exc)
         raise SystemExit(str(exc)) from exc
