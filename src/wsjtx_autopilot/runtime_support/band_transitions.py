@@ -154,6 +154,59 @@ class BandTransitionMixin:
             self._reject_arm_profile("AP1 lost")
         return True
 
+    def _guard_auto_transition(self, pending: PendingDialFrequency, packet, now: datetime) -> None:
+        """Keep the original destination eligible through the last AP1 acknowledgement."""
+        band = pending.band
+        waiting_dial = pending is self._pending_dial_frequency
+        status = packet if isinstance(packet, StatusPacket) else self.status
+        busy = status.tx_enabled or status.transmitting
+        if getattr(self.control, "armed", None) is False:
+            reason = "DISARM"
+        elif band in self._swr_excluded_bands:
+            reason = "SWR"
+        elif not self._scheduled_band_allowed(band, now):
+            reason = "UTC"
+        elif not self._window_profile_ready(band):
+            reason = "TX"
+        elif busy or (pending.mode and status.mode != pending.mode):
+            reason = "WSJT-X"
+        elif waiting_dial and pending.origin_hz and status.dial_frequency not in (pending.origin_hz, pending.frequency_hz):
+            reason = "WSJT-X"
+        elif not waiting_dial and status.dial_frequency != pending.frequency_hz:
+            reason = "WSJT-X"
+        elif not waiting_dial and isinstance(packet, HeartbeatPacket) and "AP1" not in packet.revision.upper():
+            reason = "AP1"
+        elif pending is self._pending_ftx1_band_change and now > pending.deadline:
+            reason = "AP1"
+        elif (not waiting_dial and pending.verify_cat and not self._drive_trial
+              and isinstance(packet, TxAudioAttenuationStatePacket)
+              and self.pending_tx_audio_attenuation in (None, packet.attenuation)):
+            # The operator may have moved the dial since the matching Status.
+            observed = self._rotation_readback(pending)
+            if observed is None or not abs(observed - pending.frequency_hz) <= 5:
+                reason = "CAT"
+            elif callable(getattr(self.ftx1_band_drive.cat, "read_ptt", None)) and self._read_stop_ptt() is not False:
+                reason = "PTT"
+            else:
+                return
+        else:
+            return
+        LOGGER.warning("[BAND] Cancelled automatic transition band=%s phase=%s reason=%s",
+                       band, "dial" if waiting_dial else "profile", reason)
+        self._pending_dial_frequency = self._pending_ftx1_band_change = None
+        self._pending_ftx1_profile_apply = None
+        self.adaptive_state = AdaptiveState.NORMAL
+        if not waiting_dial:
+            self.invalidate_tx_audio_attenuation_state("automatic band change interrupted")
+        if reason == "DISARM":
+            return
+        if self._drive_trial:
+            self._stop_drive_trial("automatic band change interrupted")
+            return
+        if busy or reason == "PTT":
+            self._request_halt_tx(pending.instance_id, "unsafe band transition")
+        self._stop_unconfirmed_rotation(reason, pending.frequency_hz)
+
     def _rotation_rx_safe(self, pending: PendingDialFrequency, now: datetime) -> bool:
         return bool(
             self.control.armed and self.status.instance_id == pending.instance_id
@@ -219,9 +272,9 @@ class BandTransitionMixin:
             return
         if packet.dial_frequency != pending.frequency_hz:
             return
+        if now > pending.deadline:
+            return  # The expiry path decides whether an AP1 retry is safe.
         if pending.verify_cat and pending.source != "swr_recovery":
-            if now > pending.deadline:
-                return
             observed = self._rotation_readback(pending)
             if observed is None or abs(observed - pending.frequency_hz) > 5:
                 return
@@ -249,6 +302,7 @@ class BandTransitionMixin:
                 self._block_for_unready_band_drive(pending, "automatic per-band drive profiles are unavailable")
                 return
         if self._requires_band_drive_restore(pending):
+            pending.deadline = now + timedelta(seconds=self.config.dial_change_confirmation_timeout_seconds)
             self._pending_ftx1_band_change = pending
             self._complete_pending_ftx1_band_change(now)
             return
@@ -346,6 +400,8 @@ class BandTransitionMixin:
             return
         if self.pending_tx_audio_attenuation is not None:
             self._pending_ftx1_profile_apply = pending
+            if pending.source != "manual":
+                self._tx_audio_attenuation_deadline = now + timedelta(seconds=2)
             if pending.source == "forced":
                 LOGGER.info("[DRIVE] Waiting for attenuation confirmation")
             return

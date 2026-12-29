@@ -259,6 +259,8 @@ Si vous demandez un QSY au départ, le délai de rotation commence lorsque WSJT-
 
 Si la confirmation manque à l’expiration du délai (cinq secondes par défaut), **Nouvel essai AP1** signale une relance unique. Elle exige une liaison AP1 récente, un PTT confirmé au repos et des cadrans indiquant chacun la fréquence de départ ou celle demandée. Si la seconde vérification échoue, AutoPilot se désarme. Comparez les fréquences du poste et de WSJT-X et vérifiez la liaison CAT avant de réarmer.
 
+**Créneau fermé pendant la bascule.** AutoPilot vérifie la destination jusqu’à la confirmation du profil TX. Si le créneau se ferme après la demande de changement de bande, le poste a pu déjà changer de fréquence. AutoPilot annule la relance et se désarme. La mention **UTC** accompagne alors la fréquence non confirmée. Vérifiez les deux cadrans et choisissez une bande ouverte avant de réarmer.
+
 ### Chasse DX et QSL
 
 **v1.0.40** · Dans les indicatifs spéciaux, **DÉCODÉ ICI** expire après 60 secondes et disparaît dès un changement de fréquence, de mode ou une déconnexion. Les spots PSK Reporter expirent séparément par bande selon la durée configurée. Survolez la ligne pour voir les heures UTC. Le bandeau de chasse indique l’âge du dernier contrôle HamQTH réussi et signale les retards. Un ancien signalement ne vaut jamais décodage local.

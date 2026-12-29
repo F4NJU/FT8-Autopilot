@@ -790,20 +790,24 @@ class AutopilotRuntime(
                 self._start_forced_band_hop_dwell(band, now)
         if self._swr_recovery is not None and not getattr(self.control, "armed", False):
             self.cancel_swr_recovery()
+        transition = self._pending_dial_frequency or self._pending_ftx1_band_change or self._pending_ftx1_profile_apply
+        if transition and transition.source not in ("arm", "manual"):
+            if isinstance(packet, (StatusPacket, HeartbeatPacket, TxAudioAttenuationStatePacket)) and (
+                packet.header.instance_id != transition.instance_id
+                or (isinstance(self.control, WsjtxUdpControl)
+                    and not self.control.accepts_endpoint(transition.instance_id, endpoint))
+            ):
+                packet = None  # Keep the original session's deadlines running.
+            if transition.source != "swr_recovery":
+                self._guard_auto_transition(transition, packet, now)
+            elif transition.verify_cat and not self.control.armed:
+                self._pending_dial_frequency = None
+                self.adaptive_state = AdaptiveState.NORMAL
         if not self._check_drive_trial(packet, now, endpoint):
             return None
         if not self._check_arm_profile(packet, now, endpoint):
             return None
         dial = self._pending_dial_frequency
-        if dial and dial.verify_cat:
-            if not self.control.armed:
-                self._pending_dial_frequency = None
-                self.adaptive_state = AdaptiveState.NORMAL
-            elif isinstance(packet, (StatusPacket, HeartbeatPacket)) and (
-                packet.header.instance_id != dial.instance_id
-                or (isinstance(self.control, WsjtxUdpControl) and not self.control.accepts_endpoint(dial.instance_id, endpoint))
-            ):
-                packet = None  # Ignore other stations without starving the confirmation deadline.
         if (self._alc_recovery and isinstance(packet, TxAudioAttenuationStatePacket)
                 and (packet.header.instance_id != self.status.instance_id
                      or not self.control.accepts_endpoint(packet.header.instance_id, endpoint))):

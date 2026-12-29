@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Band rotation.** Pending automatic changes are cancelled if the UTC window closes or the destination becomes unavailable. AutoPilot also checks the frequency and PTT when the TX profile is confirmed for Hamlib-controlled rotation.
+
 - **Logbooks.** Each retry keeps its own result even if the previous attempt finishes late. Wavelog catch-up filters repeated selections and recognises FT8 and FT4 despite extra spaces in mode fields.
 
 - **QSO completion.** Old log entries and contacts on another band or mode no longer close the current exchange. Late RRR or RR73 messages no longer trigger another 73. AutoPilot requests a halt if RX remains unconfirmed after a contact is logged during an outgoing RR73.

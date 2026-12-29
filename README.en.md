@@ -259,6 +259,8 @@ If you request a frequency change on arming, the rotation timer starts when WSJT
 
 If confirmation is missing after the timeout (five seconds by default), **Retrying via AP1** indicates a single retry. This requires a recent AP1 heartbeat, confirmed PTT off and both dials on either the original or the requested frequency. If the second check fails, AutoPilot disarms. Check the radio, WSJT-X and the CAT connection before rearming.
 
+**Window closes during a band change.** AutoPilot checks the destination until the TX profile is confirmed. If the window closes after a band change request, the radio may already have moved. AutoPilot cancels the retry, disarms and displays **UTC** next to the unconfirmed frequency. Check both dials and select an open band before rearming.
+
 ### DX Hunt and QSLs
 
 **v1.0.40** · In special calls, **LOCAL DECODE** expires after 60 seconds and clears on a dial change, mode change or disconnect. PSK Reporter spots expire independently by band using your configured timeout. Hover over the row for UTC times. The hunt status shows the age of the last successful HamQTH check and flags delays. A prior spot never counts as a local decode.

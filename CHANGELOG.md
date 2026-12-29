@@ -2,6 +2,8 @@
 
 ## À paraître
 
+- **Rotation.** Une bascule automatique en attente est annulée si le créneau UTC se ferme ou si la destination devient indisponible. AutoPilot contrôle aussi la fréquence et le PTT à la confirmation du profil des rotations pilotées par Hamlib.
+
 - **Carnets.** Chaque reprise conserve son propre résultat, même si la tentative précédente se termine en retard. Le rattrapage Wavelog filtre les sélections répétées et reconnaît les modes FT8 et FT4 malgré les espaces superflus.
 
 - **Fin du QSO.** Un ancien enregistrement ou un contact sur une autre bande ou dans un autre mode ne clôt plus l’échange en cours. Un RRR ou RR73 tardif ne relance plus le 73. AutoPilot demande l’arrêt si le retour en réception reste sans confirmation après un RR73 enregistré pendant l’émission.
