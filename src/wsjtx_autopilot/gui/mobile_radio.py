@@ -181,25 +181,27 @@ class MobileRadio:
         if rt._read_stop_ptt() is not True:
             return
         power = self.cat.read_power()
+        rm5 = getattr(self.cat, "last_power_rm5", None)
         swr = self.cat.read_swr()
         # Keep rejected readings separate from validated SWR. Defer log I/O until shutdown.
-        elapsed_ms = round((time.monotonic() - self.probe_start) * 1000)
+        sample = (round((time.monotonic() - self.probe_start) * 1000), power, swr)
+        raw = rm5 if isinstance(rm5, int) else None
         if power is None or not math.isfinite(power):
-            self.raw_samples.append((elapsed_ms, power, swr, "invalid_power"))
+            self.raw_samples.append((*sample, "invalid_power", raw))
             return self._stop("power")
         if power > 5.5:
-            self.raw_samples.append((elapsed_ms, power, swr, "over_5.5W"))
+            self.raw_samples.append((*sample, "over_5.5W", raw))
             return self._stop("power")
         if time.monotonic() >= self.until or not self.lease.valid():
-            self.raw_samples.append((elapsed_ms, power, swr, "expired"))
+            self.raw_samples.append((*sample, "expired", raw))
             return self._stop("noReading")
         if power < 0.25 or rt._read_stop_ptt() is not True:
-            self.raw_samples.append((elapsed_ms, power, swr, "insufficient_rf_or_ptt"))
+            self.raw_samples.append((*sample, "insufficient_rf_or_ptt", raw))
             return
         if swr is None or not math.isfinite(swr) or swr < 1:
-            self.raw_samples.append((elapsed_ms, power, swr, "invalid_swr"))
+            self.raw_samples.append((*sample, "invalid_swr", raw))
             return self._stop("noReading")
-        self.raw_samples.append((elapsed_ms, power, swr, "accepted"))
+        self.raw_samples.append((*sample, "accepted", raw))
         self.samples.append(swr)
         self.result.update(swr=max(self.samples), watts=power)
         if swr >= rt.config.ftx1_swr_limit:
@@ -264,4 +266,4 @@ class MobileRadio:
                 rt._hamlib_swr_fault_latched = True
             self._report(code)
             for sample in self.raw_samples:
-                LOG.info("[SWR_TEST] elapsed_ms=%d power_w=%s swr_raw=%s sample=%s", *sample)
+                LOG.info("[SWR_TEST] elapsed_ms=%d power_w=%s swr_raw=%s sample=%s rm5=%s", *sample)

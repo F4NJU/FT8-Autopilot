@@ -13,6 +13,7 @@ from wsjtx_autopilot.gui.ap1_version import EXPECTED_REVISION
 from wsjtx_autopilot.gui.mobile_panel import band_plan
 from wsjtx_autopilot.gui.mobile_radio import MobileRadio
 from wsjtx_autopilot.gui.worker import BackendWorker
+from wsjtx_autopilot.hamlib import HamlibFtx1Controller
 from wsjtx_autopilot.mobile import Lease
 from wsjtx_autopilot.runtime import AutopilotRuntime
 from wsjtx_autopilot.wsjtx.models import HeartbeatPacket, PacketHeader, StatusPacket, TuneStatePacket
@@ -209,6 +210,7 @@ def test_probe_log_keeps_each_reading_separate_from_peak_swr(rig, caplog):
     rig.poll(tune(True))
     rig.poll(packet(tx=True))
     for power, swr in [(0.0, 1.0), (5.5, 1.4), (4.8, 1.2)]:
+        rig.cat.last_power_rm5 = {0.0: 0, 5.5: 52, 4.8: 48}[power]
         rig.cat.read_power.return_value = power
         rig.cat.read_swr.return_value = swr
         rig.ops.next_sample = 0
@@ -219,8 +221,41 @@ def test_probe_log_keeps_each_reading_separate_from_peak_swr(rig, caplog):
     assert rig.ops.result["code"] == "measured" and rig.ops.result["swr"] == 1.4
     assert rig.ops.samples == [1.4, 1.2]
     assert "power_w=0.0 swr_raw=1.0 sample=insufficient_rf_or_ptt" in caplog.text
-    assert "power_w=5.5 swr_raw=1.4 sample=accepted" in caplog.text
-    assert "power_w=4.8 swr_raw=1.2 sample=accepted" in caplog.text
+    assert "power_w=5.5 swr_raw=1.4 sample=accepted rm5=52" in caplog.text
+    assert "power_w=4.8 swr_raw=1.2 sample=accepted rm5=48" in caplog.text
+
+
+@pytest.mark.parametrize("raw,expected,code", [(47, 4.7, "measured"), (52, 5.5, "measured"), (53, 5.75, "power")])
+def test_spa1_probe_with_calibrated_meter_and_unchanged_cutoff(rig, raw, expected, code, caplog):
+    caplog.set_level("INFO", logger=MobileRadio.__module__)
+    meter = HamlibFtx1Controller("unused", 4800, .25)
+    replies = {"f": "14074000", "\\get_info": "ID0840", "\\send_raw ; AC;": "AC101;",
+               "\\hamlib_version": "rigctl(d), Hamlib 4.7.2", "\\send_raw ; PC;": "PC2065;",
+               "\\send_raw ; RM5;": f"RM5{raw:03d};"}
+    meter._command = Mock(side_effect=replies.__getitem__)
+
+    def read():
+        watts = meter.read_power()
+        rig.cat.last_power_rm5 = meter.last_power_rm5
+        return watts
+
+    rig.cat.read_power.side_effect = read
+    rig.cat.read_swr.return_value = 1.0
+    rig.start()
+    rig.cat.read_ptt.return_value = True
+    rig.poll(tune(True))
+    rig.poll(packet(tx=True))
+    for _ in range(2 if code == "measured" else 1):
+        rig.ops.next_sample = 0
+        rig.ops.poll()
+    assert rig.ops.active == "stopping"
+    rig.poll(tune(False))
+    rig.cat.read_ptt.return_value = False
+    rig.poll(packet())
+    assert rig.ops.result["code"] == code
+    assert rig.ops.samples == ([1.0, 1.0] if code == "measured" else [])
+    assert f"power_w={expected}" in caplog.text and f"rm5={raw}" in caplog.text
+    assert rig.cat.read_rf_power_fraction() == 0.6
 
 
 def test_lost_lease_and_unconfirmed_stop_never_restore_power(rig):

@@ -2,6 +2,8 @@
 
 ## À paraître
 
+- **FTX-1 Optima.** Correction du wattmètre SPA-1 avec Hamlib 4.7.0 à 4.7.2. Le test ROS journalise la valeur brute RM5 et les watts estimés. La coupure au-delà de 5,5 W reste active.
+
 - **Test ROS manuel.** Le journal PC conserve la puissance, le ROS brut, le temps écoulé et le motif de rejet, même si le test s’arrête au premier relevé. Les seuils de protection et les délais restent inchangés.
 
 - **Accord du FTX-1.** Lecture du ROS sous porteuse toutes les 200 ms si possible. Au-delà de 400 ms entre les relevés finaux ou avant la détection de la chute de puissance, les mesures anciennes sont écartées. Si les preuves manquent, le trafic s’arrête sans exclure la bande. Le journal indique le temps de lecture CAT et les intervalles trop longs.

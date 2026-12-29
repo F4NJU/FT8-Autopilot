@@ -18,6 +18,16 @@ FTX1_CAT_ID = "ID0840"
 GENERIC_RADIO_NAME = "Hamlib generic"
 FTX1_RADIO_NAME = "Yaesu FTX-1"
 
+# SPA-1 PO scale, Hamlib/Hamlib commit 90ff19026d96 (FTX1_RFPOWER_METER_CAL).
+_SPA1_PO = ((0, 0), (50, 5), (70, 10), (95, 20), (125, 40), (235, 150))
+
+
+def _spa1_meter_watts(raw: int) -> float | None:
+    for (lo, watts), (hi, end) in zip(_SPA1_PO, _SPA1_PO[1:]):
+        if lo <= raw <= hi:
+            return watts + (raw - lo) * (end - watts) / (hi - lo)
+    return None  # Do not extrapolate beyond the calibrated range.
+
 
 def _windows_port_available(port: int) -> bool:
     """A closed Windows loopback port can take two seconds to refuse a SYN."""
@@ -116,6 +126,8 @@ class HamlibFtx1Controller:
         self.detected_radio_model = GENERIC_RADIO_NAME
         self.detected_cat_id: str | None = None
         self._ftx1_tuner_prefix: str | None = None
+        self._use_spa1_rm5 = False
+        self.last_power_rm5: int | None = None
         self._supported_get_levels: frozenset[str] | None = None
         self.last_identification_response: str | None = None
         self.last_frequency_response: str | None = None
@@ -290,6 +302,8 @@ class HamlibFtx1Controller:
         self._identified = False
         self._supported_get_levels = None
         self._ftx1_tuner_prefix = None
+        self._use_spa1_rm5 = False
+        self.last_power_rm5 = None
         self.detected_radio_model = GENERIC_RADIO_NAME
         self.detected_cat_id = None
         if self._socket is not None:
@@ -363,12 +377,27 @@ class HamlibFtx1Controller:
             self.detected_cat_id = FTX1_CAT_ID
             self.detected_radio_model = FTX1_RADIO_NAME
             self._read_ftx1_tuner_prefix()
+            if self._identified and self.rig_model == DEFAULT_HAMLIB_MODEL:
+                self._select_power_meter()
             return
 
         LOGGER.info(
             "[HAMLIB] no specialized command driver for radio_info=%r; generic commands selected",
             response,
         )
+
+    def _select_power_meter(self) -> None:
+        """Only legacy SPA-1 backends require a raw PO reading. Never rescale watts."""
+        self._use_spa1_rm5 = False
+        banner = self._command("\\hamlib_version") or ""
+        version = re.search(r"\bHamlib (\d+\.\d+\.\d+)(?=\s|$)", banner)
+        release = version.group(1) if version else "unknown"
+        if release in {"4.7.0", "4.7.1", "4.7.2"}:
+            pc = self._command("\\send_raw ; PC;") or ""
+            spa1 = re.fullmatch(r"PC2([0-9]{3});", pc)
+            self._use_spa1_rm5 = bool(spa1 and 5 <= int(spa1[1]) <= 100)
+        LOGGER.info("[HAMLIB] FTX-1 version=%s meter=%s", release,
+                    "SPA-1 RM5 90ff190" if self._use_spa1_rm5 else "RFPOWER_METER_WATTS")
 
     def _read_ftx1_tuner_prefix(self) -> str | None:
         """Read and preserve the installed FTX-1 tuner path (internal/external/ATAS)."""
@@ -463,6 +492,17 @@ class HamlibFtx1Controller:
         return "numeric" if "SWR" in self._supported_get_levels else "uncertain"
 
     def read_power(self) -> float | None:
+        self.last_power_rm5 = None
+        if not self.identify():
+            return None
+        if self.is_ftx1 and self._use_spa1_rm5:
+            reply = self._command("\\send_raw ; RM5;")
+            # PO is in P2. Some firmware includes the optional P3 meter field.
+            match = re.fullmatch(r"RM5([0-9]{3})([0-9]{3})?;", reply or "")
+            if not match or (match[2] and int(match[2]) > 255):
+                return None
+            self.last_power_rm5 = int(match[1])
+            return _spa1_meter_watts(self.last_power_rm5)
         return self._read_level("RFPOWER_METER_WATTS")
 
     def read_configured_power(self) -> int | None:
@@ -613,11 +653,22 @@ class HamlibFtx1Controller:
         try:
             self._socket.sendall(command.encode("ascii") + b"\n")
             payload = bytearray()
-            while b"\n" not in payload:
+            # The version banner spans multiple lines. Consume its final status
+            # before issuing any CAT read, even when TCP splits the response.
+            multiline = command == "\\hamlib_version"
+            while True:
                 chunk = self._socket.recv(512)
                 if not chunk:
                     raise OSError("rigctld closed the connection")
                 payload.extend(chunk)
+                if not multiline and b"\n" in payload:
+                    break
+                if multiline and re.search(rb"(?m)^RPRT (-?\d+)\r?\n\Z", payload):
+                    if not payload.rstrip().endswith(b"RPRT 0"):
+                        return None
+                    break
+                if len(payload) > 4096:
+                    raise OSError("oversized rigctld reply")
             response = bytes(payload).split(b"\n", 1)[0].decode("ascii", errors="replace").strip()
         except OSError as exc:
             LOGGER.error("[HAMLIB] command failed command=%s error=%s", command.split(" ", 1)[0], exc)

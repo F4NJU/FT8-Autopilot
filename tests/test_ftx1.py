@@ -711,7 +711,8 @@ def test_hamlib_refuses_existing_daemon_for_another_cat_port(monkeypatch) -> Non
 
 def test_hamlib_detects_ftx1_from_real_cat_identity_before_vendor_commands(monkeypatch) -> None:
     controller = HamlibFtx1Controller("COM5", 38_400, 0.25, rig_model=1051)
-    responses = {"f": "14074000", "\\get_info": "ID0840", "\\send_raw ; AC;": "AC001;"}
+    responses = {"f": "14074000", "\\get_info": "ID0840", "\\send_raw ; AC;": "AC001;",
+                 "\\hamlib_version": "rigctl(d), Hamlib 4.7.2", "\\send_raw ; PC;": "PC2065;"}
     monkeypatch.setattr(controller, "_command", lambda command: responses[command])
 
     assert controller.identify()
