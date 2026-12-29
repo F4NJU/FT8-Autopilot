@@ -1348,13 +1348,26 @@ def test_watchdog_ptt_off_does_not_send_queued_reply_in_same_period(monkeypatch:
     assert app.handle(runtime_status("OH2ZZ", tx_enabled=False, transmitting=True, tx_watchdog=True),
                       trip, ENDPOINT) is None
     assert app._pending_watchdog_halt is not None
+    fast_replies = []
+
+    def record_rare(event: DecodeEvent, now: datetime) -> bool:
+        fast_replies.append(event.parsed.sender)
+        return event.parsed.sender == "PD27HNY"
+
+    monkeypatch.setattr(app, "_try_rare_reply_from_decode", record_rare)
+    rare = runtime_decode("TA3LEO <PD27HNY> -20", ENDPOINT, df=1431)
+    assert app.handle(rare, trip + timedelta(milliseconds=5), ENDPOINT) is None
     assert app.handle(runtime_status("OH2ZZ", tx_enabled=True), trip + timedelta(milliseconds=10), ENDPOINT) is None
     assert app._pending_watchdog_halt is not None
     assert app.handle(runtime_status("OH2ZZ", tx_enabled=False), trip + timedelta(milliseconds=35), ENDPOINT) is None
     assert app._pending_watchdog_halt is None
     assert app.handle(None, trip + timedelta(seconds=1)) is None
+    assert app.handle(rare, trip + timedelta(seconds=12.695), ENDPOINT) is None
+    assert not fast_replies
     assert app.handle(None, trip + timedelta(seconds=15)) is None
     assert app.control.armed and app.engine.state.session.state is QsoState.IDLE
+    app.handle(rare, trip + timedelta(seconds=15.1), ENDPOINT)
+    assert fast_replies == ["PD27HNY"]
     action = app.handle(runtime_decode("CQ DC5TT JN49", ENDPOINT), trip + timedelta(seconds=16), ENDPOINT)
     assert action is not None and action.station == "DC5TT"
 

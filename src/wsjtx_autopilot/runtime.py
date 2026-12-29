@@ -937,7 +937,11 @@ class AutopilotRuntime(
         elif isinstance(packet, DecodePacket):
             if self.config.autocq_enabled and getattr(self.control, "armed", False):
                 self.cq.listen(packet, now)
-            if not getattr(self.control, "profile_pending", False) and not self.ptt_unconfirmed:
+            # Rare replies and direct preemption can send from _handle_decode
+            # before the normal decision loop. Drop decodes during the stop.
+            if (not getattr(self.control, "profile_pending", False) and not self.ptt_unconfirmed
+                    and self._pending_watchdog_halt is None
+                    and (self._watchdog_resume_at is None or now >= self._watchdog_resume_at)):
                 self._handle_decode(packet, now, endpoint)
         elif isinstance(packet, ClearPacket):
             self.cq.reset_listening(now)

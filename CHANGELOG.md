@@ -2,7 +2,7 @@
 
 ## À paraître
 
-- **Watchdog TX de WSJT-X.** Après une coupure, AutoPilot attend la confirmation RX avec TX désactivé et laisse passer une période avant de rappeler. Si la confirmation manque ou que le TX repart pendant la pause, il redemande l’arrêt et se désarme.
+- **Watchdog TX de WSJT-X.** Après une coupure, AutoPilot attend la confirmation RX avec TX désactivé et laisse passer une période avant de rappeler. Si la confirmation manque ou que le TX repart pendant la pause, il redemande l’arrêt et se désarme. La pause s’applique aussi aux appels directs et aux stations rares.
 
 - **FTX-1 Optima.** Correction du wattmètre SPA-1 avec Hamlib 4.7.0 à 4.7.2. Le test ROS journalise la valeur brute RM5 et les watts estimés. La coupure au-delà de 5,5 W reste active.
 
