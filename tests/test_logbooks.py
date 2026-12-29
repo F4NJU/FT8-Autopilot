@@ -18,7 +18,7 @@ from PySide6.QtWidgets import QApplication, QLineEdit, QMessageBox
 from wsjtx_autopilot import logbooks
 from wsjtx_autopilot.config import SettingsStore, UserSettings
 from wsjtx_autopilot.gui.language import Language
-from wsjtx_autopilot.gui.logbook_queue import LogbookQueue, Outbox
+from wsjtx_autopilot.gui.logbook_queue import DeliveryJob, LogbookQueue, Outbox
 from wsjtx_autopilot.gui.main_window import MainWindow, SettingsDialog
 from wsjtx_autopilot.gui.station_tools import HistoryDialog
 from wsjtx_autopilot.gui.window_frame import Prompt
@@ -177,17 +177,20 @@ def test_queue_restarts_without_replay_or_sending_to_another_account(tmp_path):
     out.enqueue([original, "adif"], key, adi)
     out = Outbox(db)
     assert not out.take([changed])
-    assert out.take([original]) == (original, key, adi)
+    first = out.take([original])
+    assert first == DeliveryJob(original, key, 1, adi)
     assert not out.take([original])
-    out.finish(original, key, "offline")
-    assert out.take(["adif"]) == ("adif", key, adi)
-    out.finish("adif", key, "ok")
+    assert out.finish(first, "offline")
+    local = out.take(["adif"])
+    assert local == DeliveryJob("adif", key, 1, adi)
+    assert out.finish(local, "ok")
     out.enqueue([original, "adif"], key, adi)
     assert not out.take([original, "adif"])
     assert out.failures([changed], retry=True) == 0
     assert out.failures([original], retry=True) == 1
-    assert out.take([original]) == (original, key, adi)
-    out.finish(original, key, "ok")
+    retry = out.take([original])
+    assert retry == DeliveryJob(original, key, 2, adi)
+    assert out.finish(retry, "ok")
     assert not out.take([original, "adif"])
     assert b"private-key" not in db.read_bytes()
 
@@ -347,7 +350,7 @@ def test_history_pagination_and_interrupted_delivery_after_restart(tmp_path, app
     for i in range(52):
         key, adif = logbooks.record(replace(QSO, dx_call=f"F{i}ABC"), "F4NJU")
         queue.outbox.enqueue(queue.targets, key, adif)
-    _, key, _ = queue.outbox.take(queue.targets)
+    key = queue.outbox.take(queue.targets).key
     resumed = Outbox(queue.outbox.path)
     assert not resumed.retry_one(target, key)
     with resumed.connect() as db:

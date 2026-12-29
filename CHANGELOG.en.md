@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Logbooks.** Each retry keeps its own result even if the previous attempt finishes late. Wavelog catch-up filters repeated selections and recognises FT8 and FT4 despite extra spaces in mode fields.
+
 - **QSO completion.** Old log entries and contacts on another band or mode no longer close the current exchange. Late RRR or RR73 messages no longer trigger another 73. AutoPilot requests a halt if RX remains unconfirmed after a contact is logged during an outgoing RR73.
 
 - **Replies and CQ.** Queued calls expire on dial, mode or WSJT-X instance changes. AutoPilot filters out-of-session decodes and respects settling delays for rare stations.

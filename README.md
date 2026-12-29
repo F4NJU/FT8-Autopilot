@@ -309,6 +309,8 @@ Ouvrez **Préférences → Journal et outils → Enregistrement automatique**. T
 
 Évitez les transferts concurrents vers le même carnet, notamment avec Wavelog Gate. Pour récupérer un QSO manquant, ouvrez **Rattrapage Wavelog**, choisissez la période UTC, cliquez sur **Comparer**, vérifiez le profil et cochez les contacts voulus. **Envoyer la sélection** vérifie de nouveau leur absence. Pour un envoi en échec, consultez **Historique des envois** et vérifiez le carnet avant de réessayer.
 
+**Doublons et reprises.** Pour chaque destination configurée, la file locale identifie un QSO par les deux indicatifs, la date et l’heure de début UTC à la seconde, la bande et le mode. Modifier la fréquence audio sur la même bande ne crée donc pas un autre envoi. Si vous relancez un envoi interrompu, un résultat tardif de la première tentative ne peut plus remplacer celui de la reprise. Vérifiez tout de même le carnet distant, qui peut avoir reçu le premier envoi sans le confirmer.
+
 ### Radio et protections
 
 Dans le ZIP anonymisé, les compteurs d’arrêt distinguent un dépassement de délai, un refus et une erreur de liaison. Le compteur `ptt_rx_after_failed_command` indique combien de commandes en échec ont tout de même été suivies d’une lecture du PTT coupé.

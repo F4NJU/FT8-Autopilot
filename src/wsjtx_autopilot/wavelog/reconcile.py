@@ -76,7 +76,7 @@ def _remote(s, profile, first, last, cancelled):
                     or (row.get("station_callsign") and row["station_callsign"].upper() != s.local_callsign.upper())):
                 raise ComparisonError("Réponse Wavelog incohérente. Relance la comparaison.")
             seen.add(uid)
-            mode = (row.get("submode") or row["mode"]).upper()
+            mode = ((row.get("submode") or "").strip() or row["mode"].strip()).upper()
             call, band = row["call"].strip().upper(), row["band"].strip().lower()
             stamp = datetime.strptime(row["qso_date"], "%Y-%m-%d %H:%M:%S").replace(tzinfo=timezone.utc)
             if not call or not band or not mode or not first <= stamp.date() <= last:

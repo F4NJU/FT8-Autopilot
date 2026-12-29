@@ -173,12 +173,27 @@ def test_manual_upload_uses_only_wave_and_never_replays(settings, tmp_path, app,
     queue.stop()
 
 
+def test_waiting_catchup_ignores_repeated_selection_and_rejects_mixed_stations(settings, tmp_path, app, monkeypatch):
+    queue = LogbookQueue(tmp_path / "jobs.db", Language())
+    queue.configure(settings)
+    monkeypatch.setattr(queue, "pump", lambda: None)
+    wave, = logbooks.destinations(replace(settings, autolog_wave=True, autolog_wave_profile=20))
+    a, b = contact(), contact("EA1ABC")
+    foreign = replace(a, packet=replace(a.packet, my_call="F0XXX"))
+    assert queue.recover_wave(wave, [a, a]) == 1
+    assert queue.recover_wave(wave, [foreign, b]) == 0
+    assert queue.recover_wave(wave, [a, b]) == 1
+    assert queue.recover_wave(wave, [b, a]) == 0
+    assert len(queue.manual) == 2
+    assert queue.stop()
+
+
 def test_manual_jobs_do_not_override_pending_or_resume_on_restart(tmp_path):
     out = Outbox(tmp_path / "jobs.db")
     a, b = contact(), contact("EA1ABC")
     out.enqueue(["wave"], a.key, a.adif)
-    assert out.reserve_wave("wave", [a, b]) == [b.key]
-    assert out.take(["wave"])[1] == a.key
+    assert out.reserve_wave("wave", [a, b]) == {b.key: 1}
+    assert out.take(["wave"]).key == a.key
     assert out.take(["wave"]) is None
     row, = out.history({}, "F4NJU", failed=True)
     assert row.state == "manual" and not row.retryable

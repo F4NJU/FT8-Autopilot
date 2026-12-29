@@ -309,6 +309,8 @@ Open **Preferences → Log and tools → Automatic logging**. All destinations a
 
 Avoid sending the same QSO to a logbook from multiple programs, particularly Wavelog Gate. To recover a missing QSO, open **Wavelog catch-up**, choose the UTC date range and click **Compare**. Check the station profile and select the contacts you want to upload. **Upload selected** checks again for duplicates. If an upload fails, open **Delivery history** and check the destination logbook before retrying.
 
+**Duplicates and retries.** For each configured destination, the local queue identifies a QSO by both callsigns, UTC start date and time to the second, band and mode. Changing the audio offset on the same band does not create another upload. If you retry an interrupted upload, a late result from the first attempt can no longer overwrite the retry result. Always check the remote logbook first, since it may have accepted the original upload without confirming it.
+
 ### Radio and protection
 
 The anonymous ZIP reports separate counts for PTT release timeouts, command rejections and transport errors. The `ptt_rx_after_failed_command` counter shows how many failed commands were followed by a confirmed PTT-off reading.

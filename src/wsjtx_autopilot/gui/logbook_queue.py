@@ -7,7 +7,7 @@ import sqlite3
 import time
 from collections import deque
 from contextlib import closing, contextmanager
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from ipaddress import ip_address
 from pathlib import Path
 
@@ -42,6 +42,14 @@ class HistoryEntry:
     retryable: bool
 
 
+@dataclass(frozen=True)
+class DeliveryJob:
+    target: str
+    key: str
+    attempt: int
+    adif: str = field(repr=False)
+
+
 class Outbox:
     def __init__(self, path: Path):
         self.path = path
@@ -55,11 +63,14 @@ class Outbox:
                 db.execute("BEGIN IMMEDIATE")
                 db.execute("""CREATE TABLE IF NOT EXISTS jobs (
                     target TEXT, contact TEXT, adif TEXT, state TEXT DEFAULT 'pending', updated INTEGER DEFAULT 0,
-                    kind TEXT DEFAULT '', result TEXT DEFAULT '', PRIMARY KEY (target, contact))""")
+                    kind TEXT DEFAULT '', result TEXT DEFAULT '', attempt INTEGER NOT NULL DEFAULT 0,
+                    PRIMARY KEY (target, contact))""")
                 columns = {row[1] for row in db.execute("PRAGMA table_info(jobs)")}
                 for name in ("kind", "result"):
                     if name not in columns:
                         db.execute(f"ALTER TABLE jobs ADD COLUMN {name} TEXT DEFAULT ''")
+                if "attempt" not in columns:
+                    db.execute("ALTER TABLE jobs ADD COLUMN attempt INTEGER NOT NULL DEFAULT 0")
                 db.execute("CREATE INDEX IF NOT EXISTS dispatch ON jobs(target, state)")
                 db.commit()
                 self._ready = True
@@ -96,24 +107,28 @@ class Outbox:
 
     def reserve_wave(self, target, contacts):
         """Reserve only selected entries. A concurrent live upload always wins."""
-        queued = []
+        queued = {}
         with self.connect() as db:
             db.execute("BEGIN IMMEDIATE")
             for item in contacts:
-                changed = db.execute("""INSERT INTO jobs(target,contact,adif,kind,state)
-                    VALUES(?,?,?,'wave','manual')
-                    ON CONFLICT(target,contact) DO UPDATE SET state='manual',adif=excluded.adif,result='',kind='wave'
-                    WHERE state IN ('failed','manual') OR (state='sending' AND updated<?)""",
-                    (target, item.key, item.adif, int(time.time()) - 120)).rowcount
-                if changed:
-                    queued.append(item.key)
+                if item.key in queued:
+                    continue
+                row = db.execute("""INSERT INTO jobs(target,contact,adif,kind,state,attempt)
+                    VALUES(?,?,?,'wave','manual',1)
+                    ON CONFLICT(target,contact) DO UPDATE SET state='manual',adif=excluded.adif,
+                        result='',kind='wave',attempt=jobs.attempt+1
+                    WHERE state IN ('failed','manual') OR (state='sending' AND updated<?)
+                    RETURNING attempt""", (target, item.key, item.adif, int(time.time()) - 120)).fetchone()
+                if row:
+                    queued[item.key] = row[0]
         return queued
 
-    def take_wave(self, target, key):
+    def take_wave(self, target, key, attempt):
         with self.connect() as db:
-            return db.execute("""UPDATE jobs SET state='sending', updated=?
-                WHERE target=? AND contact=? AND state='manual' RETURNING adif""",
-                (int(time.time()), target, key)).fetchone()
+            row = db.execute("""UPDATE jobs SET state='sending', updated=?
+                WHERE target=? AND contact=? AND attempt=? AND state='manual' RETURNING adif""",
+                (int(time.time()), target, key, attempt)).fetchone()
+            return DeliveryJob(target, key, attempt, row[0]) if row else None
 
     def retry_one(self, target, key):
         with self.connect() as db:
@@ -126,22 +141,22 @@ class Outbox:
         with self.connect() as db:
             db.execute("BEGIN IMMEDIATE")
             for target in targets:
-                row = db.execute("SELECT contact,adif FROM jobs WHERE target=? AND state='pending' ORDER BY rowid LIMIT 1",
-                                 (target,)).fetchone()
+                row = db.execute("""UPDATE jobs SET state='sending', updated=?, attempt=attempt+1
+                    WHERE rowid=(SELECT rowid FROM jobs WHERE target=? AND state='pending' ORDER BY rowid LIMIT 1)
+                    RETURNING contact,attempt,adif""", (int(time.time()), target)).fetchone()
                 if row:
-                    db.execute("UPDATE jobs SET state='sending', updated=? WHERE target=? AND contact=?",
-                               (int(time.time()), target, row[0]))
-                    return target, *row
+                    return DeliveryJob(target, *row)
         return None
 
-    def finish(self, target, key, result):
+    def finish(self, job: DeliveryJob, result: str) -> bool:
+        """A late worker must not settle a newer attempt or discard its ADIF."""
         with self.connect() as db:
             # Successful jobs only retain the identity needed to suppress a replay.
             state = "done" if result in SUCCESS else "failed"
-            db.execute("""UPDATE jobs SET state=?, result=?, updated=?,
+            return db.execute("""UPDATE jobs SET state=?, result=?, updated=?,
                        adif=CASE WHEN ?='done' THEN NULL ELSE adif END
-                       WHERE target=? AND contact=? AND state='sending'""",
-                       (state, result, int(time.time()), state, target, key))
+                       WHERE target=? AND contact=? AND attempt=? AND state='sending'""",
+                       (state, result, int(time.time()), state, job.target, job.key, job.attempt)).rowcount == 1
 
     def failures(self, targets, retry=False):
         count = 0
@@ -267,14 +282,21 @@ class LogbookQueue(QObject):
         if self.closing or destination.kind != "wave" or not self.station:
             return 0
         target = destination.identity(self.station)
+        contacts = list(contacts)
         if any(c.packet.my_call != self.station for c in contacts):
+            return 0
+        queued = {key for owner, key, _, _ in self.manual if owner == target}
+        if self.active and self.job.target == target:
+            queued.add(self.job.key)
+        contacts = [c for c in contacts if c.key not in queued]
+        if not contacts:
             return 0
         try:
             keys = self.outbox.reserve_wave(target, contacts)
         except (sqlite3.Error, OSError):
             self.storage_error()
             return 0
-        self.manual.extend((target, key, destination) for key in keys)
+        self.manual.extend((target, key, attempt, destination) for key, attempt in keys.items())
         self.pump()
         return len(keys)
 
@@ -285,19 +307,18 @@ class LogbookQueue(QObject):
             self.failure_count = self.outbox.failures(self.targets)
             job = self.outbox.take(self.targets) if self.targets else None
             if job:
-                destination = self.targets[job[0]]
+                destination = self.targets[job.target]
             while not job and self.manual:
-                target, key, destination = self.manual.popleft()
-                if row := self.outbox.take_wave(target, key):
-                    job = target, key, row[0]
+                target, key, attempt, destination = self.manual[0]
+                job = self.outbox.take_wave(target, key, attempt)
+                self.manual.popleft()
         except (sqlite3.Error, OSError):
             self.storage_error()
             return
         if job:
-            target, key, adif = job
-            self.active = Delivery(destination, adif)
+            self.active = Delivery(destination, job.adif)
             self.active.finished.connect(self.finished)
-            self.job = target, key
+            self.job = job
             self.active.start()
         self.changed.emit()
 
@@ -305,15 +326,21 @@ class LogbookQueue(QObject):
         if self.active is None:
             return
         worker, self.active = self.active, None
-        target, key = self.job
+        job, self.job = self.job, None
+        target, key = job.target, job.key
         kind, result = worker.destination.kind, worker.result
         worker.deleteLater()
         if self.close_when_done:
             self.stopped.emit()
         try:
-            self.outbox.finish(target, key, result)
+            current = self.outbox.finish(job, result)
         except (sqlite3.Error, OSError):
             self.storage_error()
+            return
+        if not current:
+            LOGGER.info("[LOGBOOK] superseded attempt ignored destination=%s", kind)
+            self.changed.emit()
+            self.pump()
             return
         LOGGER.info("[LOGBOOK] destination=%s result=%s", kind, result)
         if target in self.targets or (kind == "wave" and key.startswith(self.station + "|")):
