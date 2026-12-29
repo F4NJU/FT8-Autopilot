@@ -2123,6 +2123,43 @@ def test_power_window_and_fine_reductions(watts, expected):
         assert runtime.ftx1_band_drive.profiles["40m"].validated_attenuation == 42
 
 
+@pytest.mark.parametrize("bad", [None, float("nan"), 0.0, .9, float("inf")])
+def test_missing_swr_during_rf_breaks_low_run_and_blocks_profile_validation(bad):
+    app, cat, _ = _drive_station()
+    cat.read_ptt = lambda: True
+    for i in range(3):
+        readings = iter([1.1, bad if i == 2 else 1.1, 1.1, 1.1])
+        cat.read_swr = lambda: next(readings)
+        _drive_period(app, cat, [(36, .22)] * 4, start=NOW + timedelta(seconds=i * 30))
+    assert app._alc_low_run == (None, 0)
+    assert app.pending_tx_audio_attenuation is None
+    assert app.last_tx_diagnosis.warning and "ROS" in app.last_tx_diagnosis.message
+    readings = iter([1.1, bad, 1.1, 1.1])
+    _drive_period(app, cat, [(47, .24)] * 4, start=NOW + timedelta(seconds=90))
+    assert app.ftx1_band_drive.profiles["40m"].validated_attenuation is None
+    cat.read_swr = lambda: 1.1
+    _drive_period(app, cat, [(36, .22)] * 4, start=NOW + timedelta(seconds=120))
+    assert app._alc_low_run[1] == 1
+
+
+def test_bad_swr_does_not_prevent_alc_protective_cut():
+    app, cat, _ = _drive_station()
+    cat.read_ptt = lambda: True
+    cat.read_swr = lambda: None
+    _drive_period(app, cat, [(37, 1.)] * 8)
+    assert app.pending_tx_audio_attenuation == 54
+
+
+def test_missing_swr_at_ptt_release_is_ignored():
+    app, cat, _ = _drive_station()
+    cat.read_ptt = lambda: True
+    for i in range(3):
+        values = iter([1.1] * 4 + [None])
+        cat.read_swr = lambda: next(values)
+        _drive_period(app, cat, [(36, .22)] * 4 + [(0, 0)], start=NOW + timedelta(seconds=i * 30))
+    assert app.pending_tx_audio_attenuation == 39
+
+
 def test_three_low_periods_and_validate_trial_before_saving_per_band():
     app, cat, transport = _drive_station()
     cat.read_ptt = lambda: True

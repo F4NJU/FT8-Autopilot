@@ -20,6 +20,26 @@ from wsjtx_autopilot.logging_setup import (
 NOW = datetime(2026, 8, 26, 12, 34, 56, 789000, tzinfo=timezone.utc)
 
 
+def test_stop_counts_separate_timeout_from_readback_and_other_failures(tmp_path):
+    from wsjtx_autopilot.logging_setup import _event_counts
+
+    log = tmp_path / "session.log"
+    log.write_text(
+        "command failed command=T error=timed out\n"
+        "command failed command=T error=PTT OFF acknowledgement timed out\n"
+        "command failed command=T error=unexpected PTT OFF reply\n"
+        "command rejected command=T response=RPRT -1\n"
+        "command failed command=t error=timed out\n"
+        "PTT OFF reason=private command_ok=False observed_ptt=False readback_ms=300\n"
+        "PTT OFF reason=private command_ok=False observed_ptt=None readback_ms=500\n"
+        "Holding drive: unverified SWR during RF\n", encoding="utf-8",
+    )
+    assert _event_counts(log) == {
+        "ptt_timeout": 2, "ptt_transport_error": 1, "ptt_rejected": 1, "hamlib_timeout": 3,
+        "ptt_rx_after_failed_command": 1, "drive_swr_unverified": 1,
+    }
+
+
 def paths(tmp_path: Path) -> AppPaths:
     return AppPaths.from_environment(
         {

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Anonymous diagnostics.** The ZIP distinguishes PTT timeouts, rejected commands and transport errors. It also counts confirmed returns to receive after failed commands.
+
+- **FTX-1.** PTT release is sent immediately. The acknowledgement gets a bounded time allowance and its timing is logged separately from PTT readback.
+- **Drive control.** When SWR protection is active, a frame with unverified SWR during RF can no longer authorize a drive increase or validate a profile.
+
 - **End of test.** The supervised test now recognizes a planned stop after the final contact and still verifies receive mode and PTT release.
 
 - **FTX-1 diagnostics.** The supervised test now accepts `--power-trace` to compare output power, ALC, SWR and raw supply readings throughout each frame.

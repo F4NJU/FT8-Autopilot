@@ -143,8 +143,9 @@ def _event_counts(path: Path, captures=None) -> dict[str, int]:
     events = Counter()
     patterns = {
         "ptt_off_unknown": "PTT OFF confirmation unavailable",
-        "ptt_timeout": "command failed command=T ",
-        "hamlib_timeout": "error=timed out",
+        "ptt_rejected": "command rejected command=T ",
+        "ptt_rx_after_failed_command": "command_ok=False observed_ptt=False",
+        "drive_swr_unverified": "Holding drive: unverified SWR during RF",
         "hamlib_mismatch": "refusing reuse",
         "profile_failure": "profile apply failed",
         "arm_cancelled": "ARM cancelled",
@@ -166,6 +167,11 @@ def _event_counts(path: Path, captures=None) -> dict[str, int]:
             for key, pattern in patterns.items():
                 if pattern in line:
                     events[key] += 1
+            timeout = "error=timed out" in line or "error=PTT OFF acknowledgement timed out" in line
+            if timeout:
+                events["hamlib_timeout"] += 1
+            if "command failed command=T " in line:
+                events["ptt_timeout" if timeout else "ptt_transport_error"] += 1
             if " ERROR " in line or " CRITICAL " in line:
                 events["errors"] += 1
     return dict(events)

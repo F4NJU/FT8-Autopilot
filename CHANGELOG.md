@@ -2,6 +2,11 @@
 
 ## À paraître
 
+- **Diagnostic anonymisé.** Le ZIP distingue les délais PTT dépassés, les refus et les erreurs de liaison. Il compte aussi les retours en réception confirmés après un échec.
+
+- **FTX-1.** L’arrêt PTT part immédiatement. La réponse bénéficie d’une marge limitée et le journal distingue son délai de celui de la relecture du PTT.
+- **Régulation.** Si le ROS ne peut pas être vérifié pendant l’émission avec la protection active, la trame ne peut plus autoriser une hausse audio ou valider le profil.
+
 - **Fin d’essai.** Le banc reconnaît désormais l’arrêt programmé après le dernier contact et vérifie toujours le retour en réception et la coupure du PTT.
 
 - **Diagnostic FTX-1.** L’option `--power-trace` de l’essai supervisé permet de comparer puissance, ALC, ROS et indicateurs bruts d’alimentation au fil de chaque trame.

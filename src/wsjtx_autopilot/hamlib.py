@@ -17,6 +17,8 @@ DEFAULT_HAMLIB_MODEL = 1051
 FTX1_CAT_ID = "ID0840"
 GENERIC_RADIO_NAME = "Hamlib generic"
 FTX1_RADIO_NAME = "Yaesu FTX-1"
+_FTX1_STOP_ACK_MARGIN = 0.100
+_FTX1_STOP_ACK_CAP = 0.350
 
 # SPA-1 PO scale, Hamlib/Hamlib commit 90ff19026d96 (FTX1_RFPOWER_METER_CAL).
 _SPA1_PO = ((0, 0), (50, 5), (70, 10), (95, 20), (125, 40), (235, 150))
@@ -666,29 +668,60 @@ class HamlibFtx1Controller:
                     self._disconnect()
             return None
 
+    def _ftx1_stop_ack(self, connection: socket.socket) -> bytes:
+        """Bound the entire T 0 reply, including a split status line."""
+        normal = self.timeout_seconds
+        budget = max(normal, min(normal + _FTX1_STOP_ACK_MARGIN, _FTX1_STOP_ACK_CAP))
+        started = time.monotonic()
+        payload = bytearray()
+        try:
+            while b"\n" not in payload:
+                remaining = budget - (time.monotonic() - started)
+                if remaining <= 0:
+                    raise TimeoutError("PTT OFF acknowledgement timed out")
+                connection.settimeout(remaining)
+                chunk = connection.recv(512)
+                if not chunk:
+                    raise OSError("rigctld closed the connection")
+                payload.extend(chunk)
+                if len(payload) > 64:
+                    raise OSError("oversized PTT OFF reply")
+            if not re.fullmatch(rb"RPRT -?[0-9]+\r?\n", payload):
+                raise OSError("unexpected PTT OFF reply")
+            return bytes(payload)
+        finally:
+            LOGGER.info("[HAMLIB] PTT OFF ack_wait_ms=%.1f budget_ms=%.1f",
+                        (time.monotonic() - started) * 1000, budget * 1000)
+            connection.settimeout(normal)
+
+    @staticmethod
+    def _read_reply(connection: socket.socket, *, multiline: bool) -> bytes | None:
+        # Drain the version banner through its final status even if TCP splits it.
+        payload = bytearray()
+        while True:
+            chunk = connection.recv(512)
+            if not chunk:
+                raise OSError("rigctld closed the connection")
+            payload.extend(chunk)
+            if len(payload) > 4096:
+                raise OSError("oversized rigctld reply")
+            if not multiline and b"\n" in payload:
+                return bytes(payload)
+            if multiline and re.search(rb"(?m)^RPRT (-?\d+)\r?\n\Z", payload):
+                return bytes(payload) if payload.rstrip().endswith(b"RPRT 0") else None
+
     def _exchange(self, command: str) -> str | None:
         if not self.start() or self._socket is None:
             return None
         try:
             self._socket.sendall(command.encode("ascii") + b"\n")
-            payload = bytearray()
-            # The version banner spans multiple lines. Consume its final status
-            # before issuing any CAT read, even when TCP splits the response.
-            multiline = command == "\\hamlib_version"
-            while True:
-                chunk = self._socket.recv(512)
-                if not chunk:
-                    raise OSError("rigctld closed the connection")
-                payload.extend(chunk)
-                if not multiline and b"\n" in payload:
-                    break
-                if multiline and re.search(rb"(?m)^RPRT (-?\d+)\r?\n\Z", payload):
-                    if not payload.rstrip().endswith(b"RPRT 0"):
-                        return None
-                    break
-                if len(payload) > 4096:
-                    raise OSError("oversized rigctld reply")
-            response = bytes(payload).split(b"\n", 1)[0].decode("ascii", errors="replace").strip()
+            if command == "T 0" and self.is_ftx1:
+                payload = self._ftx1_stop_ack(self._socket)
+            else:
+                payload = self._read_reply(self._socket, multiline=command == "\\hamlib_version")
+            if payload is None:
+                return None
+            response = payload.split(b"\n", 1)[0].decode("ascii", errors="replace").strip()
         except OSError as exc:
             LOGGER.error("[HAMLIB] command failed command=%s error=%s", command.split(" ", 1)[0], exc)
             raise

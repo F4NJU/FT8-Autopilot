@@ -306,6 +306,11 @@ Ouvrez **Préférences → Journal et outils → Enregistrement automatique**. T
 
 ### Radio et protections
 
+Dans le ZIP anonymisé, les compteurs d’arrêt distinguent un dépassement de délai, un refus et une erreur de liaison. Le compteur `ptt_rx_after_failed_command` indique combien de commandes en échec ont tout de même été suivies d’une lecture du PTT coupé.
+
+- **Coupure PTT du FTX-1.** AutoPilot envoie l’arrêt à WSJT-X AP1 puis au poste. Sur un FTX-1 reconnu, il accorde jusqu’à 100 ms supplémentaires à la réponse de coupure, soit 350 ms avec le réglage par défaut. Une réponse fragmentée partage le même délai. AutoPilot relit ensuite le PTT indépendamment de la réponse. Le journal sépare l’attente de l’accusé de réception (`ack_wait_ms`) de la vérification (`readback_ms`).
+- **ROS non validé pendant l’émission.** Avec la protection ROS active, une mesure de ROS absente ou invalide pendant une lecture de puissance d’au moins 1 W interrompt la série de trames faibles et empêche de valider le profil sur cette trame. Les réductions de protection restent possibles. Le zéro de fin d’émission ne bloque pas la trame suivante.
+
 **Départ protégé sur FTX-1 · à paraître.** Après une forte réduction confirmée par AP1, trois émissions stables avec une puissance médiane de 80 % à moins de 85 % de la consigne peuvent mémoriser une atténuation de départ distincte. Le PTT, le ROS, l’ALC et la puissance doivent être cohérents. Ouvrez **Détails radio → Profils ALC** pour comparer le départ et la référence validée. Les versions antérieures ignorent ce départ. Si le profil enregistré ne peut pas être envoyé ou si AP1 ne le confirme pas, la reprise automatique reste bloquée, même après un changement manuel de bande.
 
 Configurez le poste, le port CAT et le débit dans **Préférences → Radio**. Les options de régulation et de protection se trouvent dans **Émission**.

@@ -306,6 +306,11 @@ Avoid sending the same QSO to a logbook from multiple programs, particularly Wav
 
 ### Radio and protection
 
+The anonymous ZIP reports separate counts for PTT release timeouts, command rejections and transport errors. The `ptt_rx_after_failed_command` counter shows how many failed commands were followed by a confirmed PTT-off reading.
+
+- **FTX-1 PTT release.** AutoPilot sends the stop request to WSJT-X AP1 and then to the radio. For a recognized FTX-1, it allows up to 100 ms of extra time for the stop acknowledgement, giving 350 ms at the default setting. Split replies share the same deadline. AutoPilot checks PTT independently of the acknowledgement. The log separates acknowledgement time (`ack_wait_ms`) from verification time (`readback_ms`).
+- **Unverified SWR during TX.** With SWR protection enabled, a missing or invalid SWR reading at 1 W or more breaks the run of low-power frames and prevents profile validation for that frame. Protective reductions remain available. A zero reading as PTT releases does not block the next frame.
+
 **FTX-1 protected start · coming soon.** After a substantial drive cut confirmed by AP1, three stable transmissions with median power from 80% to just under 85% of the target may save a separate starting attenuation. PTT, SWR, ALC and power readings must be consistent. Open **Radio details → ALC profiles** to compare the starting level and validated reference. Earlier versions ignore this starting level. If the saved profile cannot be sent or AP1 does not acknowledge it, automatic operation stays blocked even after a manual band change.
 
 Set the radio, CAT port and baud rate under **Preferences → Radio**. Audio control and protection settings are under **Transmission**.

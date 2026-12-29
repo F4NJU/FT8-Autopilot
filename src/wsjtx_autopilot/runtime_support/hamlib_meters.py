@@ -93,6 +93,7 @@ class HamlibMetersMixin:
             return
         if not self._hamlib_tx_active:
             self._hamlib_tx_active = True
+            self._tx_swr_unverified = False
             self._tx_dial = None if self._swr_recovery or self._band_transition_pending() else self.status.dial_frequency
             self._tx_readings.clear()
             self._hamlib_tx_started_at = now
@@ -139,6 +140,12 @@ class HamlibMetersMixin:
         LOGGER.info("[HAMLIB] meters ALC=%s SWR=%s PWR_W=%s", alc, swr, power)
         self._hamlib_drive_samples.append((self.last_hamlib_power_watts, self.last_hamlib_alc))
         rf_valid_for_swr = power is not None and float(power) >= _SWR_TUNE_MIN_RF_WATTS
+        # A median of the remaining samples would hide a missing SWR reading.
+        # Only count actual RF, never the trailing zero as the PTT releases.
+        if (self.config.ftx1_swr_protection_enabled and power is not None and power >= 1
+                and (self.last_hamlib_swr_protection != "numeric" or swr is None
+                     or not math.isfinite(swr) or not 1 <= swr < self.config.ftx1_swr_limit)):
+            self._tx_swr_unverified = True
         if (self._tx_dial and rf_valid_for_swr and math.isfinite(float(power)) and swr is not None
                 and math.isfinite(float(swr)) and float(swr) >= 1 and self.last_hamlib_swr_protection == "numeric"):
             self._tx_readings.append((now, float(swr), float(power)))
@@ -281,6 +288,14 @@ class HamlibMetersMixin:
         elif power_ratio is not None and power_ratio > POWER_HIGH:
             requested = min(450, current + adjustment)
             direction = "reduce drive (PO above requested power)"
+        elif self._tx_swr_unverified:
+            LOGGER.warning("[HAMLIB] Holding drive: unverified SWR during RF")
+            self.last_tx_diagnosis = TxDiagnosis(
+                "ROS non validé pendant l’émission · niveau maintenu · {}", self.last_tx_diagnosis.details, True,
+            )
+            if trial:
+                self._skip_drive_trial("inconsistent TX measurements")
+            return
         elif power_ratio is not None and power_ratio >= POWER_LOW:
             LOGGER.info(
                 "[HAMLIB] drive in target requested=%.1fW PO=%.1fW ratio=%.1f%% ALC=%.3f attenuation=%d",

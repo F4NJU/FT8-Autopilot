@@ -1,4 +1,5 @@
 import logging
+import time
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta, timezone
 from statistics import median
@@ -245,6 +246,7 @@ class AutopilotRuntime(
         self.last_tx_diagnosis = None
         self._hamlib_drive_samples: list[tuple[float | None, float | None]] = []
         self._tx_readings: list[tuple[datetime, float, float]] = []
+        self._tx_swr_unverified = False
         self._tx_dial: int | None = None
         self.last_tx_measurement: tuple[datetime, int, float, float, float] | None = None
         self.last_tx_zero_watts = False
@@ -687,6 +689,7 @@ class AutopilotRuntime(
                 command_ok = False
         read_ptt = getattr(cat, "read_ptt", None)
         observed = None
+        readback_started = time.monotonic()
         if callable(stop_transmit) and callable(read_ptt):
             observed = self._read_stop_ptt()
             if observed is not False:
@@ -695,7 +698,8 @@ class AutopilotRuntime(
         elif callable(stop_transmit):
             self.ptt_unconfirmed = not command_ok
         LOGGER.warning(
-            "[HAMLIB] PTT OFF reason=%s command_ok=%s observed_ptt=%s", reason, command_ok, observed,
+            "[HAMLIB] PTT OFF reason=%s command_ok=%s observed_ptt=%s readback_ms=%.1f",
+            reason, command_ok, observed, (time.monotonic() - readback_started) * 1000,
         )
         return HaltTxResult(not self.ptt_unconfirmed, wsjtx_ok, observed)
 

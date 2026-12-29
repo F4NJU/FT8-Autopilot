@@ -350,6 +350,7 @@ ENGLISH = {
     "PTT inactif malgré la puissance mesurée · {}": "PTT reported off despite measured power · {}",
     "Puissance illisible · {}": "Power unavailable · {}",
     "Mesures de puissance ou d’ALC insuffisantes · {}": "Insufficient power or ALC readings · {}",
+    "ROS non validé pendant l’émission · niveau maintenu · {}": "Unverified SWR during TX · drive held · {}",
     "Puissance basse · observation 1/3 · {}": "Low power · observing 1/3 · {}",
     "Départ protégé · nouvelle mesure attendue · {}": "Protected start · waiting for next measurement · {}",
     "Puissance basse · observation 2/3 · {}": "Low power · observing 2/3 · {}",
