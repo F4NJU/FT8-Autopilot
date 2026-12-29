@@ -36,6 +36,19 @@ class AlcRecovery:
     confirmed: bool = False
     stable: int = 0
     conservative: int = 0
+    restored: bool = False
+    low_start: tuple[datetime, float] | None = None
+
+
+def _clean_low_start(readings, valid, target, max_alc):
+    """Only allow a trailing PTT release zero, never a dropout inside a frame."""
+    if not target or len(valid) < 10:
+        return False
+    if readings[-1][0] == 0:
+        readings = readings[:-1]
+    return (len(readings) == len(valid)
+            and all(0.60 * target <= p < 0.80 * target and a <= min(0.25, max_alc - 0.04)
+                    for p, a in valid))
 
 
 def _settled_after_cut(samples, ceiling):
@@ -163,6 +176,7 @@ class HamlibMetersMixin:
     def _finish_hamlib_alc_period(self) -> None:
         recovery = self._alc_recovery
         if recovery:
+            low_start, recovery.low_start = recovery.low_start, None
             stable, recovery.stable = recovery.stable, 0
             conservative, recovery.conservative = recovery.conservative, 0
             if (self._tx_dial != recovery.dial or self.status.mode != recovery.mode
@@ -233,6 +247,8 @@ class HamlibMetersMixin:
         if requested_power is not None and (not math.isfinite(requested_power) or requested_power <= 0):
             return
         power_ratio = measured_power / requested_power if requested_power is not None else None
+        LOGGER.info("[HAMLIB] TX summary ATT=%d samples=%d median_W=%.1f range_W=%.1f..%.1f peak_ALC=%.3f",
+                    current, len(valid), measured_power, min(power_samples), max(power_samples), max(samples))
         ceiling = max(0.32, self.config.ftx1_alc_maximum)
         # One AP1 slider unit is 0.1 dB. Reserve coarse moves for large errors.
         near = power_ratio is not None and 0.75 <= power_ratio <= 1.10
@@ -316,12 +332,27 @@ class HamlibMetersMixin:
             # Do not let a low sample at a different dial, power or attenuation
             # contribute to this run. Every earlier return has already reset it.
             key = (self._tx_dial, self.status.mode, requested_power, current)
+            count = previous_count + 1 if previous_key == key else 1
+            required = 3
             if recovery:
-                # After a confirmed cut only recover one tenth of a dB at a time,
-                # never reaching the level that caused the overload.
                 if not reliable or sum(w / requested_power < POWER_LOW for w in power_samples) * 2 <= len(valid):
                     return
-                requested = max(current - 1, recovery.reference + 1, profile.tx_audio_attenuation + 1)
+                # Only a restored, independently confirmed protective start can use
+                # two full frames. A fresh overload always takes the slow path.
+                delta = 1
+                if (recovery.restored and profile.protective_attenuation == current
+                        and self.status.mode == "FT8" and self.config.ftx1_swr_protection_enabled
+                        and self._tx_ptt == [True, True, True] and self.last_tx_measurement[3] <= 1.5
+                        and self._hamlib_tx_started_at and self._last_runtime_at
+                        and 12 <= (self._last_runtime_at - self._hamlib_tx_started_at).total_seconds() <= 15
+                        and (self.last_tx_measurement[0] - self._hamlib_tx_started_at).total_seconds() >= 10
+                        and power_ratio < 0.75 and _clean_low_start(readings, valid, requested_power, self.config.ftx1_alc_maximum)):
+                    if count == 1:
+                        recovery.low_start = (self._last_runtime_at, measured_power)
+                    elif (count == 2 and low_start and 28 <= (self._last_runtime_at - low_start[0]).total_seconds() <= 32
+                          and abs(measured_power - low_start[1]) <= 0.05 * requested_power):
+                        required, delta = 2, min(2, step)
+                requested = max(current - delta, recovery.reference + 1, profile.tx_audio_attenuation + 1)
             else:
                 requested = max(0, current - adjustment)
             if requested >= current:
@@ -338,9 +369,14 @@ class HamlibMetersMixin:
                         "Niveau maintenu · surcharge au cran supérieur · {}", self.last_tx_diagnosis.details, False,
                     )
                     return
-            count = previous_count + 1 if previous_key == key else 1
-            if count < 3:
+            if count < required:
                 self._alc_low_run = (key, count)
+                if recovery and recovery.low_start:
+                    LOGGER.info("[HAMLIB] Protected start: first clean low FT8 frame on %s ATT=%d", band, current)
+                    self.last_tx_diagnosis = TxDiagnosis(
+                        "Départ protégé · nouvelle mesure attendue · {}", self.last_tx_diagnosis.details, False,
+                    )
+                    return
                 LOGGER.info("[HAMLIB] Holding drive: low TX %d/3 on %s ATT=%d", count, band, current)
                 if power_ratio is not None:
                     self.last_tx_diagnosis = TxDiagnosis(
@@ -348,6 +384,8 @@ class HamlibMetersMixin:
                         self.last_tx_diagnosis.details, False,
                     )
                 return
+            if required == 2:
+                LOGGER.info("[HAMLIB] Protected start: two clean low FT8 frames, ATT=%d -> %d", current, requested)
             if trial and trial.initial - requested >= MAX_ATT_DEVIATION:
                 self._skip_drive_trial("learning drive limit")
                 return

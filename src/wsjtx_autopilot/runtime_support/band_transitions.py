@@ -339,7 +339,7 @@ class BandTransitionMixin:
                 and self.control.armed and self.ap1_controls_available and not self.status.transmitting):
             self._alc_recovery = AlcRecovery(pending.frequency_hz, self.status.mode, None,
                                              profile.validated_attenuation, self.current_tx_audio_attenuation,
-                                             confirmed=True)
+                                             confirmed=True, restored=profile.protective_attenuation == self.current_tx_audio_attenuation)
         if pending.source == "arm":
             self.control.profile_pending = False
             LOGGER.info("[DRIVE] AP1 profile confirmed on ARM band=%s", pending.band)

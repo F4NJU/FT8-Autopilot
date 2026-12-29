@@ -244,3 +244,88 @@ def test_rejected_cut_cannot_change_restart_and_bad_telemetry_breaks_run():
     s.drive.reset_profiles()
     s.drive.update_profile_attenuation("20m", 38, validated=True)
     assert s.drive.start_attenuation("20m") == 38
+
+
+def restored_station():
+    from dataclasses import replace
+
+    s = Station()
+    s.app.config = replace(s.app.config, ftx1_auto_apply_band_profiles=True)
+    s.drive.remember_cut(s.band, 62, persist=True)
+    s.app.control.disarm("start")
+    s.app.handle(heartbeat(), s.now, ENDPOINT)
+    s.app.handle(status(s.cat.frequency), s.now, ENDPOINT)
+    assert s.app.arm_control()
+    assert s.app.pending_tx_audio_attenuation == 62
+    s.end = s.now
+    s.ack(62)
+    s.now += timedelta(seconds=5)
+    assert s.app._alc_recovery.restored
+    return s
+
+
+def low_frame(watts=47):
+    return [(watts, 0.234375, 1.01)] * 22 + [(0, 0.234375, 1.0)]
+
+
+def test_two_clean_frames_allow_one_bounded_correction_only_at_protected_restart():
+    s = restored_station()
+    assert s.tx(readings=low_frame()) is None
+    assert "Départ protégé" in s.app.last_tx_diagnosis.message
+    assert s.tx(readings=low_frame(46)) == 60
+    assert s.app.current_tx_audio_attenuation == 62
+    s.ack(60)
+    assert s.tx(readings=low_frame(45)) is None
+    assert s.tx(readings=low_frame(45)) is None
+    assert s.tx(readings=low_frame(45)) == 59
+    s.ack(59)
+    assert s.saved.validated_attenuation == 38
+    assert s.drive.start_attenuation("20m") == 62
+    assert not s.cat.gains
+
+
+@pytest.mark.parametrize("case", ["missing", "dropout", "high_swr", "alc", "peak", "ptt", "short",
+                                  "near", "unstable", "gap", "floor", "very_low", "power", "step"])
+def test_restart_requires_two_comparable_periods_with_headroom(case):
+    s = restored_station()
+    first = low_frame()
+    if case == "missing":
+        first[3] = (47, 0.23, None)
+    if case == "dropout":
+        first[6] = (0, 0.22, 1.01)
+    if case == "high_swr":
+        first[5] = (47, 0.23, 1.6)
+    if case == "alc":
+        first[5] = (47, 0.27, 1.1)
+    if case == "peak":
+        first[5] = (53, 0.22, 1.1)
+    if case == "ptt":
+        s.cat.read_ptt = lambda: None
+    if case == "short":
+        first = first[:15]
+    if case == "near":
+        first = low_frame(49)
+    if case == "very_low":
+        first = low_frame(35)
+    if case == "step":
+        from dataclasses import replace
+        s.app.config = replace(s.app.config, ftx1_alc_attenuation_step=1)
+    assert s.tx(readings=first) is None
+    s.cat.read_ptt = lambda: True
+    if case == "gap":
+        s.now += timedelta(seconds=30)
+    if case == "floor":
+        s.app._alc_floor[("20m", "FT8", 65.0)] = 61
+    if case == "power":
+        s.cat.rf_power_fraction = 0.60
+    pending = s.tx(readings=low_frame(42 if case == "unstable" else 47))
+    assert pending == (61 if case in {"floor", "step"} else None)
+    assert s.drive.start_attenuation("20m") == 62
+
+
+def test_no_acceleration_after_actual_overload():
+    s = Station()
+    s.cut()
+    for _ in range(2):
+        assert s.tx(readings=low_frame()) is None
+    assert s.tx(readings=low_frame()) == 49

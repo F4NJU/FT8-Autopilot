@@ -1,5 +1,11 @@
 # Essais en station · FT8 AutoPilot
 
+## Régulation du 29 décembre 2026 · FTX-1 Optima
+
+- [x] Essai supervisé en arrière-plan sur 20 m en Réponses. Consigne CAT 65 W, neuf trames complètes et 207 mesures RF exploitables. Après deux trames à 45 puis 43 W de médiane, AP1 a confirmé le passage de 62 à 60 en réception. Les deux corrections suivantes ont demandé trois trames chacune, de 60 à 59 puis de 59 à 58.
+- [x] Un contact terminé et accepté par Wavelog. Arrêt au premier watchdog de WSJT-X, PTT coupé et retour en réception confirmés. Départ protégé et référence validée inchangés.
+- [ ] **Puissance à vérifier.** Les médianes par trame restent entre 41 et 45 W, avec ROS maximal de 1,026 et ALC maximale de 0,266. Lors d’un prochain essai supervisé, comparer en même temps l’indicateur du poste, la télémétrie et un wattmètre indépendant. Relever les valeurs en début et en fin de trame avant de modifier les limites.
+
 ## Contrôles du 28 décembre 2026 · PC après v1.0.41
 
 - **Réception réelle.** Parcours manuel dans AutoPilot, désarmé, sur 40, 20, 15 et 10 m puis retour sur 20 m. Fréquences concordantes dans AP1 et Hamlib. Aucun accord ni TX. La rotation adaptative a aussi été observée du 20 vers le 15 m en mode Réponses.
