@@ -183,7 +183,7 @@ def test_atu100_tune_is_bounded_after_a_confirmed_band_change() -> None:
         control=WsjtxUdpControl(transport, 15, armed=True),
     )
     runtime.handle(heartbeat(), NOW, ENDPOINT)
-    runtime.handle(status(14_074_000), NOW, ENDPOINT)
+    runtime.handle(status(7_074_000), NOW, ENDPOINT)
     transport.sent.clear()
     pending = PendingDialFrequency("WSJT-X", 7_074_000, "40m", NOW, "20m")
 
@@ -207,7 +207,7 @@ def test_atu100_tune_missing_start_or_stop_confirmation_forces_rx() -> None:
         rt = AutopilotRuntime(AppConfig(atu100_tune_on_band_change=True),
                               control=WsjtxUdpControl(transport, 15, armed=True))
         rt.handle(heartbeat(), NOW, ENDPOINT)
-        rt.handle(status(14_074_000), NOW, ENDPOINT)
+        rt.handle(status(7_074_000), NOW, ENDPOINT)
         rt._finish_band_change(PendingDialFrequency("WSJT-X", 7_074_000, "40m", NOW, "20m"), 15, NOW)
         if confirmed:
             active = TuneStatePacket(PacketHeader(3, 25, "WSJT-X"), True)
@@ -229,7 +229,7 @@ def test_atu100_tune_stays_disabled_by_default() -> None:
         control=WsjtxUdpControl(transport, 15, armed=True),
     )
     runtime.handle(heartbeat(), NOW, ENDPOINT)
-    runtime.handle(status(14_074_000), NOW, ENDPOINT)
+    runtime.handle(status(7_074_000), NOW, ENDPOINT)
     transport.sent.clear()
     pending = PendingDialFrequency("WSJT-X", 7_074_000, "40m", NOW, "20m")
 

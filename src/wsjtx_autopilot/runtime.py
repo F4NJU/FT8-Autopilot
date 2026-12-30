@@ -777,6 +777,8 @@ class AutopilotRuntime(
         if isinstance(self.control, WsjtxUdpControl) and self.control.stop_requested:
             self.operator_stop("kill_switch_file", "AutopilotRuntime.handle")
             return None
+        if self._pending_atu100_tune and not self._guard_atu100_tune(packet, endpoint, now):
+            return None
         self.tx_recorder.sample(self, now)
         if getattr(self.control, "armed", False):
             self._session_was_armed = True
@@ -997,7 +999,7 @@ class AutopilotRuntime(
             if (live_context and not getattr(self.control, "profile_pending", False) and not self.ptt_unconfirmed
                     and not self._on_swr_excluded_band() and not self._swr_recovery
                     and not self._hamlib_swr_fault_latched and not self.manual_swr_active
-                    and self._pending_dial_frequency is None
+                    and self._pending_dial_frequency is None and self._pending_atu100_tune is None
                     and self._pending_watchdog_halt is None
                     and (self._watchdog_resume_at is None or now >= self._watchdog_resume_at)):
                 self._handle_decode(packet, now, endpoint)
@@ -1092,7 +1094,8 @@ class AutopilotRuntime(
             return None
         if getattr(self.control, "profile_pending", False) or self.ptt_unconfirmed:
             return None
-        self._run_pending_atu100_tune(now)
+        if self._pending_atu100_tune:
+            return None
         if self._outside_rotation_window(now):
             if not self._qso_in_progress():
                 if not self._waiting_window:

@@ -333,6 +333,8 @@ The anonymous ZIP reports separate counts for PTT release timeouts, command reje
 
 Set the radio, CAT port and baud rate under **Preferences → Radio**. Audio control and protection settings are under **Transmission**.
 
+**External ATU-100 tuner · experimental.** This option is off by default. When enabled, WSJT-X AP1 can transmit a carrier after a band change. Monitor the radio. AutoPilot requests a stop five seconds after the initial request, even if the start acknowledgement is delayed. If the start is unconfirmed at three seconds, the stop is unconfirmed at eight seconds or the dial changes, AutoPilot requests a stop and disarms. Software deadlines cannot guarantee a physical cutoff. This option is independent of the FTX-1 internal tuner.
+
 **Audio level confirmation.** If the level is unknown when you save a profile, AutoPilot waits up to two seconds for the same WSJT-X AP1 instance to reply. A change of frequency, mode or instance, an active transmission or a scheduled TX cancels the save. A late reply can refresh the displayed level without changing the profile. To try again, wait until the radio is receiving and save the profile again.
 
 - **ALC profiles.** See **Radio details → ALC profiles**. With restoration enabled, existing profiles take precedence. AP1 must confirm the stored level within two seconds of arming.

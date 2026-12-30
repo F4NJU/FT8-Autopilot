@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **External ATU-100.** The warning now explains that enabling this option can trigger a transmission. The five-second timer starts with the carrier request. Late confirmations and replies from another port can no longer resume traffic. The option remains off by default.
+
 - **Windows audio profiles.** Out-of-range AP1 confirmations and replies from another instance or port can no longer change the level. Pending manual saves expire after two seconds. A late ALC confirmation or one received after a dial change cannot overwrite the profile.
 
 - **Windows decodes.** Invalid DT or DF values can no longer trigger a reply or a final exchange retry. Extreme frequency offsets no longer stall the chart. CQ still avoids a signal when only its time offset is invalid.

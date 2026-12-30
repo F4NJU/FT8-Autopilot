@@ -333,6 +333,8 @@ Dans le ZIP anonymisé, les compteurs d’arrêt distinguent un dépassement de 
 
 Configurez le poste, le port CAT et le débit dans **Préférences → Radio**. Les options de régulation et de protection se trouvent dans **Émission**.
 
+**Accord externe ATU-100 · expérimental.** Cette option est désactivée par défaut. Si vous l’activez, WSJT-X AP1 peut émettre une porteuse après un changement de bande. Surveillez le poste. AutoPilot demande l’arrêt cinq secondes après la demande initiale, même si la confirmation de départ tarde. Si le départ reste sans confirmation après trois secondes, si l’arrêt reste sans confirmation à huit secondes ou si la fréquence change, AutoPilot demande l’arrêt et se désarme. Ces délais logiciels ne garantissent pas la coupure physique. Cette option est indépendante de l’accordeur interne du FTX-1.
+
 **Confirmation du niveau audio.** Si le niveau est inconnu au moment d’enregistrer un profil, AutoPilot attend au maximum deux secondes la réponse de la même instance de WSJT-X AP1. Un changement de fréquence, de mode ou d’instance, une émission ou un TX programmé annule cette sauvegarde. Une réponse tardive peut actualiser le niveau affiché sans modifier le profil. Pour réessayer, attendez le retour en réception et relancez la sauvegarde.
 
 - **Profils ALC.** Consultez **Détails radio → Profils ALC**. Avec la restauration activée, le niveau enregistré est prioritaire. AP1 doit le confirmer dans les deux secondes à l’armement.

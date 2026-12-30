@@ -504,7 +504,7 @@ ENGLISH = {
     "Seuil SWR": "SWR limit",
     "Accord externe ATU-100": "External ATU-100 tuner",
     "Demander un accord après le changement de bande": "Request tuning after switching bands",
-    "Expérimental. Un moteur AP1 compatible peut émettre une porteuse. L’AP1 stable fourni ne gère pas cette commande.": "Experimental. A compatible AP1 engine may transmit a carrier. The bundled stable AP1 does not support this command.",
+    "Expérimental. Cette option peut déclencher une émission après un changement de bande. Surveillez le poste. L’arrêt est demandé après 5 s.": "Experimental. This option can start a transmission after a band change. Monitor the radio. A stop is requested after 5 s.",
     "Journal et outils": "Log and tools",
     "Carnet de trafic": "Logbook",
     "Journal WSJT-X par défaut": "Default WSJT-X log",

@@ -481,7 +481,7 @@ class SettingsTabsMixin:
         form.addRow(self.atu100_automatic_tune)
         form.addRow(
             hint(
-                "Expérimental. Un moteur AP1 compatible peut émettre une porteuse. L’AP1 stable fourni ne gère pas cette commande."
+                "Expérimental. Cette option peut déclencher une émission après un changement de bande. Surveillez le poste. L’arrêt est demandé après 5 s."
             )
         )
 
