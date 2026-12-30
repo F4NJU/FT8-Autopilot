@@ -2,6 +2,8 @@
 
 ## À paraître
 
+- **Carnets sur PC.** AutoPilot écarte les notifications `QSOLogged` incomplètes et les horodatages Qt invalides avant leur enregistrement. Le contact valide suivant reste traité normalement.
+
 - **Hamlib sur PC.** Une fréquence invalide ne peut plus confirmer le poste ou le changement de bande. Une consigne mal formée ou une coupure des mesures de puissance ou d’ALC en cours de trame bloque la hausse audio et la validation du profil. Les réductions de protection restent possibles.
 
 - **Import ADIF.** La lecture par blocs et les écritures groupées accélèrent la synchronisation. Les fiches inachevées et les balises présentes dans les commentaires ne créent plus de faux doublons. Le filtre quotidien tient compte de la fin des QSO à cheval sur minuit UTC.

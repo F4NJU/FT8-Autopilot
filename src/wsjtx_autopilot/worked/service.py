@@ -46,6 +46,9 @@ class WorkedTodayService:
         return WorkedCheck(band, duplicate, scope)
 
     def record_qso_logged(self, packet: QsoLoggedPacket) -> bool:
+        if not packet.has_contact_identity:
+            LOGGER.warning("[WORKED] Incomplete QSOLogged identity ignored")
+            return False
         band = self.bands.resolve(packet.tx_frequency)
         if band is None:
             LOGGER.warning(

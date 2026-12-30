@@ -123,7 +123,7 @@ class _Reader:
             raise ProtocolError("invalid QDateTime time")
         try:
             calendar_date = date.fromordinal(julian_day - 1_721_425)
-        except ValueError as exc:
+        except (OverflowError, ValueError) as exc:
             raise ProtocolError("invalid QDateTime date") from exc
         hours, remainder = divmod(milliseconds, 3_600_000)
         minutes, remainder = divmod(remainder, 60_000)
@@ -133,12 +133,22 @@ class _Reader:
         elif time_spec == 1:
             tz = timezone.utc
         elif time_spec == 2:
-            tz = timezone(timedelta(seconds=self.i32()))
+            offset = self.i32()
+            if not -86_400 < offset < 86_400:
+                raise ProtocolError("invalid QDateTime UTC offset")
+            tz = timezone(timedelta(seconds=offset))
         elif time_spec == 3:
             raise ProtocolError("named-timezone QDateTime is not supported")
         else:
             raise ProtocolError("invalid QDateTime time spec")
-        return datetime.combine(calendar_date, time(hours, minutes, seconds, millis * 1000), tz)
+        value = datetime.combine(calendar_date, time(hours, minutes, seconds, millis * 1000), tz)
+        if time_spec == 2:
+            # Keep the original offset but ensure downstream UTC indexing is possible.
+            try:
+                value.astimezone(timezone.utc)
+            except OverflowError as exc:
+                raise ProtocolError("QDateTime outside UTC range") from exc
+        return value
 
 
 def parse_datagram(data: bytes) -> WsjtxPacket:
@@ -266,7 +276,7 @@ def parse_datagram(data: bytes) -> WsjtxPacket:
         exchange_sent = reader.utf8()
         exchange_received = reader.utf8()
         propagation_mode = reader.utf8()
-        return QsoLoggedPacket(
+        logged = QsoLoggedPacket(
             header,
             time_off,
             dx_call,
@@ -289,6 +299,9 @@ def parse_datagram(data: bytes) -> WsjtxPacket:
             reader.optional_utf8(),
             reader.optional_utf8(),
         )
+        if not logged.has_contact_identity or not logged.tx_frequency:
+            raise ProtocolError("incomplete QSOLogged contact")
+        return logged
     if packet_type == 8:
         return HaltTxPacket(header, reader.boolean())
     if packet_type == 19:

@@ -985,7 +985,7 @@ class AutopilotRuntime(
             self._clear_epochs[instance_id] = self._clear_epochs.get(instance_id, 0) + 1
             self.engine.invalidate_instance_decodes(instance_id)
             LOGGER.info("[WSJTX] Clear instance=%s window=%s", instance_id, packet.window)
-        elif isinstance(packet, QsoLoggedPacket):
+        elif isinstance(packet, QsoLoggedPacket) and packet.has_contact_identity:
             LOGGER.info(
                 "[QSO id=%s] QSOLogged station=%s frequency=%d mode=%s instance=%s",
                 self.engine.state.session.qso_id or "-",

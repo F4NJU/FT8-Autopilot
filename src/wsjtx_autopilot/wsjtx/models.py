@@ -100,6 +100,15 @@ class QsoLoggedPacket:
     satellite_mode: str = ""
     rx_frequency: str = ""
 
+    @property
+    def has_contact_identity(self) -> bool:
+        """A missing grid or report is fine. An unresolved call cannot identify a contact."""
+        call = self.dx_call.strip(" ")
+        return (
+            call.isprintable() and " " not in call and any(c.isalnum() for c in call)
+            and self.mode.isprintable() and any(c.isalnum() for c in self.mode)
+        )
+
 
 @dataclass(frozen=True, slots=True)
 class HaltTxPacket:

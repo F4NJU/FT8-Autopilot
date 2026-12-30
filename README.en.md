@@ -299,6 +299,8 @@ After [setting up Wavelog](#logbooks-and-missing-qsos), open **DX Hunt → Pendi
 
 Open **Preferences → Log and tools → Automatic logging**. All destinations are off by default. Once enabled, they receive new QSOs logged by WSJT-X on this PC under your callsign, **even when AutoPilot is disarmed**. A decode, a 73 on its own or an ADIF import never triggers an upload.
 
+AutoPilot ignores a `QSOLogged` notification if the remote callsign or mode is missing, the frequency is zero or a timestamp cannot be converted to UTC. The notification cannot close the current QSO or mark the station as worked. The grid and signal reports remain optional.
+
 **Duplicate checks at startup.** Synchronization reads the ADIF log in blocks. If WSJT-X is still writing the last contact, AutoPilot waits for the next sync to read the complete record. For the daily filter, a QSO that ends after midnight UTC counts on the day it ends, just as it does during live operation. If the end time is missing, AutoPilot uses the start of the contact. Wavelog catch-up still identifies the QSO by its start date and time.
 
 | Destination | Setup |
