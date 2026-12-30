@@ -2,6 +2,8 @@
 
 ## À paraître
 
+- **Simulation.** La chronologie de 24 h respecte la fin UTC choisie même après une interruption du trafic. La relecture de ALL.TXT réutilise les horaires communs aux décodages et les recherches de doublons, tout en vérifiant chaque créneau séparément.
+
 - **Rotation.** Une bascule automatique en attente est annulée si le créneau UTC se ferme ou si la destination devient indisponible. AutoPilot contrôle aussi la fréquence et le PTT à la confirmation du profil des rotations pilotées par Hamlib.
 
 - **Carnets.** Chaque reprise conserve son propre résultat, même si la tentative précédente se termine en retard. Le rattrapage Wavelog filtre les sélections répétées et reconnaît les modes FT8 et FT4 malgré les espaces superflus.

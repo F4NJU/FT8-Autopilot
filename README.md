@@ -204,7 +204,7 @@ Si aucun emplacement ne convient, le CQ attend. En v1.0.39, après deux minutes 
 
 ### Diagnostic et simulation
 
-**À paraître** · Dans **Bilan → Simulation**, cochez **Chronologie de mes échanges FT8** et ouvrez ALL.TXT. La liste regroupe par tentative jusqu’à 240 messages des 24 heures précédant la fin choisie. Comparez les reports, les répétitions et le dernier 73. Un indicatif entre chevrons est reconnu. Un 73 seul ne prouve pas l’inscription au carnet. La lecture reste locale et ne pilote pas le poste.
+**À paraître** · Dans **Bilan → Simulation**, cochez **Chronologie de mes échanges FT8** et ouvrez ALL.TXT. La liste regroupe par tentative jusqu’à 240 messages des 24 heures précédant la fin UTC choisie, même après une période de silence. Si vous laissez le champ vide, les 24 heures se terminent à la dernière ligne FT8 valide du fichier. Comparez les reports, les répétitions et le dernier 73. Un indicatif entre chevrons est reconnu. Un 73 seul ne prouve pas l’inscription au carnet. La lecture reste locale et ne pilote pas le poste.
 
 Avec **Signaler → Créer un ZIP local sans envoi**, vous pouvez examiner le diagnostic avant de le partager. En complément des incidents, il contient jusqu’à 192 codes d’événement sur les trois dernières minutes, sans messages bruts. Le formulaire GitHub s’ouvre séparément. Désarmé, AutoPilot continue de montrer les candidats sans compter ces propositions comme des échecs TX.
 
@@ -216,7 +216,7 @@ Dans **Bilan → Rendement CQ et QSO**, un CQ compte après le passage TX puis R
 
 Dans **Bilan → Simulation**, ouvrez le fichier local ALL.TXT du répertoire des journaux WSJT-X. Pour viser une ancienne session, indiquez une fin UTC au format AAMMJJ_HHMMSS, puis **Rejouer**. Comparez les 120 dernières périodes RX FT8 jusqu’à cette heure avec le TX inscrit au créneau suivant sur le même cadran. Sélectionnez une ligne pour voir les refus. Cochez **Appels directs uniquement** pour écarter les CQ reçus.
 
-**Mes filtres, mes priorités et mon carnet local** applique une copie des réglages actuels, y compris les priorités de session et les cibles de la Chasse DX active. Le contrôle des doublons lit uniquement les QSO locaux antérieurs au créneau simulé, selon vos règles de bande et de date. Décochez cette option pour comparer avec les règles de base.
+**Mes filtres, mes priorités et mon carnet local** applique une copie des réglages actuels, y compris les priorités de session et les cibles de la Chasse DX active. Seuls les QSO locaux antérieurs au créneau simulé comptent comme doublons, selon vos règles de bande et de date. Les recherches sont réutilisées pendant la simulation. Cliquez sur **Rejouer** pour prendre en compte un carnet modifié. Décochez cette option pour comparer avec les règles de base.
 
 Chaque période est indépendante et suppose la station libre. Les réglages et confirmations DXCC sont ceux disponibles au lancement du test. La simulation ne reconstitue pas les anciens spots, les mesures du poste ou le déroulement complet d’un QSO. Elle ne commande pas la radio et ne modifie pas le carnet. Une session déjà armée continue indépendamment.
 

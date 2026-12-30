@@ -204,7 +204,7 @@ If no suitable tone is available, CQ waits. In v1.0.39, two minutes of failed cl
 
 ### Diagnostics and simulation
 
-**Coming soon** · In **Report → Simulation**, check **My FT8 exchanges in order** and open ALL.TXT. The timeline groups up to 240 messages by attempt over the 24 hours ending at the selected time. Compare reports, repeats and the final 73. Callsigns in angle brackets are recognized. A 73 alone does not prove a QSO was logged. Playback stays local and does not control the radio.
+**Coming soon** · In **Report → Simulation**, check **My FT8 exchanges in order** and open ALL.TXT. The timeline groups up to 240 messages by attempt over the 24 hours ending at the selected UTC time, even after a gap in activity. Leave the field blank to end the 24 hours at the last valid FT8 entry in the file. Compare reports, repeats and the final 73. Callsigns in angle brackets are recognized. A 73 alone does not prove a QSO was logged. Playback stays local and does not control the radio.
 
 Choose **Feedback → Create a local ZIP without sending it** to review diagnostics before sharing. Alongside incident captures, the archive includes up to 192 event codes from the last three minutes, without raw messages. The GitHub form opens separately. While disarmed, AutoPilot still shows candidates without counting previews as TX failures.
 
@@ -216,7 +216,7 @@ In **Report → CQ and QSO results**, a CQ counts after WSJT-X reports TX then R
 
 In **Report → Simulation**, open the local ALL.TXT file from the WSJT-X log directory. To review an older session enter a UTC end time in YYMMDD_HHMMSS format and select **Replay**. Compare the last 120 FT8 RX slots up to that time with the TX recorded in the next slot on the same dial. Select a row to inspect rejections. Choose **Direct callers only** to exclude incoming CQs.
 
-**My filters, priorities and local logbook** applies a copy of current settings, including session priorities and active DX Hunt targets. Duplicate checks only read local QSOs logged before the simulated slot, following your band and date rules. Clear this option to compare with basic selection.
+**My filters, priorities and local logbook** applies a copy of current settings, including session priorities and active DX Hunt targets. Only local QSOs logged before the simulated slot count as duplicates, following your band and date rules. Replay reuses lookups within each run. Click **Replay** again to include logbook changes. Clear this option to compare with basic selection.
 
 Each slot is independent and assumes an idle station. Settings and DXCC confirmations reflect the start of the replay. Historical spots, rig readings and full QSO sequences are not reconstructed. Replay sends no radio commands and never writes to the logbook. An armed live session continues independently.
 

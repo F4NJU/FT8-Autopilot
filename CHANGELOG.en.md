@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Simulation.** The 24-hour timeline respects the selected UTC end time even after gaps in activity. ALL.TXT replay reuses timestamps and logbook lookups across decodes while checking each slot separately.
+
 - **Band rotation.** Pending automatic changes are cancelled if the UTC window closes or the destination becomes unavailable. AutoPilot also checks the frequency and PTT when the TX profile is confirmed for Hamlib-controlled rotation.
 
 - **Logbooks.** Each retry keeps its own result even if the previous attempt finishes late. Wavelog catch-up filters repeated selections and recognises FT8 and FT4 despite extra spaces in mode fields.

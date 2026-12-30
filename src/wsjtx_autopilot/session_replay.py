@@ -51,8 +51,15 @@ def _backwards(path):
         yield carry
 
 
+def _utc_end(end: datetime | None) -> datetime | None:
+    if end is None:
+        return None
+    return end.astimezone(timezone.utc) if end.tzinfo else end.replace(tzinfo=timezone.utc)
+
+
 def _read(path: Path, end=None):
     until = (end + timedelta(seconds=29)).strftime("%y%m%d_%H%M%S").encode() if end else None
+    previous_stamp = None
     for line in _backwards(path):
         if until and line[:13] > until:
             continue
@@ -64,7 +71,11 @@ def _read(path: Path, end=None):
         if len(fields[0]) != 13:
             continue
         try:
-            utc = datetime.strptime(fields[0], "%y%m%d_%H%M%S").replace(tzinfo=timezone.utc)
+            # Many decodes share one slot, including across read blocks.
+            # Only cache a successfully parsed timestamp, never a whole row.
+            if fields[0] != previous_stamp:
+                utc = datetime.strptime(fields[0], "%y%m%d_%H%M%S").replace(tzinfo=timezone.utc)
+                previous_stamp = fields[0]
             hz = round(float(fields[1]) * 1e6)
             snr, dt, df = int(fields[4]), float(fields[5]), int(fields[6])
         except (ValueError, OverflowError):
@@ -93,12 +104,14 @@ def exchanges(path: Path, local: str, end=None) -> list[Exchange]:
     if not local:
         return []
     entries, seen = [], set()
-    latest = None
+    end = _utc_end(end)
+    earliest = end - timedelta(hours=24) if end else None
     for utc, hz, side, _, _, df, text in _read(path, end):
         if end and utc > end:
             continue
-        latest = latest or utc
-        if latest - utc > timedelta(hours=24):
+        if earliest is None:
+            earliest = utc - timedelta(hours=24)
+        if utc < earliest:
             break
         if local not in text.upper():
             continue
@@ -183,6 +196,7 @@ class ReplaySelection:
         self.profile = profile
         self.db = db
         self.bands = BandResolver()
+        self._first_logged: dict[tuple[str, ...], str | None] = {}
         cfg = profile.config
         resolver = FallbackDxccResolver(CtyDatResolver(cfg.cty_dat_path)) if cfg.cty_dat_path else PrefixDxccResolver()
         self.scorer = CandidateScorer(deepcopy(profile.preferences), resolver)
@@ -196,12 +210,17 @@ class ReplaySelection:
         if not band:
             return WorkedCheck(None, False)
         history = self.profile.config.exclude_previously_worked_calls
-        query = "SELECT 1 FROM worked_qso WHERE callsign=? AND logged_at_utc<?"
-        args = [normalize_callsign(call), at.isoformat()]
-        if not history:
-            query += " AND qso_date_utc=? AND band=?"
-            args.extend((at.date().isoformat(), band))
-        duplicate = self.db.execute(query + " LIMIT 1", args).fetchone() is not None
+        # Cache the first UTC instant, not the verdict. The same call may
+        # become a duplicate halfway through the replay. Cache misses too.
+        station = normalize_callsign(call)
+        key = (station,) if history else (station, at.date().isoformat(), band)
+        if key not in self._first_logged:
+            query = "SELECT MIN(logged_at_utc) FROM worked_qso WHERE callsign=?"
+            if not history:
+                query += " AND qso_date_utc=? AND band=?"
+            self._first_logged[key] = self.db.execute(query, key).fetchone()[0]
+        first = self._first_logged[key]
+        duplicate = first is not None and first < at.isoformat()
         return WorkedCheck(band, duplicate, "history" if history and duplicate else "today")
 
     def engine(self, sink):
@@ -216,6 +235,7 @@ class ReplaySelection:
 
 
 def simulate(path: Path, local: str, direct_only=False, end=None, profile=None) -> list[Window]:
+    end = _utc_end(end)
     # Hide simulated decisions from live station logs, without muting other threads.
     thread = get_ident()
     def live(record):
