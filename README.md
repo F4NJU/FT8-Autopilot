@@ -170,6 +170,8 @@ Sur PC, **Armer** utilise l’onglet affiché. **Réponses** répond aux CQ admi
 
 **Après un changement de fréquence, de mode ou d’instance WSJT-X**, AutoPilot efface les candidatures et appels en attente de l’ancienne session. Même sur la même bande, il faut un nouveau décodage. Une réponse rapide à une station rare attend aussi la fin de la stabilisation et la confirmation de l’atténuation.
 
+**Mode du décodage.** Un message sans mode reconnu ou d’un autre mode ne déclenche aucune réponse et ne termine pas le QSO. Pour choisir une fréquence audio de CQ, AutoPilot évite aussi les signaux marqués `FT8` en toutes lettres sur les deux parités. Seul le marqueur WSJT-X `~` peut valider une période d’écoute FT8.
+
 **Bande exclue pour ROS élevé.** L’armement sur la fréquence actuelle est refusé, même sans profil automatique. Choisissez une autre bande dans **Départ**. Revenir manuellement sur une bande exclue pendant le trafic désarme AutoPilot. En mode CQ, MIX ou alternance, une lecture CAT disponible doit confirmer la fréquence principale FT8 avant un CQ ou une réponse. Le mode **Réponses** conserve ses fréquences secondaires.
 
 Vérifiez **Mode de départ** avant de confirmer. Changer d’onglet pendant l’attente de la fréquence annule la demande. Après armement, **Mode actif** reste affiché pendant la consultation des autres onglets. Désarmez pour choisir un autre mode. Sur Android, le sélecteur **Trafic** reste indépendant de l’onglet affiché sur le PC.

@@ -170,6 +170,8 @@ On Windows, **Arm** uses the visible tab. **Replies** answers eligible CQs even 
 
 **After a dial, mode or WSJT-X instance change**, AutoPilot clears candidates and queued callers from the previous session. A fresh decode is required even on the same band. A quick reply to a rare station also waits for settling and attenuation confirmation.
 
+**Decode mode.** A message with a missing, unsupported or mismatched mode cannot trigger a reply or finish the QSO. When choosing a CQ audio frequency, AutoPilot also avoids signals labelled `FT8` in full on both even and odd periods. Only the WSJT-X `~` marker can establish an FT8 listening period.
+
 **Band excluded for high SWR.** Arming on the current dial is refused even without automatic profiles. Choose another band under **Start**. Manually returning to an excluded band during operation disarms AutoPilot. In CQ, MIX and alternating modes, an available CAT reader must confirm the primary FT8 dial before a CQ or reply. **Replies** retains its secondary frequencies.
 
 Check **Starting mode** before confirming. Switching tabs while waiting for the dial frequency cancels the request. Once armed, **Active mode** remains visible while you browse other tabs. Disarm before choosing another mode. On Android, the **Traffic** selector remains independent of the tab displayed on the PC.

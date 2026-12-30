@@ -193,7 +193,7 @@ class CqCycle:
             self.tx_seen = True
 
     def listen(self, packet: DecodePacket, now: datetime) -> None:
-        if (not self.status or self.status.mode != "FT8" or packet.mode != "~"
+        if (not self.status or self.status.mode != "FT8" or packet.mode not in {"~", "FT8"}
                 or packet.header.instance_id != self.status.header.instance_id
                 or not packet.is_new or packet.off_air or not 0 <= packet.delta_frequency <= 4000):
             return
@@ -206,7 +206,9 @@ class CqCycle:
         slot = int(stamp - age)
         tone = packet.delta_frequency
         self.heard[tone] = max(slot, self.heard.get(tone, slot))
-        if (slot >= self.listen_since and not self.status.transmitting
+        # A spelled-out FT8 label vetoes a busy tone on both sequences. Only
+        # the WSJT-X FT8 marker can establish a listening period for a new CQ.
+        if (packet.mode == "~" and slot >= self.listen_since and not self.status.transmitting
                 and age <= 20 and not packet.low_confidence):
             self.periods.add(slot)
             seq = self.sequences[(slot // 15) % 2]

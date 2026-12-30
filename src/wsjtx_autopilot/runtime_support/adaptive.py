@@ -328,14 +328,10 @@ class AdaptiveMixin:
         self.last_qso_notice = ""
 
     def _automation_mode(self, decode_mode: str) -> str | None:
+        # A Status describes the receiver, not the origin of a queued Decode.
         if decode_mode in _AUTOMATION_MODES:
             return decode_mode
-        marker_mode = _DECODE_MODE_MARKERS.get(decode_mode)
-        if marker_mode is not None:
-            return marker_mode
-        if self.status.mode in _AUTOMATION_MODES:
-            return self.status.mode
-        return None
+        return _DECODE_MODE_MARKERS.get(decode_mode)
 
     def _status_confirms_reply(self, packet: StatusPacket) -> bool:
         session = self.engine.state.session

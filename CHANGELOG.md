@@ -2,6 +2,8 @@
 
 ## À paraître
 
+- **Réponses et CQ.** Les décodages sans mode reconnu ne prennent plus le mode du poste. Ils ne peuvent plus déclencher une réponse ou terminer un échange. Le choix du TX DF de CQ tient aussi compte des signaux explicitement marqués `FT8`.
+
 - **Carnets sur PC.** AutoPilot écarte les notifications `QSOLogged` incomplètes et les horodatages Qt invalides avant leur enregistrement. Le contact valide suivant reste traité normalement.
 
 - **Hamlib sur PC.** Une fréquence invalide ne peut plus confirmer le poste ou le changement de bande. Une consigne mal formée ou une coupure des mesures de puissance ou d’ALC en cours de trame bloque la hausse audio et la validation du profil. Les réductions de protection restent possibles.

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Replies and CQ.** Decodes with an unrecognized mode no longer inherit the receiver mode, trigger replies or finish an exchange. CQ audio frequency selection also avoids signals explicitly labelled `FT8`.
+
 - **Windows logbooks.** AutoPilot discards incomplete `QSOLogged` notifications and invalid Qt timestamps before recording a contact. The next valid contact is processed normally.
 
 - **Hamlib on Windows.** Invalid frequencies can no longer confirm radio identification or a band change. A malformed power setting or a gap in power or ALC readings during a frame prevents increasing drive and validating the profile. Protective reductions remain available.
