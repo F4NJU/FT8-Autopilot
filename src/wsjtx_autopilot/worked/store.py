@@ -1,8 +1,11 @@
 import sqlite3
-from datetime import date, datetime, timezone
+from collections.abc import Iterable
+from datetime import date, datetime, time, timezone
+from itertools import batched
 from pathlib import Path
 
 SCHEMA_VERSION = 1
+WorkedRow = tuple[date, str, str, str, int, datetime | None, str]
 
 
 def normalize_callsign(callsign: str) -> str:
@@ -49,28 +52,36 @@ class WorkedQsoStore:
         logged_at_utc: datetime,
         source: str,
     ) -> bool:
-        normalized = normalize_callsign(callsign)
-        if not normalized:
-            raise ValueError("callsign must not be empty")
-        logged_at = _as_utc(logged_at_utc).isoformat()
-        cursor = self._connection.execute(
-            """
-            INSERT OR IGNORE INTO worked_qso
-                (qso_date_utc, callsign, band, mode, frequency_hz, logged_at_utc, source)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
-            """,
-            (
-                qso_date_utc.isoformat(),
-                normalized,
-                band,
-                mode.strip().upper(),
-                int(frequency_hz),
-                logged_at,
-                source,
-            ),
-        )
-        self._connection.commit()
-        return cursor.rowcount == 1
+        row = (qso_date_utc, callsign, band, mode, frequency_hz, logged_at_utc, source)
+        return self.record_many([row]) == 1
+
+    def record_many(self, rows: Iterable[WorkedRow]) -> int:
+        """Parse outside the SQLite write lock. Single live contacts still commit immediately."""
+        added = 0
+        for batch in batched(rows, 512):
+            with self._connection as db:
+                for day, call, band, mode, hz, stamp, source in batch:
+                    normalized = normalize_callsign(call)
+                    if not normalized:
+                        raise ValueError("callsign must not be empty")
+                    logged = _as_utc(stamp or datetime.combine(day, time())).isoformat()
+                    key = day.isoformat(), normalized, band
+                    details = mode.strip().upper(), int(hz), logged, source
+                    cursor = db.execute("""
+                        INSERT OR IGNORE INTO worked_qso
+                            (qso_date_utc, callsign, band, mode, frequency_hz, logged_at_utc, source)
+                        VALUES (?, ?, ?, ?, ?, ?, ?)
+                    """, (*key, *details))
+                    if cursor.rowcount:
+                        added += 1
+                    elif stamp is not None:
+                        # A reverse-ordered log can reveal an earlier contact.
+                        # Keep its provenance, without counting another day/call/band.
+                        db.execute("""
+                            UPDATE worked_qso SET mode=?, frequency_hz=?, logged_at_utc=?, source=?
+                            WHERE qso_date_utc=? AND callsign=? AND band=? AND logged_at_utc>?
+                        """, (*details, *key, logged))
+        return added
 
     def keys_for_date(self, qso_date_utc: date) -> set[tuple[str, str]]:
         rows = self._connection.execute(

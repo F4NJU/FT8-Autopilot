@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **ADIF import.** Block reads and batched writes speed up synchronization. Unfinished records and tags inside comments no longer create false duplicates. The daily filter uses the end of a QSO when it crosses midnight UTC.
+
 - **Simulation.** The 24-hour timeline respects the selected UTC end time even after gaps in activity. ALL.TXT replay reuses timestamps and logbook lookups across decodes while checking each slot separately.
 
 - **Band rotation.** Pending automatic changes are cancelled if the UTC window closes or the destination becomes unavailable. AutoPilot also checks the frequency and PTT when the TX profile is confirmed for Hamlib-controlled rotation.

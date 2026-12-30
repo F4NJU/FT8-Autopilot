@@ -299,6 +299,8 @@ Après avoir [configuré Wavelog](#carnets-et-rattrapage), ouvrez **Chasse DX �
 
 Ouvrez **Préférences → Journal et outils → Enregistrement automatique**. Toutes les destinations sont désactivées par défaut. Une fois activées, elles reçoivent les nouveaux QSO enregistrés par WSJT-X sur ce PC avec votre indicatif, **même si AutoPilot est désarmé**. Un décodage, un simple 73 ou un import ADIF ne déclenche aucun envoi.
 
+**Doublons au démarrage.** La synchronisation lit le journal ADIF par blocs. Si WSJT-X écrit encore le dernier contact, AutoPilot attend la prochaine synchronisation pour lire la fiche complète. Pour le filtre quotidien, un QSO terminé après minuit UTC compte le jour de sa fin, comme en direct. Sans heure de fin, AutoPilot utilise le début du contact. Le rattrapage Wavelog conserve la date et l’heure de début pour identifier le QSO.
+
 | Destination | Configuration |
 | --- | --- |
 | Wavelog | URL de l’API v2, jeton et numéro du profil de station |

@@ -9,29 +9,8 @@ from pathlib import Path
 from wsjtx_autopilot.logbooks import record
 from wsjtx_autopilot.wsjtx.models import PacketHeader, QsoLoggedPacket
 
-from .adif import _FIELD
+from .adif import iter_adif_records
 from .bands import BandResolver
-
-_MARK = re.compile(r"<(EOH|EOR)\s*>", re.I)
-
-
-def _records(text):
-    # Respect declared field lengths, including literal tag-like text in comments.
-    pos, fields, invalid = 0, {}, False
-    while (pos := text.find("<", pos)) >= 0:
-        if mark := _MARK.match(text, pos):
-            if mark[1].upper() == "EOR":
-                yield {} if invalid else fields
-            fields, invalid, pos = {}, False, mark.end()
-        elif match := _FIELD.match(text, pos):
-            key = match[1].upper()
-            if key in fields or len(match[2]) > 7:
-                invalid = True
-            size = int(match[2][:7])
-            pos = match.end() + size
-            fields[key] = text[match.end():pos].strip()
-        else:
-            pos += 1
 
 
 def _time(day, clock):
@@ -78,7 +57,7 @@ def read_contacts(path: Path, station: str, since: datetime, until: datetime):
     skipped = 0
     earliest = since.strftime("%Y%m%d")
     station = station.strip().upper()
-    for fields in _records(path.read_text(encoding="utf-8-sig", errors="replace")):
+    for fields in iter_adif_records(path):
         try:
             if fields.get("QSO_DATE") and fields["QSO_DATE"] < earliest:
                 continue

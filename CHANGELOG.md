@@ -2,6 +2,8 @@
 
 ## À paraître
 
+- **Import ADIF.** La lecture par blocs et les écritures groupées accélèrent la synchronisation. Les fiches inachevées et les balises présentes dans les commentaires ne créent plus de faux doublons. Le filtre quotidien tient compte de la fin des QSO à cheval sur minuit UTC.
+
 - **Simulation.** La chronologie de 24 h respecte la fin UTC choisie même après une interruption du trafic. La relecture de ALL.TXT réutilise les horaires communs aux décodages et les recherches de doublons, tout en vérifiant chaque créneau séparément.
 
 - **Rotation.** Une bascule automatique en attente est annulée si le créneau UTC se ferme ou si la destination devient indisponible. AutoPilot contrôle aussi la fréquence et le PTT à la confirmation du profil des rotations pilotées par Hamlib.

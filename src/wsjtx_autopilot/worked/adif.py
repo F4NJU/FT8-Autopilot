@@ -2,14 +2,15 @@ import logging
 import os
 import re
 from dataclasses import dataclass
-from datetime import datetime, time, timezone
+from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
 
 from .bands import BandResolver
 from .store import WorkedQsoStore
 
 LOGGER = logging.getLogger(__name__)
-_EOR = re.compile(r"<EOR\s*>", re.IGNORECASE)
+_BLOCK = 128 * 1024
+_MARK = re.compile(r"<(EOH|EOR)\s*>", re.IGNORECASE)
 _FIELD = re.compile(r"<([A-Z0-9_]+):(\d+)(?::[^>]*)?>", re.IGNORECASE)
 
 
@@ -27,42 +28,34 @@ def import_adif(
     source: str = "WSJTX_ADIF",
 ) -> ImportResult:
     resolver = bands or BandResolver()
-    text = path.read_text(encoding="utf-8", errors="replace")
-    seen = 0
-    added = 0
-    existing = 0
-    for raw_record in _EOR.split(text):
-        fields = _parse_fields(raw_record)
-        if not fields or "CALL" not in fields or "QSO_DATE" not in fields:
-            continue
-        seen += 1
-        try:
-            qso_date = datetime.strptime(fields["QSO_DATE"].strip(), "%Y%m%d").date()
-        except ValueError:
-            LOGGER.warning("[WORKED] skipped ADIF record with invalid QSO_DATE=%r", fields["QSO_DATE"])
-            continue
+    seen = valid = 0
 
-        frequency_hz = _frequency_hz(fields.get("FREQ"))
-        band = resolver.normalize(fields.get("BAND", ""))
-        if band is None and frequency_hz is not None:
-            band = resolver.resolve(frequency_hz)
-        if band is None:
-            LOGGER.warning("[WORKED] skipped ADIF station=%s reason=unknown band", fields["CALL"].strip())
-            continue
+    def rows():
+        nonlocal seen, valid
+        for fields in iter_adif_records(path):
+            if not fields.get("CALL") or not fields.get("QSO_DATE"):
+                continue
+            seen += 1
+            try:
+                day, logged_at = _logged_at(fields)
+                frequency_hz = round(float(fields["FREQ"]) * 1_000_000) if fields.get("FREQ") else 0
+                band = resolver.normalize(fields.get("BAND", ""))
+                if fields.get("FREQ"):
+                    derived = resolver.resolve(frequency_hz)
+                    if not derived or (band and band != derived):
+                        raise ValueError("inconsistent frequency")
+                    band = derived
+                if not band:
+                    raise ValueError("unknown band")
+            except (ValueError, OverflowError):
+                LOGGER.warning("[WORKED] skipped invalid ADIF record number=%d", seen)
+                continue
+            valid += 1
+            mode = fields.get("SUBMODE") or fields.get("MODE", "")
+            yield day, fields["CALL"], band, mode, frequency_hz, logged_at, source
 
-        logged_at = datetime.combine(qso_date, _adif_time(fields.get("TIME_ON") or fields.get("TIME_OFF")), timezone.utc)
-        if store.record(
-            qso_date,
-            fields["CALL"],
-            band,
-            fields.get("SUBMODE") or fields.get("MODE", ""),
-            frequency_hz or 0,
-            logged_at,
-            source,
-        ):
-            added += 1
-        else:
-            existing += 1
+    added = store.record_many(rows())
+    existing = valid - added
     LOGGER.info(
         "[ADIF] source=%s path=%s imported=%d existing=%d records=%d",
         source,
@@ -88,32 +81,62 @@ def detect_wsjtx_log(local_app_data: Path | None = None) -> tuple[Path | None, l
     return (candidates[0] if len(candidates) == 1 else None), candidates
 
 
-def _parse_fields(record: str) -> dict[str, str]:
-    fields: dict[str, str] = {}
-    for match in _FIELD.finditer(record):
-        length = int(match.group(2))
-        value = record[match.end() : match.end() + length]
-        if len(value) == length:
-            fields[match.group(1).upper()] = value
-    return fields
+def iter_adif_records(path: Path):
+    """Only complete records. Text inside a declared field may itself contain tags."""
+    fields, invalid, carry = {}, False, ""
+    with path.open(encoding="utf-8-sig", errors="replace") as stream:
+        while chunk := stream.read(_BLOCK):
+            text, carry, pos = carry + chunk, "", 0
+            while (pos := text.find("<", pos)) >= 0:
+                if mark := _MARK.match(text, pos):
+                    if mark[1].upper() == "EOR":
+                        yield {} if invalid else fields
+                    fields, invalid, pos = {}, False, mark.end()
+                elif match := _FIELD.match(text, pos):
+                    key = match[1].upper()
+                    if key in fields or len(match[2]) > 7:
+                        invalid = True
+                    size = int(match[2][:7])
+                    pos = match.end() + size
+                    value = text[match.end():pos]
+                    if pos > len(text):
+                        # Finish this field before scanning the next block for tags.
+                        value += stream.read(pos - len(text))
+                    fields[key] = value.strip()
+                elif text.find(">", pos) == -1:
+                    # A split tag starts at the last '<'. Bound malformed input.
+                    carry = text[text.rfind("<"):]
+                    if len(carry) > 8192:
+                        carry, invalid = "", True
+                    break
+                else:
+                    pos += 1
 
 
-def _frequency_hz(value: str | None) -> int | None:
-    if value is None:
-        return None
-    try:
-        return round(float(value.strip()) * 1_000_000)
-    except ValueError:
-        return None
+def _day(value: str) -> date:
+    if not re.fullmatch(r"[0-9]{8}", value):
+        raise ValueError("invalid ADIF date")
+    return date.fromisoformat(value)
 
 
-def _adif_time(value: str | None) -> time:
-    if not value:
-        return time()
-    digits = value.strip().split(".", 1)[0]
-    for pattern in ("%H%M%S", "%H%M"):
-        try:
-            return datetime.strptime(digits, pattern).time()
-        except ValueError:
-            pass
-    return time()
+def _clock(value: str) -> time:
+    if not re.fullmatch(r"[0-9]{4}(?:[0-9]{2}(?:\.[0-9]+)?)?", value):
+        raise ValueError("invalid ADIF time")
+    return time.fromisoformat(value)
+
+
+def _logged_at(fields: dict[str, str]) -> tuple[date, datetime | None]:
+    """Use the end of the QSO like QSOLogged, retaining older date-only logs."""
+    day = _day(fields["QSO_DATE"])
+    start = _clock(fields["TIME_ON"]) if fields.get("TIME_ON") else None
+    if not fields.get("TIME_OFF"):
+        return day, datetime.combine(day, start, timezone.utc) if start else None
+    end = _clock(fields["TIME_OFF"])
+    if fields.get("QSO_DATE_OFF"):
+        last = _day(fields["QSO_DATE_OFF"])
+        if last < day or (last == day and start and end < start):
+            raise ValueError("end before start")
+        day = last
+    elif start and end < start:
+        day += timedelta(days=1)
+    return day, datetime.combine(day, end, timezone.utc)
