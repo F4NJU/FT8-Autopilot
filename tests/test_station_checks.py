@@ -38,6 +38,24 @@ def test_radio_probe_only_reads_and_flags_external_report_for_optima(monkeypatch
     assert not log
 
 
+def test_missing_windows_port_is_diagnostic_only(monkeypatch):
+    from serial.tools import list_ports
+
+    radio = SimpleNamespace(port="com6", read_frequency=lambda: None, last_config_error="raw reply")
+    rt = SimpleNamespace(control=SimpleNamespace(armed=False), status=SimpleNamespace(transmitting=False, dial_frequency=14074000),
+                         config=SimpleNamespace(ftx1_hamlib_enabled=True), ftx1_band_drive=SimpleNamespace(cat=radio),
+                         _swr_recovery=None)
+    monkeypatch.setattr(checks, "os", SimpleNamespace(name="nt"))
+    devices = [SimpleNamespace(device="COM3")]
+    monkeypatch.setattr(list_ports, "comports", lambda: devices)
+    result = checks.radio_checks(rt, True)
+    assert result["Hamlib"].value == "COM6" and "Windows" in result["Hamlib"].message
+    devices.append(SimpleNamespace(device="COM6"))
+    result = checks.radio_checks(rt, True)
+    assert "débit" in result["Hamlib"].message and "raw reply" not in repr(result)
+    assert radio.port == "com6"
+
+
 def test_book_probes_only_send_status_or_read_metadata(monkeypatch):
     s = UserSettings(local_callsign="F4NJU", wavelog_api_url="https://example.test/api/v2",
                      wavelog_api_token="wave-key", autolog_wave_profile=20, autolog_qrz_api_key="qrz-key")

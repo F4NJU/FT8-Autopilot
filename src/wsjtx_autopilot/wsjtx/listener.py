@@ -31,6 +31,10 @@ class UdpListener:
         if not deferred:
             self.reopen()
 
+    @property
+    def nonblocking(self) -> bool:
+        return self._timeout == 0
+
     def reopen(self):
         """Keep the transport object shared with the controller, discard queued data."""
         self.close()

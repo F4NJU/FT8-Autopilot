@@ -57,13 +57,20 @@ def _utc_end(end: datetime | None) -> datetime | None:
     return end.astimezone(timezone.utc) if end.tzinfo else end.replace(tzinfo=timezone.utc)
 
 
-def _read(path: Path, end=None):
+def _read(path: Path, end=None, *, local=None):
     until = (end + timedelta(seconds=29)).strftime("%y%m%d_%H%M%S").encode() if end else None
+    needle = local.encode("ascii") if local and local.isascii() else None
+    yielded_stamp = None
     previous_stamp = None
     for line in _backwards(path):
+        if len(line) > 256:
+            continue
         if until and line[:13] > until:
             continue
-        if len(line) > 256:
+        # Always yield the first valid line of a slot, even a non-local one:
+        # it can anchor or close the 24-hour timeline. For the other lines at
+        # that instant, skip full decoding if the station cannot be involved.
+        if needle and line[:13] == yielded_stamp and needle not in line.upper():
             continue
         fields = line.decode("ascii", "replace").split(maxsplit=7)
         if len(fields) != 8 or fields[2] not in ("Rx", "Tx") or fields[3] != "FT8":
@@ -82,6 +89,8 @@ def _read(path: Path, end=None):
             continue
         if not (0 < hz <= 100_000_000_000 and -99 <= snr <= 99 and isfinite(dt) and 0 <= df <= 10000):
             continue
+        if needle:
+            yielded_stamp = fields[0].encode("ascii")
         yield utc, hz, fields[2], snr, dt, df, fields[7].strip()
 
 
@@ -106,7 +115,7 @@ def exchanges(path: Path, local: str, end=None) -> list[Exchange]:
     entries, seen = [], set()
     end = _utc_end(end)
     earliest = end - timedelta(hours=24) if end else None
-    for utc, hz, side, _, _, df, text in _read(path, end):
+    for utc, hz, side, _, _, df, text in _read(path, end, local=local):
         if end and utc > end:
             continue
         if earliest is None:

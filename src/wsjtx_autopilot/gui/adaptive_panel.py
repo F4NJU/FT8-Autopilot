@@ -151,9 +151,10 @@ class AdaptivePanelMixin:
             ):
                 labels["ok"] = "SWR —"
             self.antenna_indicator.setText(t(labels.get(level, "SWR —")))
-            self.antenna_indicator.setProperty("level", level)
-            self.antenna_indicator.style().unpolish(self.antenna_indicator)
-            self.antenna_indicator.style().polish(self.antenna_indicator)
+            if self.antenna_indicator.property("level") != level:
+                self.antenna_indicator.setProperty("level", level)
+                self.antenna_indicator.style().unpolish(self.antenna_indicator)
+                self.antenna_indicator.style().polish(self.antenna_indicator)
         ftx1 = snapshot.get("ftx1")
         if isinstance(ftx1, dict):
             radio_model = str(ftx1.get("radio_model") or "Radio")

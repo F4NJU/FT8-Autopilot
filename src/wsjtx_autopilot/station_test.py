@@ -149,7 +149,12 @@ def verify_station(worker, plan, *, target):
             or rt._display_revision(datetime.now(timezone.utc)) != EXPECTED_REVISION
             or cat.read_ptt() is not False or cat.read_frequency() != s.dial_frequency
             or cat.swr_protection_capability() != "numeric"):
-        raise Refused("CAT / AP1 / RX preflight failed")
+        from .station_checks import unlisted_cat_port
+
+        problem = getattr(cat, "last_config_error", "")
+        if not getattr(cat, "is_ready", False) and (port := unlisted_cat_port(cat)):
+            problem = f"{port} not listed by Windows"
+        raise Refused("CAT / AP1 / RX preflight failed" + (f": {problem}" if problem else ""))
     if target:
         if s.dial_frequency != plan.dial:
             raise Refused(f"expected {plan.dial} Hz, got {s.dial_frequency} Hz")

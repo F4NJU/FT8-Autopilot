@@ -99,3 +99,43 @@ def test_unexpected_error_never_starts_daemon(monkeypatch):
     monkeypatch.setattr(hamlib, "_windows_port_available", lambda _: True)
     assert not hamlib.HamlibFtx1Controller("COM6", 4800, .25, process_factory=factory).start()
     factory.assert_not_called()
+
+
+@pytest.mark.parametrize("reply,reason", [
+    (TimeoutError(), "rig_pathname"), (b"COM5\n", "port mismatch"),
+    (b"COM6\n4800\n", "rig_pathname"), (b"x" * 512 + b"\n", "rig_pathname"),
+])
+def test_unverified_port_stops_before_baud_query(monkeypatch, reply, reason):
+    sock = Mock()
+    sock.recv.side_effect = [reply]
+    monkeypatch.setattr(hamlib.socket, "create_connection", lambda *a, **kw: sock)
+    cat = hamlib.HamlibFtx1Controller("COM6", 4800, .25)
+    assert not cat.start() and reason in cat.last_config_error
+    sock.sendall.assert_called_once_with(b"\\get_conf rig_pathname\n")
+    sock.close.assert_called_once()
+
+
+def test_config_query_has_one_deadline_for_all_fragments(monkeypatch):
+    controller = hamlib.HamlibFtx1Controller("COM6", 4800, .25)
+    clock = [0.]
+    monkeypatch.setattr(hamlib, "time", Mock(monotonic=lambda: clock[0]))
+    sock = Mock()
+
+    def receive(_):
+        clock[0] += .15
+        return b"C"
+
+    sock.recv.side_effect = receive
+    assert not controller._existing_daemon_matches(sock)
+    assert sock.recv.call_count == 2
+    assert sock.settimeout.call_args.args[0] == pytest.approx(.1)
+
+
+@pytest.mark.parametrize("speed,reason", [(b"9600\n", "baud mismatch"), (b"bad\n", "serial_speed"), (b"4800\n", "")])
+def test_config_distinguishes_invalid_and_wrong_speed(speed, reason):
+    sock = Mock()
+    sock.recv.side_effect = [b"rig_path", b"name=COM6\r\n", speed]
+    cat = hamlib.HamlibFtx1Controller("COM6", 4800, .25)
+    assert cat._existing_daemon_matches(sock) is (not reason)
+    assert reason in cat.last_config_error
+    sock.settimeout.assert_called_with(.25)

@@ -82,7 +82,7 @@ class AdaptiveMixin:
                 "quiet_elapsed_seconds": min(quiet_threshold, quiet_elapsed),
                 "quiet_threshold_seconds": quiet_threshold,
                 "quiet_remaining_seconds": max(0.0, quiet_threshold - quiet_elapsed),
-                "exhausted": self.opportunities.exhausted(observed_at),
+                "exhausted": opportunities["heard"] >= 2 and not opportunities["available"],
             }
         )
         destination, rotation = self.rotation_status(observed_at)

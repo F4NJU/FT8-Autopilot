@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from wsjtx_autopilot.engine.band_activity import BandActivityTracker
 from wsjtx_autopilot.engine.band_policy import (
@@ -15,6 +15,33 @@ LOCAL_GRID = "JN18AA"
 def test_local_daylight_uses_station_locator() -> None:
     assert is_local_daylight(DAY, LOCAL_GRID)
     assert not is_local_daylight(NIGHT, LOCAL_GRID)
+
+
+def test_polar_day_and_night_change_with_date_and_hemisphere():
+    winter = DAY.replace(month=12)
+    for hour in (0, 12, 23):
+        assert is_local_daylight(DAY.replace(hour=hour), "JR08")
+        assert not is_local_daylight(winter.replace(hour=hour), "JR08")
+        assert not is_local_daylight(DAY.replace(hour=hour), "JA01")
+        assert is_local_daylight(winter.replace(hour=hour), "JA01")
+    assert not is_local_daylight(DAY.replace(hour=6), "")
+    assert is_local_daylight(DAY.replace(hour=7), "")
+
+
+def test_activity_refresh_clock_rollback_and_inclusive_boundary():
+    tracker = BandActivityTracker(10)
+    tracker.note("20m", "F1ABC", DAY)
+    tracker.note("20M", "f1abc", DAY + timedelta(seconds=8))
+    tracker.note("20m", "F2ABC", DAY - timedelta(seconds=3))
+    tracker.note("15m", "F2ABC", DAY)
+    assert tracker.counts(DAY + timedelta(seconds=7)) == {"20m": 2, "15m": 1}
+    assert tracker.counts(DAY + timedelta(seconds=7, microseconds=1)) == {"20m": 1, "15m": 1}
+    assert tracker.counts(DAY + timedelta(seconds=18)) == {"20m": 1}
+    tracker.reset("20M")
+    assert not tracker.counts(DAY)
+    tracker.note("15m", "F2ABC", DAY)
+    tracker.reset()
+    assert not tracker.counts(DAY)
 
 
 def test_unfavorable_day_bands_are_moved_to_probe_round() -> None:

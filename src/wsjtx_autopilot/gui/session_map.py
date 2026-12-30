@@ -1,13 +1,13 @@
 from __future__ import annotations
 
 import json
-from collections import defaultdict
+from collections import Counter
 from datetime import timezone
 from functools import lru_cache
 from pathlib import Path
 
 from PySide6.QtCore import QPointF, QRectF, Qt
-from PySide6.QtGui import QColor, QPainter, QPainterPath, QPaintEvent, QPen, QPolygonF
+from PySide6.QtGui import QColor, QPainter, QPainterPath, QPaintEvent, QPen, QPolygonF, QTransform
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QDialog,
@@ -54,7 +54,6 @@ def fit_world_viewport(bounds: QRectF) -> QRectF:
 _WORLD_MAP_PATH = Path(__file__).with_name("assets") / "naturalearth-110m-countries.geojson"
 
 
-@lru_cache(maxsize=1)
 def _world_geometries() -> tuple[tuple[tuple[tuple[tuple[float, float], ...], ...], ...], ...]:
     """Load the bundled, public-domain Natural Earth 1:110m land contours.
 
@@ -80,27 +79,23 @@ def _world_geometries() -> tuple[tuple[tuple[tuple[tuple[float, float], ...], ..
     return tuple(geometries)
 
 
-def _projected_land_path(viewport) -> QPainterPath:
-    """Create a correct country-outline path for the widget viewport."""
+@lru_cache(maxsize=1)
+def _world_land_path() -> QPainterPath:
+    """Keep immutable contours in map coordinates, independent of the window size."""
 
     path = QPainterPath()
     path.setFillRule(Qt.FillRule.OddEvenFill)
     for polygon in _world_geometries():
         for ring in polygon:
-            path.addPolygon(
-                QPolygonF(
-                    [
-                        QPointF(
-                            viewport.left()
-                            + project_equirectangular(latitude, longitude, viewport.width(), viewport.height()).x(),
-                            viewport.top()
-                            + project_equirectangular(latitude, longitude, viewport.width(), viewport.height()).y(),
-                        )
-                        for longitude, latitude in ring
-                    ]
-                )
-            )
+            path.addPolygon(QPolygonF([QPointF(longitude + 180, 90 - latitude) for longitude, latitude in ring]))
     return path
+
+
+def _projected_land_path(viewport: QRectF) -> QPainterPath:
+    transform = QTransform()
+    transform.translate(viewport.left(), viewport.top())
+    transform.scale(viewport.width() / 360, viewport.height() / 180)
+    return transform.map(_world_land_path())
 
 
 class SessionMapWidget(QWidget):
@@ -108,12 +103,23 @@ class SessionMapWidget(QWidget):
         super().__init__(parent)
         self._local_grid = ""
         self._points: tuple[SessionQsoMapPoint, ...] = ()
+        self._locations: Counter[tuple[float, float]] = Counter()
         self.setMinimumSize(520, 270)
 
-    def set_snapshot(self, local_grid: str, points: tuple[SessionQsoMapPoint, ...]) -> None:
+    def set_snapshot(self, local_grid: str, points: tuple[SessionQsoMapPoint, ...]) -> int:
+        """Return the number of unchanged leading contacts shared with the table."""
         self._local_grid = local_grid.strip().upper()
+        retained = len(self._points)
+        if points[:retained] != self._points:
+            retained = 0
+            self._locations.clear()
+        for point in points[retained:]:
+            location = grid_to_location(point.grid)
+            if location is not None:
+                self._locations[(location.latitude, location.longitude)] += 1
         self._points = points
         self.update()
+        return retained
 
     def paintEvent(self, event: QPaintEvent) -> None:
         del event
@@ -135,20 +141,15 @@ class SessionMapWidget(QWidget):
         painter.setBrush(QColor("#253c52"))
         painter.drawPath(_projected_land_path(viewport))
 
-        locations: dict[tuple[float, float], list[SessionQsoMapPoint]] = defaultdict(list)
-        for point in self._points:
-            location = grid_to_location(point.grid)
-            if location is not None:
-                locations[(location.latitude, location.longitude)].append(point)
-        for (latitude, longitude), grouped in locations.items():
+        for (latitude, longitude), count in self._locations.items():
             projected = project_equirectangular(latitude, longitude, viewport.width(), viewport.height())
             center = QPointF(viewport.left() + projected.x(), viewport.top() + projected.y())
             painter.setPen(QPen(QColor("#e2ffa3"), 1.5))
             painter.setBrush(QColor("#ccf866"))
             painter.drawEllipse(center, 4.5, 4.5)
-            if len(grouped) > 1:
+            if count > 1:
                 painter.setPen(QColor("#ebffbd"))
-                painter.drawText(center + QPointF(6, -5), str(len(grouped)))
+                painter.drawText(center + QPointF(6, -5), str(count))
 
         local = grid_to_location(self._local_grid)
         if local is not None:
@@ -205,19 +206,23 @@ class SessionQsoMapDialog(QDialog):
         self.set_snapshot(self.map_widget._local_grid, self.map_widget._points)
 
     def set_snapshot(self, local_grid: str, points: tuple[SessionQsoMapPoint, ...]) -> None:
-        locatable = tuple(point for point in points if grid_to_location(point.grid) is not None)
-        missing = len(points) - len(locatable)
+        retained = self.map_widget.set_snapshot(local_grid, points)
+        locatable = self.map_widget._locations.total()
+        missing = len(points) - locatable
         local = grid_to_location(local_grid)
         station_text = local.grid if local is not None else self.language("locator en attente de WSJT-X")
         suffix = self.language("  ·  {} sans locator", missing) if missing else ""
         self.summary.setText(self.language(
-            "Station : {}\nSession : {} QSO journalisé(s) · {} placé(s){}", station_text, len(points), len(locatable), suffix
+            "Station : {}\nSession : {} QSO journalisé(s) · {} placé(s){}", station_text, len(points), locatable, suffix
         ))
-        self.map_widget.set_snapshot(local_grid, points)
-        self.table.setRowCount(0)
-        for point in reversed(points):
-            row = self.table.rowCount()
-            self.table.insertRow(row)
+        # Newest first. Keep existing items and the operator's selected QSO.
+        if not retained:
+            self.table.setRowCount(0)
+        added = points[retained:]
+        if not added:
+            return
+        self.table.model().insertRows(0, len(added))
+        for row, point in enumerate(reversed(added)):
             utc = point.logged_at.astimezone(timezone.utc).strftime("%H:%M") if point.logged_at.tzinfo else point.logged_at.strftime("%H:%M")
             for column, value in enumerate((utc, point.callsign, point.grid or "—", point.band)):
                 self.table.setItem(row, column, QTableWidgetItem(value))

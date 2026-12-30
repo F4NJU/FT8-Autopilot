@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
 from .engine.location import distance_and_bearing, grid_to_location
-from .logbooks import record
+from .logbooks import contact_key
 from .worked.bands import BandResolver
 from .worked.contacts import read_contacts
 
@@ -49,15 +49,18 @@ class StationHistory:
                 station TEXT, id TEXT PRIMARY KEY, session TEXT, utc TEXT, call TEXT,
                 band TEXT, mode TEXT, country TEXT, km INTEGER);
             CREATE INDEX IF NOT EXISTS contact_time ON contacts(station,utc);
+            CREATE INDEX IF NOT EXISTS contact_session ON contacts(station,session,utc);
             CREATE TABLE IF NOT EXISTS replies(
                 station TEXT, session TEXT, utc TEXT, band TEXT, mode TEXT, call TEXT, success INTEGER DEFAULT 0);
             CREATE INDEX IF NOT EXISTS reply_time ON replies(station,utc);
+            CREATE INDEX IF NOT EXISTS reply_session ON replies(station,session);
             CREATE TABLE IF NOT EXISTS cq_calls(
                 station TEXT, session TEXT, utc TEXT, band TEXT, answered INTEGER DEFAULT 0,
                 PRIMARY KEY(station,session,utc,band));
             CREATE TABLE IF NOT EXISTS reception(
                 station TEXT, session TEXT, utc TEXT, band TEXT, mode TEXT, heard INTEGER,
                 PRIMARY KEY(station,session,utc,band,mode));
+            CREATE INDEX IF NOT EXISTS reception_time ON reception(station,utc);
         """)
         if "abandoned" not in {row[1] for row in self.db.execute("PRAGMA table_info(replies)")}:
             with self.db:
@@ -82,17 +85,24 @@ class StationHistory:
     def seed(self, path, now):
         if not path.is_file():
             return
-        contacts, _ = read_contacts(path, self.station, now - timedelta(days=90), now)
+        contacts, _ = read_contacts(path, self.station, now - timedelta(days=90), now, history_only=True)
+        if not contacts:
+            return
+        # Reopening the same log should not resolve DXCC and distance again for
+        # contacts already in history. Keep INSERT OR IGNORE for concurrent writes.
+        existing = {key for (key,) in self.db.execute(
+            "SELECT id FROM contacts WHERE station=? AND utc BETWEEN ? AND ?",
+            (self.station, stamp(contacts[-1].packet.time_on), stamp(contacts[0].packet.time_on)))}
         self.cache_key = None
         with self.db:
             self.db.executemany("INSERT OR IGNORE INTO contacts VALUES(?,?,?,?,?,?,?,?,?)",
-                                (self._row(c.key, c.packet, c.band, "") for c in contacts))
+                                (self._row(c.key, c.packet, c.band, "") for c in contacts if c.key not in existing))
 
     def logged(self, packet):
         if packet.mode.upper() not in ("FT8", "FT4"):
             return
         try:
-            key, _ = record(packet, self.station)
+            key = contact_key(packet, self.station)
         except ValueError:
             return
         with self.db:
@@ -179,25 +189,35 @@ class StationHistory:
             return
         start = stamp(now - timedelta(days=30))[:10]
         recent = stamp(now - timedelta(days=7))
-        params = (self.station, start, current, current[11:13], mode)
-        where = " WHERE station=? AND utc>=? AND utc<=? AND substr(utc,12,2)=? AND mode=? GROUP BY band"
+        # Seek only the matching UTC hour each day through the station/time
+        # indexes. Reception times stop at minutes, other rows include seconds.
+        first_day = datetime.fromisoformat(start).date()
+        last_day = datetime.fromisoformat(current).date()
+        count_days = (last_day - first_day).days + 1
+        bounds = []
+        for offset in range(count_days):
+            hour = (first_day + timedelta(days=offset)).isoformat() + current[10:13]
+            bounds.extend((hour, min(current, hour + ":59:59")))
+        hours = "WITH hours(lo,hi) AS (VALUES " + ",".join(["(?,?)"] * count_days) + ") "
+        where = " WHERE station=? AND mode=? AND utc BETWEEN lo AND hi GROUP BY band"
         contacts = dict(self.db.execute(
-            "SELECT band,sum(CASE WHEN utc>=? THEN 1.0 ELSE 0.35 END) FROM contacts" + where, (recent, *params)))
+            hours + "SELECT band,sum(CASE WHEN utc>=? THEN 1.0 ELSE 0.35 END) FROM hours CROSS JOIN contacts" + where,
+            (*bounds, recent, self.station, mode)))
         # Compare activity per listening minute, including silent minutes.
         # Weighted sums avoid giving an isolated burst the weight of an entire hour.
         samples = self.db.execute(
-            "SELECT band,sum(CASE WHEN utc>=? THEN 1.0 ELSE 0.35 END),"
-            "sum(heard * CASE WHEN utc>=? THEN 1.0 ELSE 0.35 END),count(*),sum(heard) FROM reception" + where,
-            (recent, recent, *params))
+            hours + "SELECT band,sum(CASE WHEN utc>=? THEN 1.0 ELSE 0.35 END),"
+            "sum(heard * CASE WHEN utc>=? THEN 1.0 ELSE 0.35 END),count(*),sum(heard) FROM hours CROSS JOIN reception" + where,
+            (*bounds, recent, recent, self.station, mode))
         minutes, heard, self.observations = {}, {}, {}
         for band, duration, stations, count, total in samples:
             minutes[band] = duration
             heard[band] = stations / (duration + 3)
             self.observations[band] = (count, round(total / count, 1))
         replies = self.db.execute(
-            "SELECT band,sum(CASE WHEN utc>=? THEN 1.0 ELSE 0.35 END),"
-            "sum(success * CASE WHEN utc>=? THEN 1.0 ELSE 0.35 END) FROM replies" + where,
-            (recent, recent, *params))
+            hours + "SELECT band,sum(CASE WHEN utc>=? THEN 1.0 ELSE 0.35 END),"
+            "sum(success * CASE WHEN utc>=? THEN 1.0 ELSE 0.35 END) FROM hours CROSS JOIN replies" + where,
+            (*bounds, recent, recent, self.station, mode))
         # Shrink small samples towards a neutral 1 in 4. A single win cannot dominate.
         rates = {b: (wins - 0.25 * tries) / (tries + 4) for b, tries, wins in replies}
         self.weights = {
@@ -257,11 +277,13 @@ class StationHistory:
                 band_dx[band] = max(band_dx[band], km)
         mode_attempts, mode_wins = Counter(), Counter()
         hourly_attempts, hourly_wins = Counter(), Counter()
-        for band, mode, hour, count, wins in self.db.execute(
-                "SELECT band,mode,substr(utc,12,2),count(*),sum(success) FROM replies"
+        lost = Counter()
+        for band, mode, hour, count, wins, abandoned in self.db.execute(
+                "SELECT band,mode,substr(utc,12,2),count(*),sum(success),sum(abandoned) FROM replies"
                 + where + " GROUP BY band,mode,substr(utc,12,2)", params):
             attempts[band] += count
             completed[band] += wins
+            lost[band] += abandoned or 0
             mode_attempts[mode] += count
             mode_wins[mode] += wins
             hourly_attempts[hour] += count
@@ -274,7 +296,6 @@ class StationHistory:
                    for b in sorted(bands.keys() | attempts.keys(), key=lambda b: (-bands[b], b))]
         cq = {band: (n, answered) for band, n, answered in self.db.execute(
             "SELECT band,count(*),sum(answered) FROM cq_calls" + where + " GROUP BY band", params)}
-        lost = dict(self.db.execute("SELECT band,sum(abandoned) FROM replies" + where + " GROUP BY band", params))
         yields = [(b, *cq.get(b, (0, 0)), completed[b], lost.get(b, 0)) for b in sorted(cq.keys() | attempts.keys())]
         return Report(sum(bands.values()), sum(attempts.values()), sum(completed.values()), longest, by_band,
                       countries.most_common(), sorted(hours.items()),

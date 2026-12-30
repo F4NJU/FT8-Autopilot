@@ -108,6 +108,8 @@ class BandOpportunityTracker:
         self.heard: dict[str, datetime] = {}
         self.worked: set[str] = set()
         self.unavailable_until: dict[str, datetime] = {}
+        self._oldest_seen: datetime | None = None
+        self._first_retry: datetime | None = None
 
     def reset(self, band: str | None, mode: str | None, now: datetime) -> None:
         self.band = band
@@ -117,6 +119,7 @@ class BandOpportunityTracker:
         self.heard.clear()
         self.worked.clear()
         self.unavailable_until.clear()
+        self._oldest_seen = self._first_retry = None
 
     def ensure_context(self, band: str | None, mode: str | None, now: datetime) -> None:
         if self.started_at is None or band != self.band or mode != self.mode:
@@ -129,6 +132,8 @@ class BandOpportunityTracker:
         station = callsign.upper()
         self._prune(now)
         self.heard[station] = now
+        if self._oldest_seen is None or now < self._oldest_seen:
+            self._oldest_seen = now
         if worked:
             self.worked.add(station)
         elif station not in self.worked and not self.is_unavailable(station, now):
@@ -139,7 +144,10 @@ class BandOpportunityTracker:
 
     def mark_unavailable(self, callsign: str, now: datetime, seconds: float) -> None:
         station = callsign.upper()
-        self.unavailable_until[station] = now + timedelta(seconds=max(0.0, seconds))
+        until = now + timedelta(seconds=max(0.0, seconds))
+        self.unavailable_until[station] = until
+        if self._first_retry is None or until < self._first_retry:
+            self._first_retry = until
 
     def exhausted(self, now: datetime) -> bool:
         self._prune(now)
@@ -154,21 +162,23 @@ class BandOpportunityTracker:
 
     def snapshot(self, now: datetime) -> dict[str, object]:
         self._prune(now)
-        available = [
-            station for station in self.heard
-            if station not in self.worked and not self.is_unavailable(station, now)
-        ]
+        # Expired retry deadlines have already been pruned. Keep heard order.
+        available = [s for s in self.heard if s not in self.worked and s not in self.unavailable_until]
         return {
             "heard": len(self.heard),
-            "worked": sum(station in self.worked for station in self.heard),
-            "unreachable": sum(self.is_unavailable(station, now) for station in self.heard),
+            "worked": len(self.worked & self.heard.keys()),
+            "unreachable": len(self.unavailable_until.keys() & self.heard.keys()),
             "available": available,
             "last_viable_at": self.last_viable_at.isoformat() if self.last_viable_at else None,
         }
 
     def _prune(self, now: datetime) -> None:
         cutoff = now - self.observation
-        self.heard = {station: seen for station, seen in self.heard.items() if seen >= cutoff}
-        self.unavailable_until = {
-            station: until for station, until in self.unavailable_until.items() if until > now
-        }
+        if self._oldest_seen is not None and self._oldest_seen < cutoff:
+            self.heard = {station: seen for station, seen in self.heard.items() if seen >= cutoff}
+            self._oldest_seen = min(self.heard.values(), default=None)
+        if self._first_retry is not None and self._first_retry <= now:
+            self.unavailable_until = {
+                station: until for station, until in self.unavailable_until.items() if until > now
+            }
+            self._first_retry = min(self.unavailable_until.values(), default=None)

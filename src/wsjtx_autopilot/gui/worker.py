@@ -36,6 +36,8 @@ from .viewmodels import ActivityRow, SessionQsoMapPoint, StatusView
 
 LOGGER = logging.getLogger(__name__)
 CONNECTION_TIMEOUT_SECONDS = 45
+DECODE_BATCH_SIZE = 16
+DECODE_BATCH_SECONDS = 0.008
 
 
 class BackendWorker(QObject):
@@ -340,6 +342,8 @@ class BackendWorker(QObject):
     @Slot(bool)
     def stop_after_contact(self, enabled: bool) -> None:
         if self._runtime is not None:
+            # Reconcile a checkable button even if the request was refused.
+            self._last_adaptive_view = None
             self._runtime.request_stop_after_qso(enabled)
 
     @Slot()
@@ -555,6 +559,8 @@ class BackendWorker(QObject):
         self.hunt_changed.emit(False, "")
 
     def _init_links(self):
+        self._last_qso_view = None
+        self._last_adaptive_view = None
         self._last_poll_at = None
         self._retry_udp_at = None
         self._next_probe = None
@@ -674,8 +680,18 @@ class BackendWorker(QObject):
 
     @Slot()
     def _poll(self) -> None:
+        # Drain a short run of fresh decodes in order. Never read ahead of a
+        # status/ack/log, or delay Qt slots indefinitely under sustained load.
+        deadline = time.monotonic() + DECODE_BATCH_SECONDS
+        for index in range(DECODE_BATCH_SIZE):
+            if not self._poll_one(continuation=index > 0):
+                break
+            if time.monotonic() >= deadline or getattr(self._listener, "nonblocking", False) is not True:
+                break
+
+    def _poll_one(self, *, continuation: bool) -> bool:
         if self._listener is None or self._runtime is None:
-            return
+            return False
         now = datetime.now(timezone.utc)
         try:
             self._check_phone_lease()
@@ -684,11 +700,11 @@ class BackendWorker(QObject):
                     and not 0 <= (now - previous).total_seconds() <= 10):
                 self._next_probe = None
                 self._recover_udp(now)
-                return
+                return False
             if self._retry_udp_at:
                 if now >= self._retry_udp_at:
                     self._recover_udp(now)
-                return
+                return False
             # Expire the old session before running timers or handling the first
             # datagram after a long pause (including a Windows sleep/resume).
             if self._last_packet_at is not None and (now - self._last_packet_at).total_seconds() > CONNECTION_TIMEOUT_SECONDS:
@@ -696,7 +712,7 @@ class BackendWorker(QObject):
             try:
                 # The nonblocking GUI socket can have hundreds of old decodes
                 # ahead of the requested Status. Bound each batch for timers.
-                for _ in range(64):
+                for _ in range(1 if continuation else 64):
                     received = self._listener.receive()
                     if not received or not isinstance(received.packet, DecodePacket) or received.packet.is_new:
                         break
@@ -704,11 +720,14 @@ class BackendWorker(QObject):
                     received = None
             except OSError:
                 self._recover_udp(now)
-                return
+                return False
             control = self._runtime.control
+            was_armed = getattr(control, "armed", False)
             if (received is not None and isinstance(control, WsjtxUdpControl)
                     and not control.accepts_endpoint(received.packet.header.instance_id, received.endpoint)):
                 received = None
+            if continuation and received is None:
+                return False  # no synthetic idle tick at the end of a burst
             if (self._connected and not self._recovering
                     and not (received and isinstance(received.packet, StatusPacket)
                              and (received.packet.transmitting or received.packet.tx_enabled))):
@@ -724,7 +743,7 @@ class BackendWorker(QObject):
             self.mobile.poll(received.packet if received else None)
         except Exception as exc:
             self._handle_runtime_exception(exc)
-            return
+            return False
         try:
             if self._connected:
                 if not self._runtime._qso_in_progress():
@@ -734,6 +753,9 @@ class BackendWorker(QObject):
         except Exception as exc:
             LOGGER.exception("[GUI] presentation_exception; control state unchanged")
             self.error.emit(str(exc))
+            return False
+        return (received is not None and isinstance(received.packet, DecodePacket)
+                and was_armed == getattr(control, "armed", False))
 
     def _handle_runtime_exception(self, exc: Exception) -> None:
         if self._runtime is None:
@@ -801,7 +823,7 @@ class BackendWorker(QObject):
             location_detail = self._runtime.working_location_detail(session.remote_callsign, remote_metadata)
             if location_detail:
                 remote_detail = f"{remote_detail} / {location_detail}"
-        self.qso_changed.emit(
+        qso_view = (
             session.state.name,
             session.remote_callsign or "-",
             remote_detail,
@@ -812,11 +834,24 @@ class BackendWorker(QObject):
             self._runtime.config.max_remote_cq_during_attempt,
             self._runtime.last_qso_notice,
         )
+        if qso_view != self._last_qso_view:
+            self._last_qso_view = qso_view
+            self.qso_changed.emit(*qso_view)
         self._publish_discord_presence(session.remote_callsign)
         snapshot = self._runtime.adaptive_snapshot()
         if self.mobile.result:
             snapshot = dict(snapshot, mobile_radio=dict(self.mobile.result))
-        self.adaptive_changed.emit(snapshot)
+        # Compare on the panel's clock granularity. Send the original snapshot
+        # unchanged, including every new meter reading and protection state.
+        opportunities = snapshot.get("opportunities", {})
+        view = dict(snapshot, opportunities={
+            **opportunities,
+            "quiet_elapsed_seconds": int(opportunities.get("quiet_elapsed_seconds", 0)),
+            "quiet_remaining_seconds": int(opportunities.get("quiet_remaining_seconds", 0)),
+        })
+        if view != self._last_adaptive_view:
+            self._last_adaptive_view = view
+            self.adaptive_changed.emit(snapshot)
         diagnostics = self._runtime.session_diagnostic_snapshot()
         if diagnostics != self._last_diagnostics:
             self._last_diagnostics = diagnostics
@@ -1047,6 +1082,7 @@ class BackendWorker(QObject):
             self.status_changed.emit(StatusView.from_status(self._runtime.status))
             self.armed_changed.emit(False)
         if connected != self._connected:
+            self._last_qso_view = self._last_adaptive_view = None
             self._connected = connected
             self.connection_changed.emit(connected)
 

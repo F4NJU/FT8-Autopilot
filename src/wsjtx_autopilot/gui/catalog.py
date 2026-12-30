@@ -933,6 +933,8 @@ ENGLISH = {
     "Contrôle radio désactivé": "Radio control disabled",
     "Désarmer et attendre la réception": "Disarm and wait for RX",
     "Fréquence illisible": "Cannot read frequency",
+    "Port CAT absent de la liste Windows · {}": "CAT port missing from the Windows list · {}",
+    "Port CAT ou débit non confirmé par Hamlib": "Hamlib could not confirm the CAT port or baud rate",
     "Non vérifié": "Not checked",
     "État de l’accordeur illisible": "Cannot read tuner state",
     "Activé": "On",

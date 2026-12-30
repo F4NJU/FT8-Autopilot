@@ -218,6 +218,8 @@ class HamlibMetersMixin:
             self._tx_dial, readings, self._tx_ptt, self.last_hamlib_requested_power_watts,
             max(0.32, self.config.ftx1_alc_maximum),
         )
+        LOGGER.info("[HAMLIB] TX measurements %s ATT=%s→%s", self.last_tx_diagnosis.details,
+                    self._tx_initial_att, self.current_tx_audio_attenuation)
         self.last_tx_zero_watts = len(readings) >= 3 and all(power == 0 for power, _ in readings)
         if not self.config.ftx1_alc_control_enabled or not getattr(self.control, "armed", False):
             return

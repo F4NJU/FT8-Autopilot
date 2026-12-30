@@ -51,6 +51,11 @@ def diagnose_tx(dial, readings, ptt, requested, ceiling):
     goal = f"{target:g}" if target is not None else "—"
     alc = f"{max(levels):.2f}" if levels else "—"
     details = f"{dial / 1e6:.6f} MHz · PTT {state} · PO {po}/{goal} W · ALC max. {alc}"
+    # Compare robust edges only on a continuous series. A final zero when PTT
+    # drops is normal and must not suggest a power loss. Display only.
+    active_count = len(readings) - int(bool(readings) and readings[-1][0] == 0)
+    if active and False not in ptt and len(valid) == active_count >= 9 and max(levels) <= 1:
+        details += f" · {median(positive[:3]):.1f} → {median(positive[-3:]):.1f} W"
     if len(readings) >= 3 and all(p == 0 for p, _ in readings):
         if off:
             return TxDiagnosis("0 W · WSJT-X en TX, PTT lu inactif · {}", details, True)

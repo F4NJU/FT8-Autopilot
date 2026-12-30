@@ -2,6 +2,7 @@ import logging
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
+from itertools import chain
 
 from wsjtx_autopilot.config import AppConfig
 from wsjtx_autopilot.worked.bands import BandResolver
@@ -36,7 +37,6 @@ LOGGER = logging.getLogger(__name__)
 class CandidateWindow:
     period_key: tuple[object, ...]
     last_decode_at: datetime
-    provisional: Candidate | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -67,6 +67,8 @@ class DecisionEngine:
         self._candidates: dict[str, Candidate] = {}
         self._seen: dict[str, datetime] = {}
         self._cooldowns: dict[str, StationCooldown] = {}
+        self._oldest_decode: datetime | None = None
+        self._next_cooldown: datetime | None = None
         self._pending_actions: dict[str, DecodeEvent] = {}
         self.pending_direct_calls = PendingDirectCallQueue(config.pending_direct_ttl_seconds)
         self._pending_candidate_stations: set[str] = set()
@@ -190,7 +192,7 @@ class DecisionEngine:
             LOGGER.info("[ENGINE] candidate refused reason=duplicate text=%s", event.parsed.raw)
             self._emit(EngineEventKind.CANDIDATE_REFUSED, event.parsed.sender, "duplicate decode")
             return None
-        self._seen[identity] = now
+        self._remember_decode(identity, event, now)
 
         qso_active = self.state.session.state is not QsoState.IDLE
         if qso_active and message.kind not in {MessageKind.CQ, MessageKind.QRZ} and not (
@@ -355,6 +357,13 @@ class DecisionEngine:
         )
         current = self._candidates.get(candidate.station)
         if current is None or candidate.score > current.score:
+            # Provisional rankings only explain a CQ preempted by a direct call.
+            # The actual decision always ranks the whole viable pool at closure.
+            previous = None
+            if (direct_to_local and not promoting_pending and self._candidate_window is not None
+                    and LOGGER.isEnabledFor(logging.INFO)
+                    and any(item.kind is CandidateKind.CQ for item in self._candidates.values())):
+                previous = self._provisional()
             self._candidates[candidate.station] = candidate
             if promoting_pending:
                 age = self._promoting_pending.age_seconds(now) if self._promoting_pending is not None else 0.0
@@ -401,8 +410,14 @@ class DecisionEngine:
                 "DIRECT" if candidate.kind is CandidateKind.DIRECT_CALLER else "CQ",
                 candidate.station,
             )
-            if not promoting_pending:
-                self._update_provisional(candidate)
+            if previous is not None and previous.kind is CandidateKind.CQ:
+                provisional = self._provisional()
+                if provisional.kind is CandidateKind.DIRECT_CALLER and provisional.station != previous.station:
+                    LOGGER.info(
+                        "[ENGINE] candidate preempted old=%s type=CQ new=%s type=DIRECT_CALL",
+                        previous.station,
+                        provisional.station,
+                    )
             if direct_to_local:
                 LOGGER.info("[DIRECT] candidate accepted station=%s", candidate.station)
             return candidate
@@ -471,7 +486,6 @@ class DecisionEngine:
             message.addressee,
         )
         self._emit(EngineEventKind.CANDIDATE_REFUSED, station, f"working {message.addressee}", candidate)
-        self._update_provisional_after_withdrawal()
         return True
 
     def decide(
@@ -495,10 +509,11 @@ class DecisionEngine:
             self._rescan_queued_candidates(now, context_frequency, context_mode)
         if promote_pending_direct:
             self._promote_pending_direct_calls(now)
+        max_age = timedelta(seconds=self.config.stale_decode_seconds)
         viable = [
             candidate
             for candidate in self._candidates.values()
-            if now - candidate.event.observed_at <= timedelta(seconds=self.config.stale_decode_seconds)
+            if now - candidate.event.observed_at <= max_age
             and (not direct_only or candidate.kind is CandidateKind.DIRECT_CALLER)
         ]
         if not viable:
@@ -828,7 +843,7 @@ class DecisionEngine:
         identity = self._event_identity(event)
         if identity in self._seen:
             return "ignored"
-        self._seen[identity] = now
+        self._remember_decode(identity, event, now)
         period_key = (
             event.original.instance_id,
             event.original.decode_time,
@@ -860,19 +875,29 @@ class DecisionEngine:
         cooldown = self._cooldowns.get(station.upper())
         return cooldown if cooldown is not None and cooldown.until > now else None
 
+    def _remember_decode(self, identity: str, event: DecodeEvent, now: datetime) -> None:
+        self._seen[identity] = now
+        # A promoted or delayed candidate may expire before its duplicate marker.
+        earliest = min(event.observed_at, now)
+        if self._oldest_decode is None or earliest < self._oldest_decode:
+            self._oldest_decode = earliest
+
     def _prune(self, now: datetime) -> None:
+        # Lower bounds can become conservative after a removal or refresh.
+        # Rebuild only when an expiry is possible, not for each decode in a batch.
         cutoff = now - timedelta(seconds=self.config.stale_decode_seconds)
-        self._seen = {identity: seen_at for identity, seen_at in self._seen.items() if seen_at >= cutoff}
-        self._cooldowns = {
-            station: cooldown
-            for station, cooldown in self._cooldowns.items()
-            if cooldown.until > now
-        }
-        self._candidates = {
-            call: candidate
-            for call, candidate in self._candidates.items()
-            if candidate.event.observed_at >= cutoff
-        }
+        if self._oldest_decode is not None and self._oldest_decode < cutoff:
+            self._seen = {identity: seen_at for identity, seen_at in self._seen.items() if seen_at >= cutoff}
+            self._candidates = {
+                call: candidate
+                for call, candidate in self._candidates.items()
+                if candidate.event.observed_at >= cutoff
+            }
+            observed = (item.event.observed_at for item in self._candidates.values())
+            self._oldest_decode = min(chain(self._seen.values(), observed), default=None)
+        if self._cooldowns and (self._next_cooldown is None or self._next_cooldown <= now):
+            self._cooldowns = {call: cd for call, cd in self._cooldowns.items() if cd.until > now}
+            self._next_cooldown = min((cd.until for cd in self._cooldowns.values()), default=None)
         for entry in self.pending_direct_calls.prune(now):
             self._emit(EngineEventKind.PENDING_DIRECT_REMOVED, entry.station, "TTL_EXPIRED")
 
@@ -1016,41 +1041,11 @@ class DecisionEngine:
         self.pending_direct_calls.require_refresh(station)
         LOGGER.info("[DIRECT] WAITING_DIRECT_REFRESH station=%s reason=%s", station, reason)
 
-    def _update_provisional(self, candidate: Candidate) -> None:
-        window = self._candidate_window
-        if window is None:
-            return
-        previous = window.provisional
+    def _provisional(self) -> Candidate:
+        """Rank the current non-empty pool for the preemption diagnostic."""
         forced = [item for item in self._candidates.values()
                   if (item.kind is CandidateKind.DIRECT_CALLER if self.dx.running else item.force_priority)]
-        pool = forced or list(self._candidates.values())
-        provisional = max(pool, key=self._selection_key)
-        window.provisional = provisional
-        if (
-            previous is not None
-            and previous.station != provisional.station
-            and previous.kind is CandidateKind.CQ
-            and provisional.kind is CandidateKind.DIRECT_CALLER
-        ):
-            LOGGER.info(
-                "[ENGINE] candidate preempted old=%s type=CQ new=%s type=DIRECT_CALL",
-                previous.station,
-                provisional.station,
-            )
-
-    def _update_provisional_after_withdrawal(self) -> None:
-        """Keep the candidate-window diagnostic aligned after a withdrawal."""
-        window = self._candidate_window
-        if window is None:
-            return
-        candidates = list(self._candidates.values())
-        if not candidates:
-            window.provisional = None
-            return
-        forced = [item for item in candidates
-                  if (item.kind is CandidateKind.DIRECT_CALLER if self.dx.running else item.force_priority)]
-        pool = forced or candidates
-        window.provisional = max(pool, key=self._selection_key)
+        return max(forced or self._candidates.values(), key=self._selection_key)
 
     @staticmethod
     def _log_direct_rejected(station: str, blocker: str) -> None:
@@ -1121,6 +1116,8 @@ class DecisionEngine:
     ) -> StationCooldown:
         cooldown = StationCooldown(now + timedelta(seconds=seconds), kind, reason, passive)
         self._cooldowns[station.upper()] = cooldown
+        if self._next_cooldown is None or cooldown.until < self._next_cooldown:
+            self._next_cooldown = cooldown.until
         return cooldown
 
     @staticmethod

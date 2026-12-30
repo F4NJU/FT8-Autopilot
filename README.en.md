@@ -12,6 +12,8 @@ The bundled engine is an unofficial fork of WSJT-X Improved PLUS. [Download the 
 
 ## Quick overview
 
+**Windows performance · coming soon** · AutoPilot processes decodes in small batches to reduce delays on busy bands. The map and rare station table retain contacts already on screen.
+
 **Coming to Windows** · Click a decode to see how AutoPilot handled it. F12 requests an immediate stop. A watchdog trip during TX pauses calls. On the FTX-1, AutoPilot can remember a more conservative starting level after an ALC peak. After tuning, stale SWR readings can no longer rule out a band. The manual SWR test now logs even the first rejected reading. FTX-1 Optima power readings are corrected for Hamlib 4.7.0 through 4.7.2.
 
 **v1.0.41 · FT8 traffic** · Set CQ timing and QSO repeat limits. A countdown shows the earliest possible CQ slot.
@@ -37,6 +39,8 @@ In FT8, you can select a starting band from the main window. Stay on that band, 
 > **AutoPilot starts disarmed.** Once armed, it can initiate multiple transmissions in succession. You remain responsible for your transmissions and for complying with local regulations. An online spot alone never triggers a call.
 
 ## Quick start
+
+**After a contact** · In **Last TX**, an arrow between two power readings shows how output changed during the transmission. The number after the slash is the requested power.
 
 **Coming soon** · To interrupt operation, use **Disarm** or press **F12** with AutoPilot in the foreground, including in the arming dialog. Check that the radio returns to receive and keep a physical cutoff within reach. To finish the exchange normally, use **Stop after this QSO**. Leave the WSJT-X TX watchdog enabled.
 
@@ -105,6 +109,8 @@ Automatic replies still require a local decode. **Automatic CQ** is a separate o
 
 ### Reading the main window
 
+**Coming soon** · The map keeps the selected row when a new QSO arrives. In the rare station list, another spot for a station already worked on that band preserves the contact’s UTC time. The audio frequency plot removes decodes after about 30 seconds.
+
 The top panel shows the frequency, band, mode, UTC time and RX/TX state. The band next to the mode is the one WSJT-X reports. **Start** shows the selection for the next time you arm AutoPilot. The **ⓘ** button opens the installed version’s release notes, credits, licenses and source links. The **DF** graph plots the last 30 seconds of decodes by audio frequency. Bar height represents the signal-to-noise ratio.
 
 **AP1 indicator (v1.0.38).** The top panel shows the revision reported by the running WSJT-X instance. Hover over the orange exclamation mark to compare the reported and expected revisions. The warning does not change radio control or interrupt a QSO. **About** identifies the bundled companion.
@@ -144,6 +150,8 @@ In **Preferences → Replies**, set the receive threshold, blocklist, geographic
 **Stopping.** When armed, the starting band selector gives way to **Stop after this QSO**. AutoPilot finishes the current exchange, including the final transmission, then disarms even if the attempt fails. While waiting it accepts no new QSO and suspends normal rotation. If idle, it disarms immediately. **Cancel stop** resumes normal operation. **Disarm** remains available throughout.
 
 ### Selection, waiting callers and reports
+
+**Coming soon** · Windows processes up to 16 packets per pass and checks the 8 ms budget after each new decode. A change in arming state or a status message ends the batch. Packets stay in arrival order. Final selection uses the priorities in effect when the window closes. The CQ audio frequency search keeps its clearance thresholds and distinguishes both periods.
 
 Under **Preferences → Replies**, choose **Normal score**, **Strongest signal** (highest SNR) or **Farthest first**. Direct callers marked as priority, temporary targets and DX ranking come first. The regular score breaks ties.
 
@@ -207,6 +215,8 @@ If no suitable tone is available, CQ waits. In v1.0.39, two minutes of failed cl
 **Five-minute diagnostics.** The panel counts CQs for which WSJT-X reported both TX and a return to RX on the current band. It displays the latest slot outcome. Hover over the summary to see counts by reason and estimated clear ranges between 500 and 2,500 Hz. Decode end is measured in milliseconds relative to the FT8 slot boundary. A positive value means decoding finished late. A dash means no measurement is available. TX status does not measure radiated power. In v1.0.39, the PC and phone show the minimum listening time remaining, the next possible slot, the nearest signal to the TX DF and the best clearance per parity. For example, **40/90 Hz** means 40 Hz available with 90 Hz required. New activity or a safety check may still prevent TX.
 
 ### Diagnostics and simulation
+
+**Coming soon** · Session reports and band rotation query only the relevant parts of local history. The indexes use a little more disk space. At startup, AutoPilot skips distance calculations for known contacts and avoids rebuilding ADIF records for reports. Valid hours range from 00 to 23. For midnight, use `000000` with the new date.
 
 **Coming soon** · In **Report → Simulation**, check **My FT8 exchanges in order** and open ALL.TXT. The timeline groups up to 240 messages by attempt over the 24 hours ending at the selected UTC time, even after a gap in activity. Leave the field blank to end the 24 hours at the last valid FT8 entry in the file. Compare reports, repeats and the final 73. Callsigns in angle brackets are recognized. A 73 alone does not prove a QSO was logged. Playback stays local and does not control the radio.
 
@@ -323,6 +333,8 @@ Avoid sending the same QSO to a logbook from multiple programs, particularly Wav
 
 ### Radio and protection
 
+**Last TX · coming soon** · For example, `PO 41.0/65 W · ALC max. 0.27 · 42.8 → 39.2 W` means a median output of 41 W with 65 W requested. The arrow compares the medians of the first and last three usable readings. It requires at least nine uninterrupted valid power/ALC pairs, with PTT observed on and no conflicting PTT reading. A final zero at release is ignored. This comparison is for diagnostics only. The `[HAMLIB] TX measurements` log entry also shows starting and ending attenuation.
+
 The anonymous ZIP reports separate counts for PTT release timeouts, command rejections and transport errors. The `ptt_rx_after_failed_command` counter shows how many failed commands were followed by a confirmed PTT-off reading.
 
 - **FTX-1 PTT release.** AutoPilot sends the stop request to WSJT-X AP1 and then to the radio. For a recognized FTX-1, it allows up to 100 ms of extra time for the stop acknowledgement, giving 350 ms at the default setting. Split replies share the same deadline. AutoPilot checks PTT independently of the acknowledgement. The log separates acknowledgement time (`ack_wait_ms`) from verification time (`readback_ms`).
@@ -392,6 +404,7 @@ If arming fails, follow the message about the mode, PTT, SWR, CAT, dial or TX pr
 
 | Symptom | What to check first |
 | --- | --- |
+| CAT port missing from the Windows list | Check radio power, the USB data cable and the selected port. Run **Station diagnostics** again in receive with AutoPilot disarmed. If the port is listed, compare the configured baud rate with the radio setting. |
 | **AP1 not detected** or no decodes | Check the WSJT-X instance, address and UDP port in the [quick start](#quick-start). |
 | **!** next to AP1 | Finish any QSO and disarm AutoPilot. In v1.0.39, select **Use bundled version**. Close WSJT-X in RX, restart AutoPilot and wait for **AP1-CQ1-R1** in green. |
 | Stations visible but no replies | Check both WSJT-X checkboxes, the armed state, filters and recent **Decisions**. |

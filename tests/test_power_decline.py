@@ -5,9 +5,22 @@ import pytest
 from test_alc_recovery import Station, restored_station
 from test_ftx1 import ENDPOINT, heartbeat, status
 
+from wsjtx_autopilot.tx_diagnostics import diagnose_tx
+
 
 def falling_frame():
     return [(43 - .2 * i, .234375 if i < 10 else .265625, 1.0) for i in range(21)]
+
+
+def test_edge_medians_ignore_isolated_peak_and_release_zero():
+    samples = [(power, alc) for power, alc, _ in falling_frame()] + [(0, 0)]
+    samples[0] = (60, .2)
+    diagnosis = diagnose_tx(14074000, samples, [True] * 3, 65, .32)
+    assert "42.8 → 39.2 W" in diagnosis.details
+    assert diagnosis.warning and "sous la consigne" in diagnosis.message
+    for broken in (samples[:8], [*samples[:6], (0, 0), *samples[7:]], [*samples[:6], (None, .1), *samples[7:]]):
+        assert "→" not in diagnose_tx(14074000, broken, [True], 65, .32).details
+    assert "→" not in diagnose_tx(14074000, samples, [True, False], 65, .32).details
 
 
 @pytest.mark.parametrize("target", [64.999, 65.0])

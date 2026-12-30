@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from bisect import bisect_left
 from dataclasses import dataclass, field
 from datetime import datetime
 from itertools import pairwise
@@ -16,11 +17,8 @@ _HISTORY_SECONDS = 120
 
 def audio_channel(occupied: set[int], current: int, search: bool, *, keep: bool = False) -> int | None:
     """Choose a tone with clearance from recent FT8 decodes."""
-    def clearance(tone: int) -> int:
-        return min((abs(tone - other) for other in occupied), default=3000)
-
     minimum = _MIN_SEARCH_HZ if search and keep else _PREFERRED_HZ
-    if 500 <= current <= 2500 and clearance(current) >= minimum:
+    if 500 <= current <= 2500 and all(abs(current - tone) >= minimum for tone in occupied):
         return current
     if not search:
         return None
@@ -30,17 +28,32 @@ def audio_channel(occupied: set[int], current: int, search: bool, *, keep: bool 
 
 def best_channel(occupied: set[int]) -> tuple[int, int]:
     """Report the actual maximum even when it fails the minimum clearance."""
-    def clearance(tone: int) -> int:
-        return min((abs(tone - other) for other in occupied), default=3000)
+    if not occupied:
+        return 3000, 500
+    tones = sorted(occupied)
+
+    def clearance(edge: int) -> int:
+        index = bisect_left(tones, edge)
+        if not index:
+            return tones[0] - edge
+        if index == len(tones):
+            return edge - tones[-1]
+        return min(edge - tones[index - 1], tones[index] - edge)
 
     # A maximum lies at a passband edge or halfway between adjacent decodes.
-    # Include out-of-band tones when evaluating either edge.
-    choices = [(clearance(edge), edge) for edge in (500, 2500)]
-    for left, right in pairwise(sorted(occupied)):
+    # Keep the first equally central choice, including the lower edge on a tie.
+    gap, best = clearance(500), 500
+    upper_gap = clearance(2500)
+    if upper_gap > gap:
+        gap, best = upper_gap, 2500
+    for left, right in pairwise(tones):
         middle = (left + right) // 2
-        if 500 <= middle <= 2500:
-            choices.append((middle - left, middle))
-    return max(choices, key=lambda item: (item[0], -abs(1500 - item[1])))
+        if middle > 2500:
+            break
+        distance = middle - left
+        if middle >= 500 and (distance > gap or (distance == gap and abs(1500 - middle) < abs(1500 - best))):
+            gap, best = distance, middle
+    return gap, best
 
 
 def audio_gaps(tones: set[int], minimum: int) -> list[tuple[int, int]]:
@@ -88,6 +101,7 @@ class CqCycle:
     listen_seconds: int = 60
     initial_until: float = 0
     resume_at: int = 0
+    _pruned_bounds: tuple[int, int] | None = field(default=None, init=False, repr=False, compare=False)
 
     @classmethod
     def from_config(cls, config):
@@ -126,7 +140,13 @@ class CqCycle:
         stamp = now.timestamp()
         outcomes = [reason for slot, reason in self.outcomes.items() if 0 <= stamp - slot < 300]
         even, odd = self.occupancy(stamp)
-        tones = (odd if self.next_at % 30 else even) if search else even | odd
+        margins = tuple(best_channel(seq)[0] if seq else None for seq in (even, odd))
+        if search:
+            parity = 1 if self.next_at % 30 else 0
+            tones, margin = (even, odd)[parity], margins[parity]
+        else:
+            tones = even | odd
+            margin = best_channel(tones)[0] if tones else None
         gaps = audio_gaps(tones, _MIN_SEARCH_HZ if search else _PREFERRED_HZ)
         current = self.status.tx_df if self.status else None
         nearest = min(tones, key=lambda tone: abs(tone - current)) if tones and current is not None else None
@@ -143,8 +163,7 @@ class CqCycle:
         earliest = max(ready, self.next_at, boundary + (15 if stamp - boundary >= 0.8 else 0))
         opportunity = earliest + (self.next_at - earliest) % (60 if alternate else 30)
         return dict(outcomes=outcomes, gaps=gaps, decode_ms=self.decode_end_ms,
-                    margin=best_channel(tones)[0] if tones else None,
-                    margins=tuple(best_channel(seq)[0] if seq else None for seq in (even, odd)),
+                    margin=margin, margins=margins,
                     current=current, nearest=nearest, minimum=_MIN_SEARCH_HZ if search else _PREFERRED_HZ,
                     listen=ceil(max(0, ready - stamp)), opportunity=ceil(max(0, opportunity - stamp)))
 
@@ -161,6 +180,7 @@ class CqCycle:
         self.last_tx_slot = 0
         self.decode_end_ms = self.decode_start = None
         self.heard.clear()
+        self._pruned_bounds = None
         for seq in self.sequences:
             seq.clear()
         self.clear_block()
@@ -216,7 +236,10 @@ class CqCycle:
         else:
             for seq in self.sequences:
                 seq[tone] = max(slot, seq.get(tone, slot))
-        self.prune(stamp)
+        # All timestamps are integral slots. An accepted decode is already
+        # inside these bounds, so a burst needs only one full history scan.
+        if self._pruned_bounds != (self._cutoff(stamp), int(stamp)):
+            self.prune(stamp)
 
     def prune(self, stamp: float) -> None:
         # Retain one extra RX period at parity changeover, never the entire pause.
@@ -225,6 +248,7 @@ class CqCycle:
                                for seq in self.sequences)
         self.heard = {tone: seen for tone, seen in self.heard.items() if cutoff <= seen <= stamp}
         self.periods = {start for start in self.periods if cutoff <= start <= stamp}
+        self._pruned_bounds = cutoff, int(stamp)
 
     def channel(self, stamp: float, search: bool, *, alternate: bool = False) -> int | None:
         self.prune(stamp)

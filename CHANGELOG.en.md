@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Busy bands on Windows.** New decodes are handled in small batches, ranking takes place at window close and CQ audio gap selection is faster. Protections and priorities remain active.
+- **Interface.** Fewer duplicate updates, preserved map selection and retained UTC contact times when another spot arrives.
+- **Reports and rotation.** Faster ADIF history loading, ALL.TXT timeline and band activity calculations. ADIF hours of 24 are rejected. Fixed polar day and night in the propagation filter.
+- **Station.** Diagnostics distinguish an unlisted Windows CAT port from a failed Hamlib check. Configuration reads have a bounded timeout even with fragmented replies. **Last TX** compares the beginning and end of usable transmissions without changing audio drive.
+
 - **Power regulation.** A whole-watt setting truncated by 1 mW in Hamlib can no longer bypass a previous overload limit. Tested in simulation with a 65 W setting and output falling from 43 to 39 W.
 
 - **External ATU-100.** The warning now explains that enabling this option can trigger a transmission. The five-second timer starts with the carrier request. Late confirmations and replies from another port can no longer resume traffic. The option remains off by default.

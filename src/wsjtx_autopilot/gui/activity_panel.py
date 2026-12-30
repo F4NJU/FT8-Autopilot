@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import logging
-from datetime import datetime
+from collections import Counter
+from datetime import datetime, timezone
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QAction, QColor
@@ -48,6 +49,8 @@ class ActivityPanelMixin:
         self.activity.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.activity.verticalHeader().hide()
         activity_header = self.activity.horizontalHeader()
+        # Let Qt measure the visible rows only when prepending each decode.
+        activity_header.setResizeContentsPrecision(0)
         self.activity.horizontalHeaderItem(3).setTextAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
         activity_header.setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
         activity_header.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
@@ -137,6 +140,7 @@ class ActivityPanelMixin:
         rare_header.setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
         rare_header.setSectionResizeMode(3, QHeaderView.ResizeMode.ResizeToContents)
         self._rare_worked_rows: dict[tuple[str, str], int] = {}
+        self._rare_counts: Counter[str] = Counter()
         # Candidate events remain handled in the background for status messages,
         # so replacing the visual panel cannot affect radio-control behavior.
         self.pending_direct_label = QLabel()
@@ -253,53 +257,43 @@ class ActivityPanelMixin:
                 for call, reason in snapshot.get("refusals", ())[:3]]
 
     def _add_rare_station_worked(self, callsign: str, band: str) -> None:
-        key = (callsign.upper(), band.lower())
-        row = self._rare_worked_rows.get(key)
-        if row is None:
-            row = self.rare_worked.rowCount()
-            self.rare_worked.insertRow(row)
-            self._rare_worked_rows[key] = row
-        for column, value in enumerate((datetime.now().strftime("%H:%M"), callsign.upper(), band, "TRAVAILLÉ")):
-            self._set_rare_cell(row, column, value)
-        self._update_rare_summary()
+        self._update_rare_station(callsign, band, "TRAVAILLÉ", datetime.now(timezone.utc))
 
     def _add_rare_mqtt_spot(self, spot) -> None:
-        callsign = str(getattr(spot, "callsign", "")).strip().upper()
-        band = str(getattr(spot, "band", "")).strip().lower()
-        observed_at = getattr(spot, "observed_at", None)
-        if not callsign or not band:
-            return
-        key = (callsign, band)
-        row = self._rare_worked_rows.get(key)
-        if row is None:
-            row = self.rare_worked.rowCount()
-            self.rare_worked.insertRow(row)
-            self._rare_worked_rows[key] = row
-        timestamp = observed_at.strftime("%H:%M") if isinstance(observed_at, datetime) else datetime.now().strftime("%H:%M")
-        state = self.rare_worked.item(row, 3)
-        status = "TRAVAILLÉ" if state is not None and state.data(Qt.ItemDataRole.UserRole) == "TRAVAILLÉ" else "VU MQTT"
-        for column, value in enumerate((timestamp, callsign, band, status)):
-            self._set_rare_cell(row, column, value)
-        self._update_rare_summary()
+        self._record_rare_spot(spot, "VU MQTT")
 
     def _add_unconfirmed_dxcc_mqtt_spot(self, spot) -> None:
         """Show one accepted DXCC discovery without exposing the raw MQTT firehose."""
-        callsign = str(getattr(spot, "callsign", "")).strip().upper()
-        band = str(getattr(spot, "band", "")).strip().lower()
+        self._record_rare_spot(spot, "DXCC MQTT")
+
+    def _record_rare_spot(self, spot, status: str) -> None:
+        callsign = str(getattr(spot, "callsign", "")).strip()
+        band = str(getattr(spot, "band", "")).strip()
         observed_at = getattr(spot, "observed_at", None)
-        if not callsign or not band:
-            return
-        key = (callsign, band)
+        if callsign and band:
+            when = observed_at if isinstance(observed_at, datetime) else datetime.now(timezone.utc)
+            self._update_rare_station(callsign, band, status, when)
+
+    def _update_rare_station(self, callsign: str, band: str, status: str, when: datetime) -> None:
+        key = (callsign.upper(), band.lower())
+        timestamp = (when.astimezone(timezone.utc) if when.tzinfo else when).strftime("%H:%M")
         row = self._rare_worked_rows.get(key)
         if row is None:
             row = self.rare_worked.rowCount()
             self.rare_worked.insertRow(row)
             self._rare_worked_rows[key] = row
-        timestamp = observed_at.strftime("%H:%M") if isinstance(observed_at, datetime) else datetime.now().strftime("%H:%M")
-        state = self.rare_worked.item(row, 3)
-        status = "TRAVAILLÉ" if state is not None and state.data(Qt.ItemDataRole.UserRole) == "TRAVAILLÉ" else "DXCC MQTT"
-        for column, value in enumerate((timestamp, callsign, band, status)):
-            self._set_rare_cell(row, column, value)
+            for column, value in enumerate((timestamp, *key)):
+                self._set_rare_cell(row, column, value)
+        else:
+            previous = self.rare_worked.item(row, 3).data(Qt.ItemDataRole.UserRole)
+            if previous == "TRAVAILLÉ" and status != previous:
+                return  # Keep the contact time when the station is spotted again.
+            self.rare_worked.item(row, 0).setText(timestamp)
+            if previous == status:
+                return
+            self._rare_counts[previous] -= 1
+        self._rare_counts[status] += 1
+        self._set_rare_cell(row, 3, status)
         self._update_rare_summary()
 
     def _set_rare_cell(self, row: int, column: int, value: str) -> None:
@@ -315,25 +309,10 @@ class ActivityPanelMixin:
         self.rare_worked.setItem(row, column, item)
 
     def _update_rare_summary(self) -> None:
-        seen = self.rare_worked.rowCount()
-        rare_seen = sum(
-            1
-            for row in range(seen)
-            if (item := self.rare_worked.item(row, 3)) is not None and item.data(Qt.ItemDataRole.UserRole) == "VU MQTT"
-        )
-        dxcc_seen = sum(
-            1
-            for row in range(seen)
-            if (item := self.rare_worked.item(row, 3)) is not None and item.data(Qt.ItemDataRole.UserRole) == "DXCC MQTT"
-        )
-        worked = sum(
-            1
-            for row in range(seen)
-            if (item := self.rare_worked.item(row, 3)) is not None and item.data(Qt.ItemDataRole.UserRole) == "TRAVAILLÉ"
-        )
-        self.rare_worked_summary.setText(
-            self.language("MQTT  {} rares  ·  {} DXCC à confirmer  ·  {} QSO", rare_seen, dxcc_seen, worked)
-        )
+        self.rare_worked_summary.setText(self.language(
+            "MQTT  {} rares  ·  {} DXCC à confirmer  ·  {} QSO",
+            self._rare_counts["VU MQTT"], self._rare_counts["DXCC MQTT"], self._rare_counts["TRAVAILLÉ"],
+        ))
 
     def _show_decode_reason(self, item: QTableWidgetItem) -> None:
         self.statusBar().showMessage(item.toolTip(), 8000)
@@ -483,9 +462,10 @@ class ActivityPanelMixin:
             self.arm_button.setToolTip(self.language("Interrompre la mesure ROS Android"))
             self.start_band.setEnabled(False)
             self.cq_panel.set_locked(True)
-        self.arm_button.setProperty("armed", armed or measuring)
-        self.arm_button.style().unpolish(self.arm_button)
-        self.arm_button.style().polish(self.arm_button)
+        if self.arm_button.property("armed") != (armed or measuring):
+            self.arm_button.setProperty("armed", armed or measuring)
+            self.arm_button.style().unpolish(self.arm_button)
+            self.arm_button.style().polish(self.arm_button)
         self._update_swr_reset_button()
         LOGGER.info("[GUI] ARM state update armed=%s", armed)
         LOGGER.info("[GUI] control state backend_armed=%s ui_armed=%s", armed, self._armed)
@@ -516,8 +496,9 @@ class ActivityPanelMixin:
         self.frequency.setText(status.frequency)
         self.mode.setText(status.mode)
         self._display_tx_state(status.tx_state)
-        self._local_grid = status.local_grid
-        self._refresh_session_qso_map()
+        if self._local_grid != status.local_grid:
+            self._local_grid = status.local_grid
+            self._refresh_session_qso_map()
         self._dial_known = status.dial_known
         if self._start_wait.isActive() and (self._dial_known or status.tx_state != "RX"):
             self._cancel_start_wait()

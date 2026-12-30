@@ -12,6 +12,8 @@ Le moteur intégré est un fork non officiel de WSJT-X Improved PLUS. [Télécha
 
 ## Présentation rapide
 
+**Fluidité sur PC · à paraître** · AutoPilot traite les décodages par petits groupes pour réduire l’attente sur les bandes chargées. La carte et le tableau des stations rares conservent les contacts déjà affichés.
+
 **À paraître sur PC** · Un clic sur un décodage explique la décision prise. F12 demande l’arrêt immédiat du trafic. Une alerte de durée TX en émission suspend les nouveaux appels. Sur FTX-1, AutoPilot peut mémoriser un départ plus prudent après un pic d’ALC. Après accord, une mesure de ROS trop ancienne ne suffit plus à écarter une bande. Le journal conserve même le premier relevé rejeté du test ROS manuel. Le wattmètre du FTX-1 Optima bénéficie d’une correction pour Hamlib 4.7.0 à 4.7.2.
 
 **v1.0.41 · Trafic FT8** · Réglez la cadence de vos CQ et les répétitions d’un QSO. Un compte à rebours indique le prochain créneau possible.
@@ -37,6 +39,8 @@ En FT8, choisissez la bande de départ dès l’écran principal. Vous pouvez en
 > **AutoPilot démarre désarmé.** Une fois armé, il peut enchaîner plusieurs émissions. Vous restez responsable des émissions et du respect de la réglementation. Un spot Internet seul ne déclenche jamais d’appel.
 
 ## Guide rapide
+
+**Après un QSO** · Dans **Dernier TX**, une flèche entre deux puissances indique comment la sortie a évolué pendant la trame. La consigne figure après la barre oblique.
 
 **À paraître** · Pour interrompre le trafic, utilisez **Désarmer** ou **F12** avec AutoPilot au premier plan, même dans la confirmation d’armement. Vérifiez le retour en réception sur le poste et gardez une coupure physique à portée de main. Pour finir normalement l’échange, choisissez **Arrêter après ce QSO**. Laissez le watchdog TX de WSJT-X actif.
 
@@ -105,6 +109,8 @@ Les réponses automatiques nécessitent toujours un décodage local. Le **CQ aut
 
 ### Lire la console
 
+**À paraître** · La carte garde la ligne sélectionnée quand un QSO s’ajoute. Dans les stations rares, un nouveau spot de la même station sur la même bande conserve l’heure UTC du contact déjà réalisé. Le graphique des fréquences audio retire les décodages après environ 30 secondes.
+
 Le bandeau indique la fréquence, la bande, le mode, l’heure UTC et l’état RX/TX. La bande affichée près du mode est celle signalée par WSJT-X. **Départ** indique le choix pour le prochain armement. Le bouton **ⓘ** donne accès aux nouveautés de la version installée, aux crédits, aux licences et aux sources. Le graphique **DF** place les décodages des 30 dernières secondes selon leur fréquence audio. La hauteur des barres indique le rapport signal/bruit.
 
 **Voyant AP1 (v1.0.38).** Le bandeau affiche la révision annoncée par l’instance WSJT-X connectée. Survolez le point d’exclamation orange pour comparer la révision reçue à celle attendue. Cet avertissement ne change pas les commandes radio et n’interrompt pas un QSO. **À propos** identifie le compagnon fourni avec l’application.
@@ -144,6 +150,8 @@ Dans **Préférences → Réponses**, réglez le seuil de réception, la liste n
 **Arrêt en fin de contact.** Une fois le logiciel armé, **Arrêter après ce QSO** remplace le sélecteur de départ. AutoPilot termine l’échange et la dernière émission, puis se désarme, même en cas d’échec de la tentative. Entre-temps, il suspend la rotation normale et n’engage aucun autre QSO. Sans contact en cours, il se désarme immédiatement. **Annuler l’arrêt** permet de poursuivre le trafic. **Désarmer** reste accessible à tout instant.
 
 ### Sélection, file d’attente et reports
+
+**À paraître** · Le PC lit jusqu’à 16 paquets par passage. Après chaque nouveau décodage, il vérifie si le budget de 8 ms est atteint. Un changement d’armement ou un message d’état termine le groupe. Les paquets gardent leur ordre d’arrivée. La sélection définitive tient compte des priorités à la fermeture de la fenêtre. La recherche d’une fréquence audio libre en CQ conserve les marges et distingue les deux périodes.
 
 Dans **Préférences → Réponses → Appels directs, signal et zones**, choisissez **Score habituel**, **Meilleur signal** (SNR le plus élevé) ou **Plus loin**. Les appels directs déclarés prioritaires, la priorité temporaire et le classement DX restent devant ce choix. Le score départage les égalités.
 
@@ -207,6 +215,8 @@ Si aucun emplacement ne convient, le CQ attend. En v1.0.39, après deux minutes 
 **Diagnostic sur cinq minutes.** Le panneau compte les CQ dont WSJT-X a signalé le passage en émission puis le retour en réception sur la bande en cours. Il indique le dernier motif d’attente. Survolez le bilan pour voir le détail par motif et les plages estimées entre 500 et 2 500 Hz. La fin du décodage est mesurée par rapport à la limite du créneau FT8, en millisecondes. Une valeur positive indique une fin tardive. Un tiret indique une mesure indisponible. Le statut TX ne mesure pas la puissance rayonnée. En v1.0.39, le PC et le téléphone indiquent le temps minimal d’écoute restant, le prochain créneau envisagé, le signal voisin du TX DF et la meilleure marge par parité. Par exemple, **40/90 Hz** signifie 40 Hz disponibles pour 90 requis. Une nouvelle occupation ou une protection peut encore annuler l’émission.
 
 ### Diagnostic et simulation
+
+**À paraître** · Le bilan de session et la rotation consultent directement les plages utiles de l’historique local. Les index occupent un peu plus de place sur le PC. Au démarrage, AutoPilot évite de recalculer la distance des contacts déjà connus et de reconstruire les fiches ADIF pour le bilan. Les heures de 00 à 23 sont acceptées. Pour minuit, utilisez `000000` avec la date du nouveau jour.
 
 **À paraître** · Dans **Bilan → Simulation**, cochez **Chronologie de mes échanges FT8** et ouvrez ALL.TXT. La liste regroupe par tentative jusqu’à 240 messages des 24 heures précédant la fin UTC choisie, même après une période de silence. Si vous laissez le champ vide, les 24 heures se terminent à la dernière ligne FT8 valide du fichier. Comparez les reports, les répétitions et le dernier 73. Un indicatif entre chevrons est reconnu. Un 73 seul ne prouve pas l’inscription au carnet. La lecture reste locale et ne pilote pas le poste.
 
@@ -323,6 +333,8 @@ AutoPilot ignore une notification `QSOLogged` sans indicatif distant exploitable
 
 ### Radio et protections
 
+**Dernier TX · à paraître** · Par exemple, `PO 41.0/65 W · ALC max. 0.27 · 42.8 → 39.2 W` indique une médiane de 41 W pour 65 W demandés. La flèche compare les médianes des trois premiers et des trois derniers relevés utiles. Elle apparaît à partir de neuf couples puissance/ALC valides et continus avec PTT actif observé, sans lecture PTT contraire. Un zéro final au relâchement est écarté. Cette comparaison sert uniquement au diagnostic. Le journal `[HAMLIB] TX measurements` indique aussi l’atténuation au début et à la fin.
+
 Dans le ZIP anonymisé, les compteurs d’arrêt distinguent un dépassement de délai, un refus et une erreur de liaison. Le compteur `ptt_rx_after_failed_command` indique combien de commandes en échec ont tout de même été suivies d’une lecture du PTT coupé.
 
 - **Coupure PTT du FTX-1.** AutoPilot envoie l’arrêt à WSJT-X AP1 puis au poste. Sur un FTX-1 reconnu, il accorde jusqu’à 100 ms supplémentaires à la réponse de coupure, soit 350 ms avec le réglage par défaut. Une réponse fragmentée partage le même délai. AutoPilot relit ensuite le PTT indépendamment de la réponse. Le journal sépare l’attente de l’accusé de réception (`ack_wait_ms`) de la vérification (`readback_ms`).
@@ -392,6 +404,7 @@ Si l’armement échoue, suivez le message sur le mode, le PTT, le ROS, la liais
 
 | Symptôme | Premier contrôle |
 | --- | --- |
+| Port CAT absent de la liste Windows | Vérifiez l’alimentation du poste, le câble USB de données et le port choisi. Relancez **Diagnostic de la station** en réception, AutoPilot désarmé. Si le port est présent, comparez le débit configuré avec celui du poste. |
 | **AP1 non détecté** ou aucun décodage | Vérifiez l’instance WSJT-X, l’adresse et le port UDP du [guide rapide](#guide-rapide). |
 | **!** près d’AP1 | Terminez le QSO et désarmez AutoPilot. En v1.0.39, choisissez **Utiliser la version intégrée**. Fermez WSJT-X en RX, relancez AutoPilot et attendez que **AP1-CQ1-R1** apparaisse en vert. |
 | Stations visibles, aucune réponse | Contrôlez les deux cases WSJT-X, l’armement, les filtres et les dernières **Décisions**. |

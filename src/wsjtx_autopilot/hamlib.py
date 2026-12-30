@@ -155,6 +155,7 @@ class HamlibFtx1Controller:
         self.last_frequency_response: str | None = None
         self.last_configured_power_response: str | None = None
         self.last_power_request_invalid = False
+        self.last_config_error = ""
 
     @property
     def is_ready(self) -> bool:
@@ -162,6 +163,7 @@ class HamlibFtx1Controller:
         return self._identified and process_ready and self._socket is not None
 
     def start(self) -> bool:
+        self.last_config_error = ""
         if self._socket is not None and (self._process is None or self._process.poll() is None):
             return True
         if self._process is not None and self._process.poll() is None:
@@ -250,7 +252,7 @@ class HamlibFtx1Controller:
                 # The port could have changed hands between probe and startup.
                 if not self._existing_daemon_matches(connection):
                     connection.close()
-                    LOGGER.error("[HAMLIB] startup CAT port or baud rate could not be verified")
+                    LOGGER.error("[HAMLIB] startup CAT check failed: %s", self.last_config_error)
                     self.close()
                     return False
                 self._socket = connection
@@ -271,16 +273,24 @@ class HamlibFtx1Controller:
     def _existing_daemon_matches(self, connection: socket.socket) -> bool:
         """Verify an externally owned rigctld before sending radio commands."""
         pathname = self._existing_daemon_config(connection, "rig_pathname")
-        serial_speed = self._existing_daemon_config(connection, "serial_speed")
-        if pathname is None or serial_speed is None:
+        if not pathname:
+            self.last_config_error = f"no valid rig_pathname reply (expected {self.port})"
             return False
         configured_port = self._normalize_port(self.port)
         daemon_port = self._normalize_port(pathname)
-        try:
-            daemon_baudrate = int(serial_speed)
-        except ValueError:
+        if not configured_port or daemon_port != configured_port:
+            self.last_config_error = f"CAT port mismatch (expected {configured_port})"
             return False
-        return bool(configured_port and daemon_port == configured_port and daemon_baudrate == self.baudrate)
+        serial_speed = self._existing_daemon_config(connection, "serial_speed")
+        try:
+            daemon_baudrate = int(serial_speed or "")
+        except ValueError:
+            self.last_config_error = f"no valid serial_speed reply (expected {self.baudrate})"
+            return False
+        if daemon_baudrate != self.baudrate:
+            self.last_config_error = f"baud mismatch (expected {self.baudrate}, got {daemon_baudrate})"
+            return False
+        return True
 
     def _existing_daemon_config(self, connection: socket.socket, name: str) -> str | None:
         """Read one rigctld option, accepting both Hamlib response formats.
@@ -304,19 +314,29 @@ class HamlibFtx1Controller:
             normalized = normalized[4:]
         return normalized
 
-    @staticmethod
-    def _command_on_socket(connection: socket.socket, command: str) -> str | None:
+    def _command_on_socket(self, connection: socket.socket, command: str) -> str | None:
+        # A partial line must not reset the deadline with every fragment.
+        deadline = time.monotonic() + self.timeout_seconds
         try:
             connection.sendall(command.encode("ascii") + b"\n")
             payload = bytearray()
             while b"\n" not in payload:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    return None
+                connection.settimeout(remaining)
                 chunk = connection.recv(512)
                 if not chunk:
                     return None
                 payload.extend(chunk)
+                if len(payload) > 512:
+                    return None
+            connection.settimeout(self.timeout_seconds)
         except OSError:
             return None
-        response = bytes(payload).split(b"\n", 1)[0].decode("ascii", errors="replace").strip()
+        if payload.count(b"\n") != 1 or not payload.endswith(b"\n") or time.monotonic() >= deadline:
+            return None
+        response = payload.decode("ascii", errors="replace").strip()
         if not response or response.startswith("RPRT -"):
             return None
         return response

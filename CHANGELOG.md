@@ -2,6 +2,11 @@
 
 ## À paraître
 
+- **Bandes chargées sur PC.** Traitement des nouveaux décodages par petits groupes, classement à la fermeture de la fenêtre et recherche accélérée des fréquences audio libres en CQ. Les protections et les priorités restent actives.
+- **Interface.** Moins de mises à jour identiques, sélection conservée sur la carte et heure UTC du QSO préservée lors d’un nouveau spot.
+- **Bilan et rotation.** Reprise ADIF, chronologie ALL.TXT et calcul de l’activité par bande accélérés. Les heures ADIF à 24 h sont rejetées. Correction du jour et de la nuit polaires dans le filtre de propagation.
+- **Station.** Le diagnostic distingue un port CAT absent de la liste Windows d’un échec de vérification Hamlib. Le délai de lecture des paramètres reste borné même si la réponse arrive par fragments. **Dernier TX** compare le début et la fin des trames exploitables sans changer le niveau audio.
+
 - **Régulation de puissance.** Une consigne entière que Hamlib tronque de 1 mW ne permet plus de revenir à un niveau audio qui a provoqué une surcharge. Vérification en simulation avec une consigne de 65 W et une puissance décroissante de 43 à 39 W.
 
 - **Accord externe ATU-100.** L’avertissement précise le risque d’émission. Le délai de cinq secondes commence dès la demande de porteuse. Les confirmations tardives ou provenant d’un autre port ne permettent plus de reprendre le trafic. Option toujours désactivée par défaut.

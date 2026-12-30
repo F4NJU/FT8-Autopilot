@@ -3,10 +3,10 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
 from pathlib import Path
 
-from wsjtx_autopilot.logbooks import record
+from wsjtx_autopilot.logbooks import contact_key, record
 from wsjtx_autopilot.wsjtx.models import PacketHeader, QsoLoggedPacket
 
 from .adif import iter_adif_records
@@ -14,20 +14,24 @@ from .bands import BandResolver
 
 
 def _time(day, clock):
-    if not re.fullmatch(r"\d{8}", day) or not re.fullmatch(r"\d{4}(\d{2})?", clock):
+    if not re.fullmatch(r"[0-9]{8}", day) or not re.fullmatch(r"(?:[01][0-9]|2[0-3])[0-9]{2}(?:[0-9]{2})?", clock):
         raise ValueError("Invalid date or time")
-    return datetime.strptime(day + clock.ljust(6, "0"), "%Y%m%d%H%M%S").replace(tzinfo=timezone.utc)
+    return datetime.fromisoformat(day + "T" + clock + "Z")
 
 
 @dataclass(frozen=True)
-class Contact:
+class HistoryContact:
     key: str
     packet: QsoLoggedPacket
     band: str
+
+
+@dataclass(frozen=True, slots=True)
+class Contact(HistoryContact):
     adif: str
 
 
-def parse_contact(f, station):
+def parse_contact(f, station, *, history_only=False):
     if not station or f.get("STATION_CALLSIGN", "").upper() != station:
         raise ValueError("station")
     mode = (f.get("SUBMODE") or f["MODE"]).upper()
@@ -48,11 +52,13 @@ def parse_contact(f, station):
         f.get("STX_STRING", ""), f.get("SRX_STRING", ""), f.get("PROP_MODE", ""),
         f.get("SAT_NAME", ""), f.get("SAT_MODE", ""),
     )
+    if history_only:
+        return HistoryContact(contact_key(packet, station), packet, band)
     key, adif = record(packet, station)
     return Contact(key, packet, band, adif)
 
 
-def read_contacts(path: Path, station: str, since: datetime, until: datetime):
+def read_contacts(path: Path, station: str, since: datetime, until: datetime, *, history_only=False):
     contacts = {}
     skipped = 0
     earliest = since.strftime("%Y%m%d")
@@ -61,7 +67,7 @@ def read_contacts(path: Path, station: str, since: datetime, until: datetime):
         try:
             if fields.get("QSO_DATE") and fields["QSO_DATE"] < earliest:
                 continue
-            item = parse_contact(fields, station)
+            item = parse_contact(fields, station, history_only=history_only)
         except (ValueError, KeyError, OverflowError):
             skipped += 1
             continue

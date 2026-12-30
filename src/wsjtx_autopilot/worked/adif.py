@@ -120,7 +120,8 @@ def _day(value: str) -> date:
 
 
 def _clock(value: str) -> time:
-    if not re.fullmatch(r"[0-9]{4}(?:[0-9]{2}(?:\.[0-9]+)?)?", value):
+    # ISO accepts 24:00 in newer Python versions. ADIF hours stop at 23.
+    if not re.fullmatch(r"(?:[01][0-9]|2[0-3])[0-9]{2}(?:[0-9]{2}(?:\.[0-9]+)?)?", value):
         raise ValueError("invalid ADIF time")
     return time.fromisoformat(value)
 

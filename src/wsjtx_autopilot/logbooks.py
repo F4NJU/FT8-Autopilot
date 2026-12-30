@@ -38,7 +38,7 @@ def _tag(key: str, raw: str) -> str:
     return f"<{key}:{len(value)}>{value}" if value else ""
 
 
-def record(packet: QsoLoggedPacket, station: str) -> tuple[str, str]:
+def _record_identity(packet: QsoLoggedPacket, station: str):
     call = packet.dx_call.strip().upper()
     my_call = packet.my_call.strip().upper()
     if not my_call or my_call != station.strip().upper():
@@ -49,6 +49,17 @@ def record(packet: QsoLoggedPacket, station: str) -> tuple[str, str]:
     if (not band or end < start or not re.fullmatch(r"[A-Z0-9/]{3,32}", call)
             or not re.fullmatch(r"[A-Z0-9/]{3,32}", my_call) or not re.fullmatch(r"[A-Z0-9-]{1,16}", mode)):
         raise ValueError("qso")
+    key = f"{my_call}|{call}|{start:%Y%m%d%H%M%S}|{band}|{mode}"
+    return key, call, my_call, start, end, band, mode
+
+
+def contact_key(packet: QsoLoggedPacket, station: str) -> str:
+    """Validate a local history entry without creating an outgoing ADIF payload."""
+    return _record_identity(packet, station)[0]
+
+
+def record(packet: QsoLoggedPacket, station: str) -> tuple[str, str]:
+    key, call, my_call, start, end, band, mode = _record_identity(packet, station)
     fields = {
         "CALL": call, "STATION_CALLSIGN": my_call, "OPERATOR": packet.operator_call,
         "QSO_DATE": start.strftime("%Y%m%d"), "TIME_ON": start.strftime("%H%M%S"),
@@ -62,7 +73,6 @@ def record(packet: QsoLoggedPacket, station: str) -> tuple[str, str]:
         "TX_PWR": packet.tx_power if re.fullmatch(r"\d+(?:\.\d+)?", packet.tx_power) else "",
         "NAME": packet.name, "COMMENT": packet.comments,
     }
-    key = f"{my_call}|{call}|{start:%Y%m%d%H%M%S}|{band}|{mode}"
     return key, "".join(_tag(k, v) for k, v in fields.items()) + "<EOR>"
 
 

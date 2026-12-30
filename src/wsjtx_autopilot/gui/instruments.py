@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections import deque
 from datetime import datetime, timezone
+from math import ceil
 from time import monotonic
 
 from PySide6.QtCore import QPointF, QRectF, Qt, QTimer
@@ -87,6 +88,8 @@ class UtcClock(QLabel):
 class DecodeScale(QWidget):
     """Plot recent decoded offsets only. This is not a sampled RF spectrum."""
 
+    WINDOW_SECONDS = 30
+
     def __init__(self) -> None:
         super().__init__()
         self.setMinimumSize(125, 62)
@@ -95,7 +98,7 @@ class DecodeScale(QWidget):
         self.points: deque[tuple[float, int, int]] = deque(maxlen=250)
         self.expiry = QTimer(self)
         self.expiry.timeout.connect(self.expire)
-        self.expiry.setInterval(1000)
+        self.expiry.setSingleShot(True)
 
     def add(self, row: ActivityRow) -> None:
         # A missing DF encoded as UINT32_MAX would draw over 42 million ticks.
@@ -103,16 +106,22 @@ class DecodeScale(QWidget):
             return
         self.points.append((monotonic(), row.delta_frequency, row.snr))
         if not self.expiry.isActive():
-            self.expiry.start()
+            self.expiry.start(self.WINDOW_SECONDS * 1000)
         self.update()
 
     def expire(self) -> None:
-        cutoff = monotonic() - 30
+        cutoff = monotonic() - self.WINDOW_SECONDS
+        before = len(self.points)
         while self.points and self.points[0][0] <= cutoff:
             self.points.popleft()
-        if not self.points:
+        if self.points:
+            # Group nearby expiries at the original 1 s resolution. A burst
+            # can also evict the previous oldest point before this timer fires.
+            self.expiry.start(max(1000, ceil((self.points[0][0] - cutoff) * 1000)))
+        else:
             self.expiry.stop()
-        self.update()
+        if len(self.points) != before:
+            self.update()
 
     def clear(self) -> None:
         self.expiry.stop()
@@ -143,10 +152,10 @@ class DecodeScale(QWidget):
             p.drawText(right - 45, base + 15, f"{span} Hz")
             if not self.points:
                 p.drawText(self.rect().adjusted(0, 10, 0, -20), Qt.AlignmentFlag.AlignCenter, self.window().language("Aucun décodage"))
+            colors = {color: QColor(color) for color in (LIME, MINT, ICE)}
             for _, df, snr in self.points:
                 if df < 0:
                     continue
                 x = left + width * df / span
                 height = 5 + (base - 19) * max(0, min(1, (snr + 25) / 40))
-                color = snr_color(snr)
-                p.fillRect(QRectF(x - 1.5, base - height, 3, height), QColor(color))
+                p.fillRect(QRectF(x - 1.5, base - height, 3, height), colors[snr_color(snr)])

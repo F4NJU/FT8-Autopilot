@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass, replace
 from datetime import datetime, timezone
@@ -21,6 +22,20 @@ class Check:
     level: str
     message: str
     value: str = ""
+
+
+def unlisted_cat_port(radio) -> str:
+    """Diagnostic only, after a failed CAT check. Never open or select a port."""
+    port = getattr(radio, "port", "")
+    if os.name != "nt" or not isinstance(port, str) or not re.fullmatch(r"COM[0-9]+", port, re.I):
+        return ""
+    try:
+        from serial.tools.list_ports import comports
+
+        devices = {item.device.upper() for item in comports()}
+    except (ImportError, OSError, AttributeError, ValueError):
+        return ""
+    return "" if port.upper() in devices else port.upper()
 
 
 def radio_checks(runtime, connected: bool) -> dict[str, Check]:
@@ -66,6 +81,10 @@ def radio_checks(runtime, connected: bool) -> dict[str, Check]:
     try:
         frequency = radio.read_frequency()
         if not frequency or frequency <= 0:
+            if port := unlisted_cat_port(radio):
+                result["Hamlib"] = Check("warn", "Port CAT absent de la liste Windows · {}", port)
+            elif getattr(radio, "last_config_error", ""):
+                result["Hamlib"] = Check("warn", "Port CAT ou débit non confirmé par Hamlib")
             return result
         result["Hamlib"] = Check("ok", "{} MHz", f"{frequency / 1e6:.6f}")
         if dial and abs(frequency - dial) > 5:

@@ -67,11 +67,11 @@ def test_import_interruption_rolls_back_only_the_uncommitted_batch(tmp_path):
 
 
 @pytest.mark.parametrize("bad", [
-    item("   "), item("G1ABC", at="2460"), item("G1ABC", day="2026121"),
+    item("   "), item("G1ABC", at="2460"), item("G1ABC", at="240000"), item("G1ABC", day="2026121"),
     item("G1ABC", extra="<FREQ:4>7.05"), item("G1ABC", extra="<FREQ:3>inf"),
     item("G1ABC", extra="<FREQ:5>1e200"), item("G1ABC", extra="<FREQ:3>NaN"),
     item("G1ABC", extra="<COMMENT:" + "0" * 4500 + ">"),
-], ids=["blank", "clock", "date", "band", "infinity", "oversize", "nan", "length"])
+], ids=["blank", "clock", "midnight24", "date", "band", "infinity", "oversize", "nan", "length"])
 def test_one_corrupt_record_cannot_abort_startup_or_create_a_duplicate(tmp_path, bad):
     path = tmp_path / "input.adi"
     path.write_text(item("TA1ABC") + bad + item("DL1ABC"), encoding="ascii")
