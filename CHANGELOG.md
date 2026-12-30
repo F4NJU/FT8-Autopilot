@@ -2,6 +2,8 @@
 
 ## À paraître
 
+- **Hamlib sur PC.** Une fréquence invalide ne peut plus confirmer le poste ou le changement de bande. Une consigne mal formée ou une coupure des mesures de puissance ou d’ALC en cours de trame bloque la hausse audio et la validation du profil. Les réductions de protection restent possibles.
+
 - **Import ADIF.** La lecture par blocs et les écritures groupées accélèrent la synchronisation. Les fiches inachevées et les balises présentes dans les commentaires ne créent plus de faux doublons. Le filtre quotidien tient compte de la fin des QSO à cheval sur minuit UTC.
 
 - **Simulation.** La chronologie de 24 h respecte la fin UTC choisie même après une interruption du trafic. La relecture de ALL.TXT réutilise les horaires communs aux décodages et les recherches de doublons, tout en vérifiant chaque créneau séparément.

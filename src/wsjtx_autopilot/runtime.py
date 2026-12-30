@@ -247,6 +247,7 @@ class AutopilotRuntime(
         self._hamlib_drive_samples: list[tuple[float | None, float | None]] = []
         self._tx_readings: list[tuple[datetime, float, float]] = []
         self._tx_swr_unverified = False
+        self._tx_target_invalid = False
         self._tx_dial: int | None = None
         self.last_tx_measurement: tuple[datetime, int, float, float, float] | None = None
         self.last_tx_zero_watts = False

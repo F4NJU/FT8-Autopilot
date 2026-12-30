@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import math
 import os
 import re
 import shutil
@@ -22,6 +23,25 @@ _FTX1_STOP_ACK_CAP = 0.350
 
 # SPA-1 PO scale, Hamlib/Hamlib commit 90ff19026d96 (FTX1_RFPOWER_METER_CAL).
 _SPA1_PO = ((0, 0), (50, 5), (70, 10), (95, 20), (125, 40), (235, 150))
+
+
+def _number(reply: str | None) -> float | None:
+    # float() alone accepts Python digit separators, NaN and overflow to infinity.
+    if not reply or "_" in reply:
+        return None
+    try:
+        value = float(reply)
+    except ValueError:
+        return None
+    return value if math.isfinite(value) else None
+
+
+def _dial_hz(reply: str | None) -> int | None:
+    value = _number(reply)
+    if value is None:
+        return None
+    hz = round(value)
+    return hz if 0 < hz < 2**64 else None
 
 
 def _spa1_meter_watts(raw: int) -> float | None:
@@ -134,6 +154,7 @@ class HamlibFtx1Controller:
         self.last_identification_response: str | None = None
         self.last_frequency_response: str | None = None
         self.last_configured_power_response: str | None = None
+        self.last_power_request_invalid = False
 
     @property
     def is_ready(self) -> bool:
@@ -332,11 +353,7 @@ class HamlibFtx1Controller:
         # backend without assuming a Yaesu-specific identification string.
         response = self._command("f")
         self.last_frequency_response = response
-        try:
-            identified = response is not None and float(response) > 0
-        except ValueError:
-            identified = False
-        if identified:
+        if _dial_hz(response) is not None:
             self._identified = True
             self._detect_radio_model()
             if not self._identified:
@@ -532,7 +549,16 @@ class HamlibFtx1Controller:
 
     def read_rf_power_fraction(self) -> float | None:
         """Read Hamlib's configured RFPOWER value (0.05..1.00 on the FTX-1)."""
-        return self._read_level("RFPOWER")
+        self.last_power_request_invalid = False
+        if not self.identify():
+            return None
+        response = self._command("l RFPOWER")
+        fraction = _number(response)
+        if fraction is None or not 0 < fraction <= 1:
+            # Unsupported conversion can use ALC alone. A corrupt setting cannot.
+            self.last_power_request_invalid = response is not None
+            return None
+        return fraction
 
     def read_requested_power_watts(self, frequency_hz: int, mode: str = "USB") -> float | None:
         """Convert Hamlib's relative RFPOWER setting to watts for this band/mode."""
@@ -543,12 +569,12 @@ class HamlibFtx1Controller:
         response = self._command(f"2 {fraction:.6f} {frequency_hz} {hamlib_mode}")
         if response is None:
             return None
-        try:
-            milliwatts = float(response)
-        except ValueError:
+        milliwatts = _number(response)
+        if milliwatts is None or not 0 < milliwatts < 2**32:
+            self.last_power_request_invalid = True
             LOGGER.warning("[HAMLIB] invalid power2mW response: %r", response)
             return None
-        return milliwatts / 1000.0 if milliwatts >= 0 else None
+        return milliwatts / 1000.0
 
     def read_frequency(self) -> int | None:
         """Read the radio dial frequency in hertz through Hamlib."""
@@ -557,11 +583,10 @@ class HamlibFtx1Controller:
         response = self._command("f")
         if response is None:
             return None
-        try:
-            return int(round(float(response)))
-        except ValueError:
+        hz = _dial_hz(response)
+        if hz is None:
             LOGGER.warning("[HAMLIB] invalid frequency response: %r", response)
-            return None
+        return hz
 
     def set_frequency(self, frequency_hz: int) -> bool:
         if frequency_hz <= 0:

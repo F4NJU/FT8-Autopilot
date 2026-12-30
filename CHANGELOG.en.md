@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Hamlib on Windows.** Invalid frequencies can no longer confirm radio identification or a band change. A malformed power setting or a gap in power or ALC readings during a frame prevents increasing drive and validating the profile. Protective reductions remain available.
+
 - **ADIF import.** Block reads and batched writes speed up synchronization. Unfinished records and tags inside comments no longer create false duplicates. The daily filter uses the end of a QSO when it crosses midnight UTC.
 
 - **Simulation.** The 24-hour timeline respects the selected UTC end time even after gaps in activity. ALL.TXT replay reuses timestamps and logbook lookups across decodes while checking each slot separately.

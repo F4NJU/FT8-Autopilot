@@ -40,6 +40,16 @@ class AlcRecovery:
     low_start: tuple[datetime, float] | None = None
 
 
+def _complete_drive_frame(readings):
+    """Only one final zero can be attributed to PTT release."""
+    active = readings[:-1] if readings and readings[-1][0] == 0 else readings
+    return bool(active) and all(
+        p is not None and math.isfinite(p) and p >= 1
+        and a is not None and math.isfinite(a) and 0 <= a <= 1
+        for p, a in active
+    )
+
+
 def _clean_low_start(readings, valid, target, max_alc):
     """Only allow a trailing PTT release zero, never a dropout inside a frame."""
     if not target or len(valid) < 10:
@@ -112,6 +122,13 @@ class HamlibMetersMixin:
                 if callable(read_requested_power) and self.status.dial_frequency
                 else None
             )
+            target = self.last_hamlib_requested_power_watts
+            self._tx_target_invalid = (
+                getattr(controller.cat, "last_power_request_invalid", False) is True
+                or (target is not None and (not math.isfinite(target) or target <= 0))
+            )
+            if self._tx_target_invalid:
+                self.last_hamlib_requested_power_watts = None
             # A restored cut has a fresh AP1 ACK but no power sample yet.
             if self._alc_recovery and self._alc_recovery.power is None:
                 if self.last_hamlib_requested_power_watts and self.last_hamlib_requested_power_watts > 0:
@@ -293,6 +310,16 @@ class HamlibMetersMixin:
             self.last_tx_diagnosis = TxDiagnosis(
                 "ROS non validé pendant l’émission · niveau maintenu · {}", self.last_tx_diagnosis.details, True,
             )
+            if trial:
+                self._skip_drive_trial("inconsistent TX measurements")
+            return
+        elif self._tx_target_invalid or not _complete_drive_frame(readings):
+            # Never average away a dropout or treat a corrupt setpoint as an
+            # unsupported watt conversion. Protective cuts still take priority.
+            message = ("Consigne de puissance invalide · niveau maintenu · {}" if self._tx_target_invalid
+                       else "Mesures de puissance ou d’ALC insuffisantes · {}")
+            self.last_tx_diagnosis = TxDiagnosis(message, self.last_tx_diagnosis.details, True)
+            LOGGER.warning("[HAMLIB] Holding drive: incomplete TX data or invalid power request")
             if trial:
                 self._skip_drive_trial("inconsistent TX measurements")
             return
