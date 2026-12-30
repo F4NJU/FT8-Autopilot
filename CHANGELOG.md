@@ -2,6 +2,8 @@
 
 ## À paraître
 
+- **Décodages sur PC.** Les décalages DT ou DF invalides ne peuvent plus déclencher une réponse ou une relance de fin de QSO. Un DF aberrant ne peut plus bloquer le tracé du graphique. Le CQ continue d’éviter un signal dont seul le DT est invalide.
+
 - **Réponses et CQ.** Les décodages sans mode reconnu ne prennent plus le mode du poste. Ils ne peuvent plus déclencher une réponse ou terminer un échange. Le choix du TX DF de CQ tient aussi compte des signaux explicitement marqués `FT8`.
 
 - **Carnets sur PC.** AutoPilot écarte les notifications `QSOLogged` incomplètes et les horodatages Qt invalides avant leur enregistrement. Le contact valide suivant reste traité normalement.

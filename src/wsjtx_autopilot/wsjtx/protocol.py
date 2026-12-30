@@ -22,6 +22,7 @@ from .models import (
     TxAudioAttenuationStatePacket,
     UnknownPacket,
     WsjtxPacket,
+    valid_decode_offsets,
 )
 
 MAGIC = 0xADBCCBDA
@@ -332,6 +333,8 @@ def serialize_reply(
         raise ProtocolError(f"unsupported WSJT-X schema {schema}")
     if not 0 <= modifiers <= 0xFF:
         raise ProtocolError("invalid Reply modifiers")
+    if not valid_decode_offsets(mode, delta_time, delta_frequency):
+        raise ProtocolError("invalid Reply DT or DF")
 
     def utf8(value: str) -> bytes:
         encoded = value.encode("utf-8")

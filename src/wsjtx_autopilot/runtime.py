@@ -970,6 +970,10 @@ class AutopilotRuntime(
                 self.decode_feedback = ("Décodage hors du mode ou de la session en cours", "")
             elif self.config.autocq_enabled and getattr(self.control, "armed", False):
                 self.cq.listen(packet, now)
+            # Keep a credible occupied tone as a veto even when its DT is invalid.
+            if live_context and not packet.usable_offsets:
+                self.decode_feedback = ("Décalage DT ou DF invalide", "")
+                live_context = False
             # Rare replies and direct preemption can send from _handle_decode
             # before the normal decision loop. Drop decodes during the stop.
             if (live_context and not getattr(self.control, "profile_pending", False) and not self.ptt_unconfirmed

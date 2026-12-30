@@ -172,6 +172,8 @@ On Windows, **Arm** uses the visible tab. **Replies** answers eligible CQs even 
 
 **Decode mode.** A message with a missing, unsupported or mismatched mode cannot trigger a reply or finish the QSO. When choosing a CQ audio frequency, AutoPilot also avoids signals labelled `FT8` in full on both even and odd periods. Only the WSJT-X `~` marker can establish an FT8 listening period.
 
+**Invalid time or frequency offset (DT or DF).** For replies, AutoPilot preserves the exact decoded audio frequency from 1 to 4,000 Hz. The absolute time offset must be less than one period, 15 s for FT8 or 7.5 s for FT4. An invalid DT blocks a reply. If the DF is usable, CQ avoids that signal on both even and odd periods without counting the frame as a valid listening period.
+
 **Band excluded for high SWR.** Arming on the current dial is refused even without automatic profiles. Choose another band under **Start**. Manually returning to an excluded band during operation disarms AutoPilot. In CQ, MIX and alternating modes, an available CAT reader must confirm the primary FT8 dial before a CQ or reply. **Replies** retains its secondary frequencies.
 
 Check **Starting mode** before confirming. Switching tabs while waiting for the dial frequency cancels the request. Once armed, **Active mode** remains visible while you browse other tabs. Disarm before choosing another mode. On Android, the **Traffic** selector remains independent of the tab displayed on the PC.

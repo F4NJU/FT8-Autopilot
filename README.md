@@ -172,6 +172,8 @@ Sur PC, **Armer** utilise l’onglet affiché. **Réponses** répond aux CQ admi
 
 **Mode du décodage.** Un message sans mode reconnu ou d’un autre mode ne déclenche aucune réponse et ne termine pas le QSO. Pour choisir une fréquence audio de CQ, AutoPilot évite aussi les signaux marqués `FT8` en toutes lettres sur les deux parités. Seul le marqueur WSJT-X `~` peut valider une période d’écoute FT8.
 
+**Décalage DT ou DF invalide.** Pour répondre, AutoPilot conserve la fréquence audio exacte du décodage entre 1 et 4 000 Hz. Le décalage temporel doit être inférieur en valeur absolue à une période, soit 15 s en FT8 ou 7,5 s en FT4. Un DT invalide bloque la réponse. Si le DF reste exploitable, le CQ évite ce signal sur les deux parités sans compter la trame comme période d’écoute valide.
+
 **Bande exclue pour ROS élevé.** L’armement sur la fréquence actuelle est refusé, même sans profil automatique. Choisissez une autre bande dans **Départ**. Revenir manuellement sur une bande exclue pendant le trafic désarme AutoPilot. En mode CQ, MIX ou alternance, une lecture CAT disponible doit confirmer la fréquence principale FT8 avant un CQ ou une réponse. Le mode **Réponses** conserve ses fréquences secondaires.
 
 Vérifiez **Mode de départ** avant de confirmer. Changer d’onglet pendant l’attente de la fréquence annule la demande. Après armement, **Mode actif** reste affiché pendant la consultation des autres onglets. Désarmez pour choisir un autre mode. Sur Android, le sélecteur **Trafic** reste indépendant de l’onglet affiché sur le PC.

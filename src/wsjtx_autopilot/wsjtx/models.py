@@ -2,6 +2,17 @@ from dataclasses import dataclass
 from datetime import datetime, time
 
 
+def valid_audio_df(df: int) -> bool:
+    """Use the CQ monitor's audio window, not the narrower range for originating a CQ."""
+    return type(df) is int and 0 < df <= 4000
+
+
+def valid_decode_offsets(mode: str, dt: float, df: int) -> bool:
+    """Reject non-finite timing and offsets spanning an entire T/R period."""
+    period = 7.5 if mode in {"+", "FT4"} else 15.0
+    return valid_audio_df(df) and -period < dt < period
+
+
 @dataclass(frozen=True, slots=True)
 class PacketHeader:
     schema: int
@@ -55,6 +66,10 @@ class DecodePacket:
     message: str
     low_confidence: bool
     off_air: bool
+
+    @property
+    def usable_offsets(self) -> bool:
+        return valid_decode_offsets(self.mode, self.delta_time, self.delta_frequency)
 
 
 @dataclass(frozen=True, slots=True)

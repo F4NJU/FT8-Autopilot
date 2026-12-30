@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Windows decodes.** Invalid DT or DF values can no longer trigger a reply or a final exchange retry. Extreme frequency offsets no longer stall the chart. CQ still avoids a signal when only its time offset is invalid.
+
 - **Replies and CQ.** Decodes with an unrecognized mode no longer inherit the receiver mode, trigger replies or finish an exchange. CQ audio frequency selection also avoids signals explicitly labelled `FT8`.
 
 - **Windows logbooks.** AutoPilot discards incomplete `QSOLogged` notifications and invalid Qt timestamps before recording a contact. The next valid contact is processed normally.

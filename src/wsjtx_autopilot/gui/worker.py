@@ -759,7 +759,8 @@ class BackendWorker(QObject):
                               feedback=getattr(self._runtime, "decode_feedback", ("", "")),
                               disarmed=not getattr(self._runtime.control, "armed", False))
                 status = self._runtime.status
-                if (packet.is_new and not packet.low_confidence and not packet.off_air and status.dial_frequency
+                if (packet.is_new and packet.usable_offsets and not packet.low_confidence and not packet.off_air
+                        and status.dial_frequency
                         and packet.header.instance_id == status.instance_id and status.mode == "FT8"
                         and self._runtime._automation_mode(packet.mode) == "FT8"
                         and not self._runtime._band_transition_pending()):

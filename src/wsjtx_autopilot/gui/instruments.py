@@ -10,6 +10,8 @@ from PySide6.QtCore import QPointF, QRectF, Qt, QTimer
 from PySide6.QtGui import QColor, QFont, QIcon, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import QLabel, QWidget
 
+from wsjtx_autopilot.wsjtx.models import valid_audio_df
+
 from .viewmodels import ActivityRow
 
 LIME = "#ccf866"
@@ -96,6 +98,9 @@ class DecodeScale(QWidget):
         self.expiry.setInterval(1000)
 
     def add(self, row: ActivityRow) -> None:
+        # A missing DF encoded as UINT32_MAX would draw over 42 million ticks.
+        if not valid_audio_df(row.delta_frequency):
+            return
         self.points.append((monotonic(), row.delta_frequency, row.snr))
         if not self.expiry.isActive():
             self.expiry.start()

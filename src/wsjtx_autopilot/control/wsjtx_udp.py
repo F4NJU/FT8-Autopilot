@@ -8,7 +8,7 @@ from wsjtx_autopilot.control.base import DatagramTransport, Endpoint
 from wsjtx_autopilot.engine.adaptive import PRIMARY_FT8_DIALS
 from wsjtx_autopilot.engine.models import ActionKind, ActionOutcome, IntendedAction, MessageKind, OriginalDecode
 from wsjtx_autopilot.engine.parser import parse_ft8_message
-from wsjtx_autopilot.wsjtx.models import ClearPacket, HeartbeatPacket, StatusPacket, WsjtxPacket
+from wsjtx_autopilot.wsjtx.models import ClearPacket, HeartbeatPacket, StatusPacket, WsjtxPacket, valid_decode_offsets
 from wsjtx_autopilot.wsjtx.protocol import (
     SUPPORTED_SCHEMAS,
     ProtocolError,
@@ -490,6 +490,8 @@ class WsjtxUdpControl:
             return "low-confidence Decode"
         if decode.off_air:
             return "off-air Decode"
+        if not valid_decode_offsets(decode.mode, decode.delta_time, decode.delta_frequency):
+            return "invalid Decode DT or DF"
         if action.observed_at is None or now - action.observed_at > self._stale:
             return "stale Decode"
         if decode.source_endpoint is None:

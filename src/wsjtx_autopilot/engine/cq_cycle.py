@@ -7,7 +7,7 @@ from datetime import datetime
 from itertools import pairwise
 from math import ceil
 
-from wsjtx_autopilot.wsjtx.models import DecodePacket, StatusPacket
+from wsjtx_autopilot.wsjtx.models import DecodePacket, StatusPacket, valid_audio_df
 
 _PREFERRED_HZ = 150
 _MIN_SEARCH_HZ = 90
@@ -195,7 +195,7 @@ class CqCycle:
     def listen(self, packet: DecodePacket, now: datetime) -> None:
         if (not self.status or self.status.mode != "FT8" or packet.mode not in {"~", "FT8"}
                 or packet.header.instance_id != self.status.header.instance_id
-                or not packet.is_new or packet.off_air or not 0 <= packet.delta_frequency <= 4000):
+                or not packet.is_new or packet.off_air or not valid_audio_df(packet.delta_frequency)):
             return
         stamp = now.timestamp()
         second = packet.decode_time.hour * 3600 + packet.decode_time.minute * 60 + packet.decode_time.second
@@ -208,7 +208,7 @@ class CqCycle:
         self.heard[tone] = max(slot, self.heard.get(tone, slot))
         # A spelled-out FT8 label vetoes a busy tone on both sequences. Only
         # the WSJT-X FT8 marker can establish a listening period for a new CQ.
-        if (packet.mode == "~" and slot >= self.listen_since and not self.status.transmitting
+        if (packet.mode == "~" and packet.usable_offsets and slot >= self.listen_since and not self.status.transmitting
                 and age <= 20 and not packet.low_confidence):
             self.periods.add(slot)
             seq = self.sequences[(slot // 15) % 2]
