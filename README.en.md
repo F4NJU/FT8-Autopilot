@@ -333,6 +333,8 @@ The anonymous ZIP reports separate counts for PTT release timeouts, command reje
 
 Set the radio, CAT port and baud rate under **Preferences → Radio**. Audio control and protection settings are under **Transmission**.
 
+**Audio level confirmation.** If the level is unknown when you save a profile, AutoPilot waits up to two seconds for the same WSJT-X AP1 instance to reply. A change of frequency, mode or instance, an active transmission or a scheduled TX cancels the save. A late reply can refresh the displayed level without changing the profile. To try again, wait until the radio is receiving and save the profile again.
+
 - **ALC profiles.** See **Radio details → ALC profiles**. With restoration enabled, existing profiles take precedence. AP1 must confirm the stored level within two seconds of arming.
 - **First visit without a profile.** When arming or changing bands, AutoPilot checks PTT, the CAT and WSJT-X dials, requested power and numeric SWR support in receive mode. It asks AP1 for at least 6 dB of attenuation and 0.6 dB more than the highest validated attenuation. Without a reference it starts at 7 dB. Any higher current attenuation is retained. Traffic waits for AP1 confirmation. USB MOD gain stays unchanged.
 - **ALC learning.** A provisional level stays in memory. AutoPilot uses normal transmissions. Three comparable low-power transmissions are required before each increase in drive. Sustained overload reduces drive after the transmission. Saving requires an observed active PTT, at least three reliable simultaneous power, ALC and SWR samples, and a majority of power readings within the 85–103% target range without warnings.

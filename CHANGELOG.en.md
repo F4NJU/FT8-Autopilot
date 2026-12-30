@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Windows audio profiles.** Out-of-range AP1 confirmations and replies from another instance or port can no longer change the level. Pending manual saves expire after two seconds. A late ALC confirmation or one received after a dial change cannot overwrite the profile.
+
 - **Windows decodes.** Invalid DT or DF values can no longer trigger a reply or a final exchange retry. Extreme frequency offsets no longer stall the chart. CQ still avoids a signal when only its time offset is invalid.
 
 - **Replies and CQ.** Decodes with an unrecognized mode no longer inherit the receiver mode, trigger replies or finish an exchange. CQ audio frequency selection also avoids signals explicitly labelled `FT8`.

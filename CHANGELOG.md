@@ -2,6 +2,8 @@
 
 ## À paraître
 
+- **Profils audio sur PC.** Une confirmation AP1 hors plage, issue d’une autre instance ou d’un autre port ne peut plus modifier le niveau. Une sauvegarde manuelle en attente expire après deux secondes. Une correction ALC tardive ou reçue après un changement de fréquence ne peut plus écraser le profil.
+
 - **Décodages sur PC.** Les décalages DT ou DF invalides ne peuvent plus déclencher une réponse ou une relance de fin de QSO. Un DF aberrant ne peut plus bloquer le tracé du graphique. Le CQ continue d’éviter un signal dont seul le DT est invalide.
 
 - **Réponses et CQ.** Les décodages sans mode reconnu ne prennent plus le mode du poste. Ils ne peuvent plus déclencher une réponse ou terminer un échange. Le choix du TX DF de CQ tient aussi compte des signaux explicitement marqués `FT8`.

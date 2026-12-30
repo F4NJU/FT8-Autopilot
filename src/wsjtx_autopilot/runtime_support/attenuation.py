@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
 from wsjtx_autopilot.control.wsjtx_udp import WsjtxUdpControl
@@ -10,6 +11,12 @@ from wsjtx_autopilot.worked.bands import BandResolver
 
 LOGGER = logging.getLogger(__name__)
 _ATTENUATION_QUERY_INTERVAL = timedelta(seconds=2)
+
+
+@dataclass(frozen=True)
+class PendingProfileSave:
+    band: str
+    deadline: datetime
 
 
 class AttenuationMixin:
@@ -78,13 +85,15 @@ class AttenuationMixin:
             LOGGER.info("[WSJTX] Manual TX attenuation change %d -> %d", previous, attenuation)
         else:
             LOGGER.info("[WSJTX] TX attenuation state=%d", attenuation)
-        pending_save = self._pending_ftx1_profile_save_band
+        pending_save, self._pending_profile_save = self._pending_profile_save, None
         if pending_save is not None and self.ftx1_band_drive is not None:
-            self._pending_ftx1_profile_save_band = None
-            if self._pending_dial_frequency is not None or self._pending_ftx1_band_change is not None or self._pending_ftx1_profile_apply is not None:
-                LOGGER.error("[BAND-DRIVE] Save current band profile refused: band changed while attenuation was queried")
+            if (now >= pending_save.deadline or self._band_transition_pending()
+                    or self.status.transmitting or self.status.tx_enabled or self._swr_recovery
+                    or not self.ap1_controls_available or requested is not None
+                    or BandResolver().resolve(self.status.dial_frequency or 0) != pending_save.band):
+                LOGGER.warning("[BAND-DRIVE] Profile save cancelled: station changed or query expired")
                 return
-            self.ftx1_band_drive.save_current_profile(pending_save, attenuation)
+            self.ftx1_band_drive.save_current_profile(pending_save.band, attenuation)
 
     def _query_tx_audio_attenuation_if_needed(self, instance_id: str, now: datetime) -> None:
         if (
@@ -116,4 +125,5 @@ class AttenuationMixin:
         self._tx_audio_attenuation_deadline = None
         self._attenuation_query_instance_id = ""
         self._last_attenuation_query_at = None
+        self._pending_profile_save = None
         self._pending_alc_profile_band = None

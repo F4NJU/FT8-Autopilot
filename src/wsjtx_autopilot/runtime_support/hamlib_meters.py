@@ -454,6 +454,9 @@ class HamlibMetersMixin:
         )
         # Persist protective cuts on ACK. A gain increase must first prove itself on air.
         if self.set_tx_audio_attenuation_confirmed(requested):
+            # Use the same event clock for ordinary corrections, recovery and replay.
+            if self._last_runtime_at is not None:
+                self._tx_audio_attenuation_deadline = self._last_runtime_at + timedelta(seconds=2)
             self._pending_alc_profile_band = band if requested > current and not trial and not recovery else None
             self._alc_recovery = None
             crossed_limit = (requested > current and not drive.anomalous(band, current)
@@ -461,9 +464,7 @@ class HamlibMetersMixin:
             if (not trial and reference is not None and requested_power and requested > reference
                     and (recovery or crossed_limit) and not drive.anomalous(band, profile.tx_audio_attenuation)):
                 self._alc_recovery = AlcRecovery(self._tx_dial, self.status.mode, requested_power, reference, requested)
-                self._tx_audio_attenuation_deadline = self._last_runtime_at + timedelta(seconds=2)
             if trial:
                 trial.expected = requested
-                self._tx_audio_attenuation_deadline = self._last_runtime_at + timedelta(seconds=2)
         elif trial:
             self._stop_drive_trial("AP1 correction unavailable")

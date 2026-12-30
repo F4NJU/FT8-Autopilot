@@ -41,7 +41,7 @@ from wsjtx_autopilot.ftx1 import FTX1BandDriveController, FTX1CatController
 from wsjtx_autopilot.hamlib import HamlibFtx1Controller
 from wsjtx_autopilot.logging_setup import current_logging_session
 from wsjtx_autopilot.runtime_support.adaptive import AdaptiveMixin
-from wsjtx_autopilot.runtime_support.attenuation import AttenuationMixin
+from wsjtx_autopilot.runtime_support.attenuation import AttenuationMixin, PendingProfileSave
 from wsjtx_autopilot.runtime_support.atu100 import Atu100Mixin
 from wsjtx_autopilot.runtime_support.band_hop import BandHopMixin
 from wsjtx_autopilot.runtime_support.band_transitions import BandTransitionMixin
@@ -218,7 +218,7 @@ class AutopilotRuntime(
         self._waiting_window = False
         self.current_tx_audio_attenuation: int | None = None
         self.pending_tx_audio_attenuation: int | None = None
-        self._pending_ftx1_profile_save_band: str | None = None
+        self._pending_profile_save: PendingProfileSave | None = None
         self.tx_audio_attenuation_last_update: datetime | None = None
         self._tx_audio_attenuation_deadline: datetime | None = None
         self._attenuation_query_instance_id = ""
@@ -447,7 +447,7 @@ class AutopilotRuntime(
         self._last_reported_band = None
         self.current_tx_first = self.requested_tx_period = None
         self._pending_dial_frequency = self._pending_ftx1_band_change = None
-        self._pending_ftx1_profile_apply = self._pending_ftx1_profile_save_band = None
+        self._pending_ftx1_profile_apply = None
         self.profile_arm_error = False
         self._pending_atu100_tune = self._pending_watchdog_halt = None
         self._watchdog_resume_at = None
@@ -468,6 +468,8 @@ class AutopilotRuntime(
 
     def _clear_session_actions(self) -> None:
         self._alc_recovery = None
+        self._pending_alc_profile_band = None
+        self._pending_profile_save = None
         if self._drive_trial:
             self._pending_ftx1_profile_apply = None
             self.invalidate_tx_audio_attenuation_state("end of drive trial")
@@ -765,6 +767,9 @@ class AutopilotRuntime(
         endpoint: Endpoint | None = None,
     ) -> IntendedAction | None:
         self._last_runtime_at = now
+        if self._pending_profile_save and now >= self._pending_profile_save.deadline:
+            LOGGER.warning("[BAND-DRIVE] Profile save cancelled: AP1 query expired")
+            self._pending_profile_save = None
         if isinstance(packet, DecodePacket):
             self.decode_feedback = ("Sélection en pause", "")
         tx_started = False
@@ -809,10 +814,15 @@ class AutopilotRuntime(
         if not self._check_arm_profile(packet, now, endpoint):
             return None
         dial = self._pending_dial_frequency
-        if (self._alc_recovery and isinstance(packet, TxAudioAttenuationStatePacket)
-                and (packet.header.instance_id != self.status.instance_id
-                     or not self.control.accepts_endpoint(packet.header.instance_id, endpoint))):
-            packet = None
+        if isinstance(packet, TxAudioAttenuationStatePacket):
+            instance = self.status.instance_id or self._attenuation_query_instance_id
+            if (not 0 <= packet.attenuation <= 450
+                    or (instance and packet.header.instance_id != instance)
+                    or (isinstance(self.control, WsjtxUdpControl) and (
+                        endpoint is None or not self.control.accepts_endpoint(packet.header.instance_id, endpoint)
+                    ))):
+                # Ignore unrelated state without suspending any confirmation timers.
+                packet = None
         final = self.finalization.state
         if (isinstance(packet, StatusPacket) and final and final.instance_id
                 and (packet.header.instance_id != final.instance_id
@@ -856,9 +866,11 @@ class AutopilotRuntime(
                 session.context.wsjtx_revision = packet.revision
                 session.context.ap1_controls_available = self.ap1_controls_available
         elif isinstance(packet, TxAudioAttenuationStatePacket):
-            if self._pending_ftx1_profile_apply and self._tx_audio_attenuation_deadline and now > self._tx_audio_attenuation_deadline:
+            if self._tx_audio_attenuation_deadline and now > self._tx_audio_attenuation_deadline:
+                applying = self._pending_ftx1_profile_apply
                 self._expire_tx_audio_attenuation_request(now)
-                return None
+                if applying:
+                    return None
             if (self._pending_ftx1_profile_apply
                     and (packet.header.instance_id != self._pending_ftx1_profile_apply.instance_id
                          or (isinstance(self.control, WsjtxUdpControl)
@@ -870,8 +882,14 @@ class AutopilotRuntime(
         elif isinstance(packet, TuneStatePacket):
             self._observe_atu100_tune_state(packet, now)
         elif isinstance(packet, StatusPacket):
+            if packet.transmitting or packet.tx_enabled:
+                self._pending_profile_save = None
+            if packet.transmitting:
+                self._pending_alc_profile_band = None
             if (self.status.dial_frequency, self.status.mode, self.status.instance_id) != (
                     packet.dial_frequency, packet.mode, packet.header.instance_id):
+                self._pending_profile_save = None
+                self._pending_alc_profile_band = None
                 if self.status.instance_id:
                     self.engine.clear_candidates()
                     self.engine.invalidate_instance_decodes(self.status.instance_id, reason="CONTEXT_CHANGED")
@@ -1847,11 +1865,11 @@ class AutopilotRuntime(
         if controller is None or band is None:
             LOGGER.error("[FTX1] Save manual band profile failed: CAT-2 or current band unavailable")
             return False
-        if self._pending_dial_frequency is not None or self._pending_ftx1_band_change is not None or self._pending_ftx1_profile_apply is not None:
-            LOGGER.error("[BAND-DRIVE] Save current band profile refused: band change is pending")
+        if self._band_transition_pending() or self._swr_recovery or self._pending_profile_save:
+            LOGGER.error("[BAND-DRIVE] Save refused: band transition, SWR recovery or profile query pending")
             return False
-        if self.status.transmitting:
-            LOGGER.error("[FTX1] Save manual band profile failed: WSJT-X is transmitting")
+        if self.status.transmitting or self.status.tx_enabled:
+            LOGGER.error("[FTX1] Save manual band profile failed: TX active or scheduled")
             return False
         if self.pending_tx_audio_attenuation is not None:
             LOGGER.error("[BAND-DRIVE] Save current band profile refused: TX attenuation is awaiting confirmation")
@@ -1860,11 +1878,11 @@ class AutopilotRuntime(
             if not self.ap1_controls_available or not isinstance(self.control, WsjtxUdpControl):
                 LOGGER.error("[FTX1] Save manual band profile failed: WSJT-X attenuation state unavailable")
                 return False
-            self._pending_ftx1_profile_save_band = band
             if self.control.query_tx_audio_attenuation(self.status.instance_id):
+                start = self._last_runtime_at or datetime.now(timezone.utc)
+                self._pending_profile_save = PendingProfileSave(band, start + timedelta(seconds=2))
                 LOGGER.info("[FTX1] Save manual band profile awaiting AP1 attenuation confirmation")
                 return True
-            self._pending_ftx1_profile_save_band = None
             LOGGER.error("[FTX1] Save manual band profile failed: attenuation query could not be sent")
             return False
         return controller.save_current_profile(band, self.current_tx_audio_attenuation)
@@ -1877,7 +1895,7 @@ class AutopilotRuntime(
         return bool(self.ftx1_band_drive and not getattr(self.control, "armed", False)
                     and not self.status.transmitting and not self.status.tx_enabled
                     and not self._band_transition_pending() and self._swr_recovery is None
-                    and self.pending_tx_audio_attenuation is None and not self._pending_ftx1_profile_save_band)
+                    and self.pending_tx_audio_attenuation is None and not self._pending_profile_save)
 
     def restore_ftx1_profile(self, band: str, expected: int) -> bool:
         if not self._profiles_editable() or not self.ftx1_band_drive.restore_validated(band, expected):
