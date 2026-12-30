@@ -404,6 +404,14 @@ class HamlibMetersMixin:
                 LOGGER.warning("[HAMLIB] Drive increase blocked by validated %s profile", band)
                 return
             floor = self._alc_floor.get(context, 0)
+            # Hamlib can truncate a whole-watt setting by 1 mW. Share only
+            # the stricter overload limit, never the evidence for raising drive.
+            if requested_power is not None:
+                whole = math.ceil(requested_power)
+                truncated = whole - 0.001
+                if requested_power in (whole, truncated):
+                    other = truncated if requested_power == whole else whole
+                    floor = max(floor, self._alc_floor.get((band, self.status.mode, other), 0))
             if requested < floor:
                 requested = floor
                 if requested >= current:

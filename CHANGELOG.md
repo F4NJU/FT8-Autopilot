@@ -2,6 +2,8 @@
 
 ## À paraître
 
+- **Régulation de puissance.** Une consigne entière que Hamlib tronque de 1 mW ne permet plus de revenir à un niveau audio qui a provoqué une surcharge. Vérification en simulation avec une consigne de 65 W et une puissance décroissante de 43 à 39 W.
+
 - **Accord externe ATU-100.** L’avertissement précise le risque d’émission. Le délai de cinq secondes commence dès la demande de porteuse. Les confirmations tardives ou provenant d’un autre port ne permettent plus de reprendre le trafic. Option toujours désactivée par défaut.
 
 - **Profils audio sur PC.** Une confirmation AP1 hors plage, issue d’une autre instance ou d’un autre port ne peut plus modifier le niveau. Une sauvegarde manuelle en attente expire après deux secondes. Une correction ALC tardive ou reçue après un changement de fréquence ne peut plus écraser le profil.

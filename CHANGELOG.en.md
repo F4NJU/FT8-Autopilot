@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Power regulation.** A whole-watt setting truncated by 1 mW in Hamlib can no longer bypass a previous overload limit. Tested in simulation with a 65 W setting and output falling from 43 to 39 W.
+
 - **External ATU-100.** The warning now explains that enabling this option can trigger a transmission. The five-second timer starts with the carrier request. Late confirmations and replies from another port can no longer resume traffic. The option remains off by default.
 
 - **Windows audio profiles.** Out-of-range AP1 confirmations and replies from another instance or port can no longer change the level. Pending manual saves expire after two seconds. A late ALC confirmation or one received after a dial change cannot overwrite the profile.
