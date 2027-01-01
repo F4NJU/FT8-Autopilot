@@ -1,8 +1,8 @@
 # FT8 AutoPilot changelog
 
-## Unreleased
+## [v1.0.43](https://github.com/F4NJU/FT8-Autopilot/releases/tag/v1.0.43) — January 1, 2027
 
-### FTX-1 · Recovery after a high SWR trip · v1.0.43
+### FTX-1 · Recovery after a high SWR trip
 
 - If high SWR interrupts protected ALC relearning, AutoPilot reads the AP1 attenuation after a successful tune without changing it. It disarms unless AP1 replies with a valid value and RX is confirmed on the same frequency. The two- or three-frame count restarts with ALC and SWR protection unchanged.
 - After a high SWR trip, a single valid, fresh reading at or above the limit can trigger a precautionary exclusion for the session. It must be the only SWR reading under RF in the entire FTX-1 tuning cycle. AutoPilot checks that tuning has ended, RX has resumed, PTT is off and the power setting is confirmed.

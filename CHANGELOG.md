@@ -1,8 +1,8 @@
 # Changelog de FT8 AutoPilot
 
-## À paraître
+## [v1.0.43](https://github.com/F4NJU/FT8-Autopilot/releases/tag/v1.0.43) — 1er janvier 2027
 
-### FTX-1 · Reprise après défaut ROS · v1.0.43
+### FTX-1 · Reprise après défaut ROS
 
 - Si le ROS interrompt le réapprentissage ALC protégé, un accord réussi déclenche une relecture de l’atténuation AP1 sans modification. Sans réponse valide ou sans réception confirmée sur la même fréquence, AutoPilot se désarme. Le décompte des deux ou trois trames repart de zéro, protections ALC et ROS inchangées.
 - Après un défaut ROS en cours de trafic, une mesure valide, récente et au seuil ou au-dessus entraîne une exclusion préventive pour la session si elle est la seule sous porteuse de tout le cycle d’accord FTX-1. AutoPilot vérifie d’abord la fin de l’accord, le retour en réception, la coupure du PTT et la puissance réglée.

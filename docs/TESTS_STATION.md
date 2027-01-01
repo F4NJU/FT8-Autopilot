@@ -1,62 +1,65 @@
 # Essais en station · FT8 AutoPilot
 
-## v1.0.43 en développement · Reprise après défaut ROS
+## FT8 AutoPilot v1.0.43 · 1er janvier 2027
+
+### Vérifié hors antenne · Poste et WSJT-X AP1 simulés
 
 - [x] **Relecture du 20 m à 50 W.** Après un accord réussi et une confirmation AP1 simulée à ATT 62, la relecture des mesures donne 30,7, 30,0 puis 29,3 W de puissance médiane. La deuxième trame descend sous 30 W. AutoPilot attend la troisième pour demander ATT 61 (+0,1 dB). La référence validée reste à 38. Une confirmation absente ou incohérente empêche la reprise.
-- [ ] **En station, si un accord interrompt le réapprentissage.** Vérifier qu’AP1 confirme l’atténuation sans déplacement du curseur à la fin de l’accord. Contrôler ensuite les deux ou trois trames suivantes dans le journal. Aucune hausse ne doit avoir lieu sur la première trame. Ne pas provoquer de défaut ROS.
-
+- [x] **Contrôle de la reprise.** La demande de lecture de l’atténuation ne déplace pas le curseur. Si le PTT reste actif ou inconnu à la confirmation AP1, AutoPilot demande l’arrêt et bloque le réarmement tant que la réception reste incertaine.
 - [x] **Simulation du 10 m.** Après le défaut ROS en trafic, le FTX-1 simulé fournit une seule mesure sous porteuse à 6,5 W avec un ROS de 5,00. Une fois la fin d’accord, le PTT coupé et la puissance restaurée confirmés, AutoPilot exclut le 10 m, passe sur 40 m et attend le profil AP1. Il ne relance aucun accord. Le test couvre aussi une autre rotation, une bande déjà exclue et l’absence de destination.
-- [ ] **En station, uniquement si le cas se reproduit.** Vérifier l’antenne avant de réutiliser le 10 m. Ne pas provoquer de ROS élevé. Vérifier la bande exclue, le passage à la bande suivante autorisée et l’absence de deuxième porteuse. Contrôler le cadran, le profil et le retour en réception avant la reprise.
 
-## v1.0.42 · Fiche de contrôle
+### À vérifier sur PC · Mise à jour v1.0.42 → v1.0.43 en réception
 
-### Session sur le PC de référence · version de travail
-
-- [x] **Liaison et armement.** La liaison Hamlib et WSJT-X AP1 a été rétablie en réception. L’armement de la version de travail a ensuite été confirmé en session.
-- [x] **40 m à 10 h 31.** L’opérateur a validé l’accord automatique interne du FTX-1 Optima. Sur 26 mesures, les deux dernières indiquent un ROS de 1,00.
-- [ ] **10 m à 10 h 36 · accord non validé.** Deux mesures de ROS à 5,00 en trafic ont déclenché la protection. L’accordeur interne s’est activé puis est revenu au repos. Une seule mesure sous porteuse était disponible pendant l’accord, avec un ROS de 5,00 à 6,5 W. AutoPilot a arrêté le trafic et s’est désarmé sans exclure la bande. Contrôler l’installation avant tout nouvel essai sur 10 m. Ne pas provoquer de ROS élevé.
-
-**L’installateur v1.0.42 reste à tester.** Les contrôles qui suivent portent sur la version installée. Les relevés des 28 et 29 décembre concernent des versions antérieures.
-
-### PC désarmé, en réception
-
-- [ ] **Mise à jour.** Tester l’installateur Windows v1.0.42 sur la version précédente. Vérifier la version affichée, les nouveautés, les réglages conservés et le voyant AP1-CQ1-R1. Après une relance, comparer la fréquence de WSJT-X à celle du poste et vérifier que le logiciel reste désarmé.
+- [ ] **Depuis la v1.0.42.** Terminer le QSO, désarmer et vérifier le retour en réception. Cliquer sur **MAJ** en haut de la fenêtre. Vérifier que la v1.0.43 est proposée, puis installer la mise à jour.
+- [ ] **Au redémarrage.** Contrôler la version **v1.0.43**, le maintien du désarmement, la langue, les profils audio et la rotation. Ouvrir **Voir les nouveautés** et vérifier que les notes décrivent la reprise après défaut ROS. À la relance suivante, vérifier que les notes restent accessibles par **ⓘ → Voir les nouveautés** sans nouvelle invitation.
+- [ ] **Bandeau AP1.** Attendre le voyant vert **AP1-CQ1-R1** près de la bande. Comparer la fréquence de WSJT-X à celle du poste et vérifier les décodages. En cas d’alerte, rester désarmé et relever la révision dans le journal de session.
 - [ ] **Bande chargée.** Cliquer sur plusieurs lignes de **Décodages** et vérifier le score ou le motif affiché. Contrôler que la carte conserve la sélection et l’heure du QSO à l’arrivée d’un nouveau spot.
 - [ ] **Bilan.** Rejouer une période connue de ALL.TXT, vérifier les doublons et comparer le nombre de contacts à l’ADIF. La simulation doit rester sans émission, sans changement de fréquence et sans écriture au carnet.
 
-### Avec l’opérateur devant le poste
+### À vérifier avec l’opérateur devant le poste
 
-Vérifier l’antenne, la fréquence et la puissance avant de confirmer l’armement. Garder une coupure physique à portée de main. **F12** fonctionne lorsque FT8 AutoPilot est au premier plan. Arrêter dès la première anomalie et contrôler le retour en réception sur le poste.
+Vérifier l’antenne, la fréquence et la puissance avant de confirmer l’armement. Contrôler l’installation avant de réutiliser le 10 m. Garder une coupure physique à portée de main. **F12** fonctionne lorsque FT8 AutoPilot est au premier plan. Arrêter dès la première anomalie et contrôler le retour en réception sur le poste. **Ne pas provoquer de ROS élevé.**
 
+- [ ] **Si un accord interrompt le réapprentissage protégé.** Après un accord réussi sur la même bande, vérifier la relecture de l’atténuation AP1 sans déplacement du curseur. Contrôler les deux ou trois trames suivantes dans le journal. Aucune hausse ne doit avoir lieu sur la première trame.
+- [ ] **Si le cas du 10 m se reproduit.** Pour un unique relevé valide et récent au seuil ou au-dessus sur tout le cycle, contrôler la fin de l’accord, le retour RX, le PTT coupé et la puissance restaurée. Vérifier **Repli en cours**, puis **Exclusion ROS**, le passage à la prochaine bande admissible sans deuxième porteuse et la confirmation du cadran et du profil AP1 avant reprise. Sans destination admissible, vérifier le désarmement et le maintien de l’exclusion.
 - [ ] **Armement et départ.** Sur banc avec émission inhibée, annuler une confirmation en mode Réponses. Vérifier l’absence de QSY. Essayer ensuite **Départ → 40 m** si cette bande est autorisée. Avec les réglages standard, vérifier 7,074 MHz sur les deux cadrans et la confirmation du profil actif avant le premier appel. Contrôler l’arrêt par F12.
 - [ ] **Premier TX et puissance.** Après redémarrage, vérifier le départ protégé puis comparer **Dernier TX** au poste et, si disponible, à un wattmètre indépendant. Relever consigne, puissance au début et à la fin de la trame, ALC, ROS et atténuation. La flèche nécessite au moins neuf couples puissance/ALC valides et continus avec PTT confirmé.
 - [ ] **Fin de contact.** Sur un vrai QSO en Réponses, demander **Arrêter après ce QSO**. Vérifier la fin du 73, le retour RX, le PTT coupé, le désarmement et une seule inscription dans le carnet choisi.
 - [ ] **Rotation.** Lors d’une autre session, laisser arriver une échéance pendant un QSO. Vérifier que la bascule attend sa fin, respecte les créneaux UTC et les exclusions ROS, puis confirme le cadran et le profil de destination. Laisser l’option ATU-100 désactivée et vérifier l’absence d’accord au QSY ordinaire.
 - [ ] **CQ.** Sur une fréquence principale, comparer le TX DF au waterfall et à la marge de la parité retenue. Vérifier la priorité à l’appel direct, puis la reprise après QSO. Un spot seul ne doit déclencher ni QSY ni réponse en CQ pur.
 
-### Essais distincts
+### Essais distincts à prévoir
 
 - [ ] **ATU-100 externe, expérimental.** Réserver ce test à un banc équipé de cet accordeur et à un opérateur présent. L’option peut déclencher une porteuse après un QSY. Vérifier la demande d’arrêt cinq secondes après la demande initiale et le retour effectif en RX. Simuler les confirmations manquantes ou tardives hors antenne. Laisser l’option désactivée sur la station équipée uniquement de l’accordeur interne.
 - [ ] **Android.** Reprendre séparément les contrôles manuels d’association, de reconnexion et d’arrêt après perte de liaison. Aucun essai téléphone inclus dans la validation PC.
 
 En cas d’écart, conserver l’heure UTC, le mode, la bande, la révision AP1, le journal de session et les lignes correspondantes de ALL.TXT. Masquer les données privées avant partage.
 
-## Régulation du 29 décembre 2026 · FTX-1 Optima
+## Historique des essais antérieurs à la v1.0.43
+
+### 1er janvier 2027 · PC de référence avant les correctifs de la v1.0.43
+
+- **Liaison et armement.** La liaison Hamlib et WSJT-X AP1 a été rétablie en réception. L’armement de la version de travail a ensuite été confirmé en session.
+- **40 m à 10 h 31.** L’opérateur a validé l’accord automatique interne du FTX-1 Optima. Sur 26 mesures, les deux dernières indiquent un ROS de 1,00.
+- **10 m à 10 h 36 · accord non validé.** Deux mesures de ROS à 5,00 en trafic ont déclenché la protection. L’accordeur interne s’est activé puis est revenu au repos. Une seule mesure sous porteuse était disponible pendant l’accord, avec un ROS de 5,00 à 6,5 W. AutoPilot a arrêté le trafic et s’est désarmé sans exclure la bande.
+
+### Régulation du 29 décembre 2026 · FTX-1 Optima
 
 - [x] Essai supervisé en arrière-plan sur 20 m en Réponses. Consigne CAT 65 W, neuf trames complètes et 207 mesures RF exploitables. Après deux trames à 45 puis 43 W de médiane, AP1 a confirmé le passage de 62 à 60 en réception. Les deux corrections suivantes ont demandé trois trames chacune, de 60 à 59 puis de 59 à 58.
 - [x] Un contact terminé et accepté par Wavelog. Arrêt au premier watchdog de WSJT-X, PTT coupé et retour en réception confirmés. Départ protégé et référence validée inchangés.
 - [ ] **Puissance à vérifier.** Les médianes par trame restent entre 41 et 45 W, avec ROS maximal de 1,026 et ALC maximale de 0,266. Lors d’un prochain essai supervisé, comparer en même temps l’indicateur du poste, la télémétrie et un wattmètre indépendant. Relever les valeurs en début et en fin de trame avant de modifier les limites.
 
-## Contrôles du 28 décembre 2026 · PC après v1.0.41
+### Contrôles du 28 décembre 2026 · PC après v1.0.41
 
 - **Réception réelle.** Parcours manuel dans AutoPilot, désarmé, sur 40, 20, 15 et 10 m puis retour sur 20 m. Fréquences concordantes dans AP1 et Hamlib. Aucun accord ni TX. La rotation adaptative a aussi été observée du 20 vers le 15 m en mode Réponses.
 - **Émission surveillée sur 20 m.** Deux pics d’ALC à 1,00 lors de la première séquence. Le second essai a démarré avec l’atténuation corrigée. Un QSO complet, RR73 reçu, dernier 73 émis jusqu’au bout, ADIF et réponse positive de Wavelog puis désarmement demandé en fin de contact. Sur ces trois TX, ALC à 0,234 et puissance médiane par période de 52,3 à 53,4 W pour 65 W demandés. Le niveau de départ protégé est resté distinct de la référence après relance. Ces valeurs sont propres à cette station.
 - **Hors antenne.** Relecture des mesures et des échanges. Tests simulés de l’arrêt, y compris F12 dans la confirmation, des profils sans accusé AP1 et du délai de fin de QSO.
 - **Accord réel avant le correctif.** Sur 20 m en détection par le poste, la commande d’accord a lancé un cycle de 6,7 s. Dernier pic à 5,00 à 5,953 s, puis ROS de 1,00 à 6,201 et 6,453 s sous porteuse. Retour en réception à 6,703 s, voyant TUNE maintenu. La commande a été testée séparément de la reprise automatique.
 - **Rejeu hors ligne après le correctif.** La séquence complète autorise la reprise sur 20 m. En retirant un ou deux des derniers relevés sous porteuse, le logiciel se désarme sans écarter la bande ni modifier les exclusions existantes.
-- **Suivi.** L’opérateur a depuis validé l’accord automatique interne sur 40 m. La fiche v1.0.42 détaille le cas distinct du 10 m et les contrôles restant à faire.
 
-## Préparation
+## Contrôles complémentaires par fonction
+
+### Préparation
 
 Les essais automatisés utilisent un poste simulé. Pour l’essai sur l’air, restez devant le poste, vérifiez l’antenne et la puissance, et gardez la commande de désarmement accessible. Arrêtez à la première anomalie. Ne débranchez rien en émission et ne provoquez pas de ROS élevé.
 
@@ -137,7 +140,8 @@ Ces points de diagnostic servent en cas de nouvel incident. Si un ROS élevé ap
 - Relever les lignes « tune poll » et leur champ « cat_ms ». Vérifier le temps écoulé entre les deux dernières lectures sous porteuse puis jusqu’à la première puissance nulle. Si un intervalle dépasse 400 ms, vérifier que les mesures périmées sont écartées (« Discarding stale tune SWR »).
 - Si la puissance tombe avant le passage de l’état 3 à 1, vérifier que le logiciel conserve des mesures fraîches pendant la transition, au plus une seconde après le dernier relevé sous porteuse. Vérifier le PTT après 0,5 s de réception stable et la restauration de la consigne.
 - Comparer les deux dernières mesures de ROS sous porteuse dans le journal (ligne `tune end`). Si elles sont toutes deux sous le seuil, vérifier la reprise après la temporisation. Ignorer le ROS à 0 W.
-- Si les mesures se contredisent ou manquent, vérifier le désarmement sans exclusion supplémentaire, sans changement de bande et sans second accord. Contrôler l’installation avant de réarmer.
+- Depuis la v1.0.43, si toute la porteuse n’a donné qu’une seule mesure valide et récente au seuil ou au-dessus, vérifier l’exclusion préventive de la bande après confirmation du retour en réception et de la puissance restaurée. Une mesure isolée ne valide jamais la reprise sur place.
+- Si la mesure unique est basse ou si les données sont absentes, périmées ou contradictoires, vérifier le désarmement sans exclusion supplémentaire, sans changement de bande et sans second accord. Contrôler l’installation avant de réarmer.
 - [ ] En simulation uniquement, vérifier que deux valeurs finales au seuil ou au-dessus excluent encore la bande pour la session. Vérifier la bascule sur une bande autorisée ou le désarmement si aucune ne reste.
 
 ## En réception
