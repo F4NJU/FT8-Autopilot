@@ -1,6 +1,9 @@
 # Essais en station · FT8 AutoPilot
 
-## v1.0.43 en développement · Repli après un accord court
+## v1.0.43 en développement · Reprise après défaut ROS
+
+- [x] **Relecture du 20 m à 50 W.** Après un accord réussi et une confirmation AP1 simulée à ATT 62, la relecture des mesures donne 30,7, 30,0 puis 29,3 W de puissance médiane. La deuxième trame descend sous 30 W. AutoPilot attend la troisième pour demander ATT 61 (+0,1 dB). La référence validée reste à 38. Une confirmation absente ou incohérente empêche la reprise.
+- [ ] **En station, si un accord interrompt le réapprentissage.** Vérifier qu’AP1 confirme l’atténuation sans déplacement du curseur à la fin de l’accord. Contrôler ensuite les deux ou trois trames suivantes dans le journal. Aucune hausse ne doit avoir lieu sur la première trame. Ne pas provoquer de défaut ROS.
 
 - [x] **Simulation du 10 m.** Après le défaut ROS en trafic, le FTX-1 simulé fournit une seule mesure sous porteuse à 6,5 W avec un ROS de 5,00. Une fois la fin d’accord, le PTT coupé et la puissance restaurée confirmés, AutoPilot exclut le 10 m, passe sur 40 m et attend le profil AP1. Il ne relance aucun accord. Le test couvre aussi une autre rotation, une bande déjà exclue et l’absence de destination.
 - [ ] **En station, uniquement si le cas se reproduit.** Vérifier l’antenne avant de réutiliser le 10 m. Ne pas provoquer de ROS élevé. Vérifier la bande exclue, le passage à la bande suivante autorisée et l’absence de deuxième porteuse. Contrôler le cadran, le profil et le retour en réception avant la reprise.

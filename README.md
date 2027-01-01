@@ -345,7 +345,9 @@ Configurez le poste, le port CAT et le débit dans **Préférences → Radio**. 
 
 Après le changement, AutoPilot revérifie le créneau, la réception et la fréquence annoncée par WSJT-X. Quand Hamlib pilote le changement, une nouvelle lecture CAT doit confirmer la fréquence. Si les profils automatiques sont actifs, AP1 doit confirmer le niveau de la bande d’arrivée avant le prochain appel. Une confirmation absente ou incohérente entraîne le désarmement. Aucun nouvel accord n’est lancé sur la bande d’arrivée.
 
-**Repli du FTX-1 · v1.0.43 en développement, non publiée**
+**FTX-1 après défaut ROS · v1.0.43 en développement, non publiée**
+
+**Accord réussi sur la même bande.** Si un défaut ROS interrompt le réapprentissage ALC protégé, AutoPilot relit l’atténuation via AP1 sans la modifier. Il se désarme sans réponse valide ou si le poste n’est plus en réception sur la même fréquence. Le compteur repart de zéro. Seules les nouvelles trames comptent, avec les mêmes règles de deux ou trois trames et les mêmes protections ALC et ROS.
 
 Le bandeau affiche **Repli en cours** pendant le changement de bande, puis **Exclusion ROS** avec la liste des bandes écartées. AutoPilot revérifie le créneau de rotation, la fréquence et le PTT quand AP1 confirme le profil de destination.
 

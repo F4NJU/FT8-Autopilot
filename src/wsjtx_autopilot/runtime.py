@@ -1818,8 +1818,10 @@ class AutopilotRuntime(
     def _trip_hamlib_swr(self, measured_swr: float, now: datetime) -> None:
         if self._hamlib_swr_fault_latched:
             return
+        post_tune_audio = self._interrupted_protected_audio()
         self._drive_trial = None
         self._alc_recovery = None
+        self._alc_low_run = (None, 0)
         self._hamlib_swr_fault_latched = True
         reason = f"Hamlib SWR {measured_swr:.2f} >= {self.config.ftx1_swr_limit:.2f}"
         halted = self._halt_tx(self.status.instance_id or None, reason)
@@ -1850,6 +1852,7 @@ class AutopilotRuntime(
             band,
             band,
             rx_deadline=now + _SWR_RX_CONFIRM_TIMEOUT,
+            post_tune_audio=post_tune_audio,
         )
         self.antenna_safety_level = "warning"
         self._antenna_event(now, f"SWR {measured_swr:.2f} sur {band or 'bande inconnue'} : arrêt TX demandé")

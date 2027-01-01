@@ -345,7 +345,9 @@ Set the radio, CAT port and baud rate under **Preferences → Radio**. Audio con
 
 After switching, AutoPilot checks the window, receive state and WSJT-X dial again. If Hamlib handled the change, a fresh CAT reading must confirm the dial. With automatic profiles enabled, AP1 must confirm the destination band's drive level before the next call. Missing or conflicting confirmation disarms AutoPilot. No new tune starts on the destination band.
 
-**FTX-1 fallback · v1.0.43 in development, not yet released**
+**FTX-1 after a high SWR trip · v1.0.43 in development, not yet released**
+
+**Successful tune on the same band.** If high SWR interrupts protected ALC relearning, AutoPilot reads the attenuation back from AP1 without changing it. It disarms unless AP1 replies with a valid value and the radio is in RX on the same dial frequency. The counter resets. Only new transmissions count, with the same two- or three-frame rules and ALC and SWR protection.
 
 The status bar shows **Changing band** during the switch, then **SWR exclusion** with the list of excluded bands. AutoPilot rechecks the rotation window, dial and PTT when AP1 confirms the destination profile.
 

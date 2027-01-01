@@ -6,6 +6,18 @@ from dataclasses import dataclass
 from datetime import datetime
 
 
+@dataclass(frozen=True, slots=True)
+class PostTuneAudio:
+    """Identity of an interrupted protective cut, without pre-trip measurements."""
+
+    instance_id: str
+    dial: int
+    mode: str
+    reference: int
+    expected: int
+    restored: bool
+
+
 @dataclass(slots=True)
 class PendingDialFrequency:
     instance_id: str
@@ -19,6 +31,7 @@ class PendingDialFrequency:
     verify_cat: bool = False
     retried: bool = False
     swr_fallback: bool = False
+    post_tune_audio: PostTuneAudio | None = None
 
 
 @dataclass(frozen=True, slots=True)

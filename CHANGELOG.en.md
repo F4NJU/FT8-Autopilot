@@ -2,8 +2,9 @@
 
 ## Unreleased
 
-### FTX-1 · Band fallback after a high SWR trip · v1.0.43
+### FTX-1 · Recovery after a high SWR trip · v1.0.43
 
+- If high SWR interrupts protected ALC relearning, AutoPilot reads the AP1 attenuation after a successful tune without changing it. It disarms unless AP1 replies with a valid value and RX is confirmed on the same frequency. The two- or three-frame count restarts with ALC and SWR protection unchanged.
 - After a high SWR trip, a single valid, fresh reading at or above the limit can trigger a precautionary exclusion for the session. It must be the only SWR reading under RF in the entire FTX-1 tuning cycle. AutoPilot checks that tuning has ended, RX has resumed, PTT is off and the power setting is confirmed.
 - For both this precautionary exclusion and a failure confirmed by two high readings, AutoPilot tries the next eligible band in the configured order without tuning again. If none qualifies, it stops and keeps the exclusion.
 - A single reading never permits a restart on the same band. AutoPilot stops if the only reading is low, data is missing, stale or conflicting, or RX is unconfirmed.

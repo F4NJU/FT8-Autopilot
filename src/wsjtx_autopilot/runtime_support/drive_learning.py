@@ -10,7 +10,7 @@ from wsjtx_autopilot.control.wsjtx_udp import WsjtxUdpControl
 from wsjtx_autopilot.ftx1 import FTX1_BANDS
 from wsjtx_autopilot.wsjtx.models import HeartbeatPacket, StatusPacket, TxAudioAttenuationStatePacket
 
-from .models import PendingDialFrequency
+from .models import PendingDialFrequency, PostTuneAudio
 
 LOGGER = logging.getLogger(__name__)
 
@@ -75,11 +75,55 @@ class DriveLearningMixin:
         LOGGER.info("[DRIVE] Learning %s, waiting for AP1 ATT=%d", band, initial)
         return True
 
-    def _learn_after_swr_recovery(self, band: str | None) -> None:
-        # The recovery itself owns the tuner, power and PTT. Only check the
-        # provisional level once recovery has ended and RX is restored.
-        if band and self._learning_enabled(band) and band not in self.ftx1_band_drive.profiles:
-            self._prepare_arm_profile()
+    def _interrupted_protected_audio(self) -> PostTuneAudio | None:
+        cut = self._alc_recovery
+        if (not cut or not cut.confirmed or self.pending_tx_audio_attenuation is not None
+                or self.current_tx_audio_attenuation != cut.expected or not self.ap1_controls_available
+                or self.status.dial_frequency != cut.dial or self.status.mode != cut.mode):
+            return None
+        return PostTuneAudio(self.status.instance_id, cut.dial, cut.mode, cut.reference, cut.expected, cut.restored)
+
+    def _post_tune_audio_matches(self, band: str, cut: PostTuneAudio) -> bool:
+        drive = self.ftx1_band_drive
+        profile = drive.profiles.get(band) if drive else None
+        return bool(
+            profile and self.control.armed and self.ap1_controls_available
+            and self.config.ftx1_alc_control_enabled and self.config.ftx1_swr_protection_enabled
+            and self.status.instance_id == cut.instance_id and self.status.dial_frequency == cut.dial
+            and self.status.mode == cut.mode and not self.status.transmitting and not self.status.tx_enabled
+            and not self.ptt_unconfirmed and band not in self._swr_excluded_bands
+            and self.current_tx_audio_attenuation == cut.expected
+            and profile.validated_attenuation == cut.reference and cut.expected > cut.reference
+            and not drive.anomalous(band, profile.tx_audio_attenuation)
+            and (not cut.restored or profile.protective_attenuation == cut.expected)
+        )
+
+    def _learn_after_swr_recovery(self, band: str | None, cut: PostTuneAudio | None, now: datetime) -> None:
+        if not band:
+            return
+        if cut is None:
+            if self._learning_enabled(band) and band not in self.ftx1_band_drive.profiles:
+                self._prepare_arm_profile()
+            return
+        # A profile write could raise drive if the slider moved during tuning.
+        # Query only, using the normal ARM barrier until the matching AP1 reply.
+        if (not self._post_tune_audio_matches(band, cut) or self._band_transition_pending()
+                or self.pending_tx_audio_attenuation is not None or self._pending_profile_save is not None):
+            self._reject_arm_profile("station changed before confirmation")
+            return
+        if (not isinstance(self.control, WsjtxUdpControl)
+                or not self.control.query_tx_audio_attenuation(cut.instance_id)):
+            self._reject_arm_profile("AP1 unavailable")
+            return
+        self._pending_alc_profile_band = None
+        self.pending_tx_audio_attenuation = cut.expected
+        self._tx_audio_attenuation_deadline = now + timedelta(seconds=2)
+        self._pending_ftx1_profile_apply = PendingDialFrequency(
+            cut.instance_id, cut.dial, band, self._tx_audio_attenuation_deadline, None, "arm",
+            mode=cut.mode, verify_cat=True, post_tune_audio=cut,
+        )
+        self.control.profile_pending = True
+        LOGGER.info("[DRIVE] After SWR tune on %s, checking AP1 ATT=%d", band, cut.expected)
 
     def _check_drive_trial(self, packet, now, endpoint) -> bool:
         trial = self._drive_trial

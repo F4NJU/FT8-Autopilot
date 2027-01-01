@@ -102,6 +102,7 @@ class BandTransitionMixin:
             "learning unavailable": "Apprentissage impossible. Vérifie AP1, le PTT et les mesures Hamlib.",
             "profile unavailable or out of range": "Profil TX invalide. Vérifie les valeurs enregistrées pour cette bande.",
             "confirmation timeout": "Profil TX non confirmé. Vérifie l’atténuation dans AP1 avant de réarmer.",
+            "post-tune attenuation changed": "Profil TX non confirmé. Vérifie l’atténuation dans AP1 avant de réarmer.",
             "station changed before confirmation": "Fréquence non confirmée. Compare le cadran du poste et WSJT-X avant de réarmer.",
         }.get(reason, "Station occupée. Attends la fin du QSO ou du changement de bande.")
         self.profile_arm_error = True
@@ -152,12 +153,25 @@ class BandTransitionMixin:
             self._reject_arm_profile("station changed before confirmation")
         elif isinstance(packet, HeartbeatPacket) and "AP1" not in packet.revision.upper():
             self._reject_arm_profile("AP1 lost")
+        elif pending.post_tune_audio and isinstance(packet, TxAudioAttenuationStatePacket):
+            cut = pending.post_tune_audio
+            if self.ptt_unconfirmed or not self._swr_radio_in_rx_on_target(pending):
+                self._request_halt_tx(pending.instance_id, "post-tune radio state unconfirmed")
+                self._reject_arm_profile("station changed before confirmation")
+                return False
+            if (packet.attenuation != cut.expected or self.pending_tx_audio_attenuation != cut.expected
+                    or not self._post_tune_audio_matches(pending.band, cut)):
+                LOGGER.warning("[DRIVE] Post-tune check failed on %s expected=%d reported=%d",
+                               pending.band, cut.expected, packet.attenuation)
+                self._reject_arm_profile("post-tune attenuation changed")
+                return False
         elif (pending.swr_fallback and isinstance(packet, TxAudioAttenuationStatePacket)
               and packet.attenuation == self.pending_tx_audio_attenuation
               and (self.status.dial_frequency != pending.frequency_hz or self.status.mode != pending.mode
                    or self.status.transmitting or self.status.tx_enabled or self.ptt_unconfirmed
                    or pending.band not in self._swr_recovery_bands(now)
                    or not self._swr_radio_in_rx_on_target(pending))):
+            self._request_halt_tx(pending.instance_id, "SWR fallback profile unconfirmed")
             self._reject_arm_profile("station changed before confirmation")
             return False
         return True
@@ -334,7 +348,9 @@ class BandTransitionMixin:
             if observed is None or not abs(observed - pending.frequency_hz) <= 5:
                 return False
         cat = getattr(self.ftx1_band_drive, "cat", None)
-        return not callable(getattr(cat, "read_ptt", None)) or self._read_stop_ptt() is False
+        if not callable(getattr(cat, "read_ptt", None)):
+            return pending.post_tune_audio is None
+        return self._read_stop_ptt() is False
 
     def _observe_manual_band_change(self, packet: StatusPacket, now: datetime) -> None:
         band = BandResolver().resolve(packet.dial_frequency)
@@ -425,7 +441,15 @@ class BandTransitionMixin:
         self._pending_ftx1_profile_apply = None
         drive = self.ftx1_band_drive
         profile = drive.profiles.get(pending.band) if drive else None
-        if (profile and profile.validated_attenuation is not None
+        if pending.post_tune_audio:
+            cut = pending.post_tune_audio
+            self._alc_recovery = AlcRecovery(cut.dial, cut.mode, None, cut.reference, cut.expected,
+                                             confirmed=True, restored=cut.restored)
+            self._alc_low_run = (None, 0)
+            if self._blocked_alc_band == pending.band:
+                self._blocked_alc_band = None
+            LOGGER.info("[DRIVE] Restarting protected observations after tune on %s ATT=%d", pending.band, cut.expected)
+        elif (profile and profile.validated_attenuation is not None
                 and drive.start_attenuation(pending.band) > profile.tx_audio_attenuation
                 and self.current_tx_audio_attenuation == drive.start_attenuation(pending.band)
                 and self.status.dial_frequency == pending.frequency_hz and self.status.mode == "FT8"

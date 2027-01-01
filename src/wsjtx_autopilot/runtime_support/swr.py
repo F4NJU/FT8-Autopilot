@@ -11,6 +11,7 @@ from time import monotonic
 from wsjtx_autopilot.worked.bands import BandResolver
 
 from .hamlib_meters import _SWR_TUNE_MIN_RF_WATTS
+from .models import PostTuneAudio
 
 LOGGER = logging.getLogger(__name__)
 _SWR_RX_CONFIRM_TIMEOUT = timedelta(seconds=5)
@@ -46,6 +47,7 @@ class SwrRecovery:
     awaiting_tuner_ready: bool = False
     ready_since: datetime | None = None
     tune_attempts: int = 0
+    post_tune_audio: PostTuneAudio | None = None
 
     def discard_stale_samples(self, measured_at: datetime) -> None:
         """Distinguish a missing RF sample from a delayed tuner-ready flag."""
@@ -329,7 +331,7 @@ class SwrRecoveryMixin:
             self._swr_recovery = None
             self._band_resume_at = now + timedelta(seconds=self.status.period or 15)
             self._band_resume_band = band
-            self._learn_after_swr_recovery(band)
+            self._learn_after_swr_recovery(band, recovery.post_tune_audio, now)
             return
         self._fail_current_swr_band(now, detail)
 
@@ -356,6 +358,7 @@ class SwrRecoveryMixin:
             self._finish_swr_recovery_fault(now, f"changement vers {target} impossible")
             return
         recovery.phase = "changing_band"
+        recovery.post_tune_audio = None
         recovery.current_band = target
         recovery.original_power_fraction = None
         recovery.tune_started_at = None

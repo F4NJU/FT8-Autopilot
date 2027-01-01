@@ -2,8 +2,9 @@
 
 ## À paraître
 
-### FTX-1 · Repli après défaut ROS · v1.0.43
+### FTX-1 · Reprise après défaut ROS · v1.0.43
 
+- Si le ROS interrompt le réapprentissage ALC protégé, un accord réussi déclenche une relecture de l’atténuation AP1 sans modification. Sans réponse valide ou sans réception confirmée sur la même fréquence, AutoPilot se désarme. Le décompte des deux ou trois trames repart de zéro, protections ALC et ROS inchangées.
 - Après un défaut ROS en cours de trafic, une mesure valide, récente et au seuil ou au-dessus entraîne une exclusion préventive pour la session si elle est la seule sous porteuse de tout le cycle d’accord FTX-1. AutoPilot vérifie d’abord la fin de l’accord, le retour en réception, la coupure du PTT et la puissance réglée.
 - Pour cette exclusion préventive comme pour un échec confirmé par deux relevés élevés, AutoPilot essaie la prochaine bande admissible dans l’ordre configuré, sans nouvel accord. Si aucune bande ne convient, il s’arrête et conserve l’exclusion.
 - Un relevé isolé ne permet jamais de reprendre sur place. AutoPilot s’arrête si la seule mesure est basse, si les données manquent, sont périmées ou contradictoires, ou si la réception reste à confirmer.
