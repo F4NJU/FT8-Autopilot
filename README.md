@@ -2,72 +2,38 @@
 
 [![Read the guide in English](docs/assets/english.svg)](README.en.md)
 
-**Windows + Android · FT8 et FT4 · WSJT-X AP1 intégré · Français / English · WIP**
+**Windows + Android · FT8 et FT4 · WSJT-X AP1 intégré · Français / English**
 
-[**Télécharger l’installateur Windows**](https://github.com/F4NJU/FT8-Autopilot/releases/latest/download/FT8-AutoPilot-Setup.exe) · [Télécharger l’APK Android](https://github.com/F4NJU/FT8-Autopilot/releases/latest/download/FT8-AutoPilot-Android.apk) · [Dernière release et somme SHA-256](https://github.com/F4NJU/FT8-Autopilot/releases/latest) · [Changelog](CHANGELOG.md)
+[**FT8 AutoPilot v1.0.42 — WIP**](https://github.com/F4NJU/FT8-Autopilot/releases/tag/v1.0.42) · 1er janvier 2027 · [Changelog](CHANGELOG.md)
 
-Le moteur intégré est un fork non officiel de WSJT-X Improved PLUS. [Télécharger les sources modifiées AP1-CQ1-R1](https://github.com/F4NJU/FT8-Autopilot/releases/download/v1.0.41/AP1-CQ1-source.zip) · [Crédits et licences](docs/THIRD_PARTY.md)
+[**Télécharger l’installateur Windows**](https://github.com/F4NJU/FT8-Autopilot/releases/latest/download/FT8-AutoPilot-Setup.exe) · [APK Android v1.0.42](https://github.com/F4NJU/FT8-Autopilot/releases/download/v1.0.42/FT8-AutoPilot-Android.apk) · [Sommes SHA-256](https://github.com/F4NJU/FT8-Autopilot/releases/tag/v1.0.42)
+
+Le moteur intégré est un fork non officiel de WSJT-X Improved PLUS. [Sources modifiées AP1-CQ1-R1](https://github.com/F4NJU/FT8-Autopilot/releases/download/v1.0.42/AP1-CQ1-source.zip) · [Crédits et licences](docs/THIRD_PARTY.md)
 
 [Présentation rapide](#présentation-rapide) · [Guide rapide](#guide-rapide) · [Présentation complète](#présentation-complète) · [Guide complet](#guide-complet)
 
 ## Présentation rapide
 
-**Fluidité sur PC · à paraître** · AutoPilot traite les décodages par petits groupes pour réduire l’attente sur les bandes chargées. La carte et le tableau des stations rares conservent les contacts déjà affichés.
+FT8 AutoPilot choisit les stations à rappeler parmi les décodages locaux de WSJT-X et suit chaque QSO jusqu’au message final. Vous choisissez les priorités, la bande de départ et la rotation. En FT8, vous pouvez également lancer des CQ ou rechercher des cibles DX. Les carnets en ligne et les services DX sont facultatifs.
 
-**À paraître sur PC** · Un clic sur un décodage explique la décision prise. F12 demande l’arrêt immédiat du trafic. Une alerte de durée TX en émission suspend les nouveaux appels. Sur FTX-1, AutoPilot peut mémoriser un départ plus prudent après un pic d’ALC. Après accord, une mesure de ROS trop ancienne ne suffit plus à écarter une bande. Le journal conserve même le premier relevé rejeté du test ROS manuel. Le wattmètre du FTX-1 Optima bénéficie d’une correction pour Hamlib 4.7.0 à 4.7.2.
+**Armement sous Windows · v1.0.42.** Windows pouvait tarder à signaler qu’un port local était libre. AutoPilot ne démarrait alors pas Hamlib et l’armement restait bloqué. AutoPilot vérifie désormais la disponibilité du port puis contrôle le port CAT et le débit du poste. [Si l’armement échoue encore](#dépannage).
 
-**v1.0.41 · Trafic FT8** · Réglez la cadence de vos CQ et les répétitions d’un QSO. Un compte à rebours indique le prochain créneau possible.
-
-**v1.0.41 · FTX-1** · Après une forte réduction automatique de l’audio, AutoPilot peut réapprendre le profil de bande sans effacer vos réglages.
-
-**Nouveautés de la v1.0.40** · La Chasse DX garde chaque bande disponible pour une même cible. Si une commande reste sans émission, le diagnostic conserve les événements qui l’ont précédée. Vous pouvez aussi rejouer vos décodages avec vos filtres et votre carnet. Android ajoute une veille facultative en lecture seule.
-
-**Depuis la v1.0.39** · Le pilotage Android ajoute le changement de bande en réception, la rotation personnalisée et le contrôle ROS. Ces commandes nécessitent la v1.0.39 sur le téléphone et le PC. Sur PC, **Armer** suit l’onglet affiché. Le CQ compare les séquences paires et impaires. Les diagnostics d’attente sont visibles sur PC et Android. La chasse DX fonctionne sans clé afu.tools.
-
-**Android · [v1.0.41 WIP](https://github.com/F4NJU/FT8-Autopilot/releases/tag/v1.0.41)** · Le téléphone peut surveiller et piloter FT8 AutoPilot sur le PC. Le PC reste connecté au poste. [Configurer la liaison](#pilotage-android).
-
-FT8 AutoPilot choisit à qui répondre parmi les stations décodées par WSJT-X et suit chaque QSO jusqu’au message final. Vous définissez les priorités, les bandes autorisées et le moment où les réponses automatiques peuvent commencer.
-
-En FT8, choisissez la bande de départ dès l’écran principal. Vous pouvez ensuite rester sur cette bande, laisser AutoPilot changer de bande selon l’activité ou rechercher des stations précises. Les carnets en ligne et les services DX sont facultatifs.
-
-**Mise à jour Windows** · Terminez le QSO, désarmez puis cliquez sur **MAJ** en haut de la fenêtre. En v1.0.39, en cas d’alerte AP1, choisissez **Utiliser la version intégrée** et relancez AutoPilot après avoir fermé WSJT-X en réception.
-
-**CQ automatique expérimental** · Désactivé par défaut. Les modes CQ, MIX et alternance utilisent uniquement les fréquences principales FT8. La v1.0.36 inclut WSJT-X AP1-CQ1-R1. Depuis la v1.0.37, AutoPilot affiche la révision AP1 connectée dans le bandeau.
-
-**FTX-1** · AutoPilot peut apprendre le niveau audio d’une bande sans profil pendant les émissions normales, sans lancer de porteuse d’essai.
+- **Bandes chargées.** AutoPilot traite les décodages par petits groupes. Cliquez sur un message pour voir la décision prise.
+- **FTX-1.** **Dernier TX** compare la puissance au début et à la fin de la trame. Après accord, une mesure de ROS trop ancienne ne suffit plus à exclure une bande.
+- **[Android](#pilotage-android).** Surveillez la station ou pilotez-la depuis le téléphone. Le PC reste connecté au poste.
 
 > **AutoPilot démarre désarmé.** Une fois armé, il peut enchaîner plusieurs émissions. Vous restez responsable des émissions et du respect de la réglementation. Un spot Internet seul ne déclenche jamais d’appel.
 
 ## Guide rapide
 
-**Après un QSO** · Dans **Dernier TX**, une flèche entre deux puissances indique comment la sortie a évolué pendant la trame. La consigne figure après la barre oblique.
+**Déjà installé ?** Terminez le QSO, désarmez puis cliquez sur **MAJ** en haut de la fenêtre. Après la mise à jour, vérifiez la station en réception à l’étape 4.
 
-**À paraître** · Pour interrompre le trafic, utilisez **Désarmer** ou **F12** avec AutoPilot au premier plan, même dans la confirmation d’armement. Vérifiez le retour en réception sur le poste et gardez une coupure physique à portée de main. Pour finir normalement l’échange, choisissez **Arrêter après ce QSO**. Laissez le watchdog TX de WSJT-X actif.
-
-**FTX-1** · Dans **Préférences → Radio → Émission**, vérifiez le choix de l’accordeur. **Détection par le poste** reprend la sélection signalée par le FTX-1.
-
-**v1.0.41** · Désarmez, ouvrez **CQ → Rythme CQ**, puis choisissez la durée d’écoute et la taille de la série. Pour ne répondre qu’aux appels qui vous sont adressés, sélectionnez **CQ et appels directs** avant d’armer.
-
-Si le poste reste silencieux après armement, ouvrez **Décisions**. Pour examiner une ancienne session, choisissez **Bilan → Simulation → Ouvrir ALL.TXT**. Laissez la case des réglages personnels cochée pour appliquer vos critères actuels.
-
-Sur Android v1.0.39, **Bandes** déplace le poste immédiatement en réception. **Départ** choisit la bande du prochain armement. **Rotation** définit les bandes à parcourir ensuite.
-
-Pour essayer Android avec une version compatible, commencez en réception. Cliquez sur l’icône du téléphone sur le PC, choisissez son adresse privée puis **Afficher le QR code**. Scannez-le dans FT8 AutoPilot pour Android. Vérifiez la fréquence et les décodages en lecture seule.
-
-Pour le premier QSO, utilisez une seule bande. Sélectionnez **Réponses** avant d’armer et laissez les envois automatiques vers les carnets désactivés.
-
-Activez **Quick Call** dans WSJT-X pour les réponses automatiques. À partir de la v1.0.37, vérifiez que **AP1-CQ1-R1** apparaît en vert près de la bande. En v1.0.36, **AP1 actif** confirme uniquement la prise en charge d’AP1. Pour vérifier la version connectée, ouvrez **Préférences → Journal et outils → Diagnostic → Ouvrir les journaux** et cherchez `[WSJTX] revision=260818-AP1-CQ1-R1` dans le dernier journal de session.
-
-Pour apprendre les profils du FTX-1, activez Hamlib et les trois options de la rubrique **Émission** pour la protection ROS, la régulation ALC et la restauration de l’atténuation par bande. Contrôlez l’antenne et la puissance réglée avant le premier essai. Surveillez la première émission. En v1.0.41, le compteur **Réapprentissage ALC** avance lors du trafic normal. Laissez le curseur audio en place.
-
-1. **Installez [FT8 AutoPilot pour Windows](https://github.com/F4NJU/FT8-Autopilot/releases/latest)**, puis ouvrez **FT8 AutoPilot** depuis le menu Démarrer. Les versions antérieures à la v1.0.19 utilisent encore l’ancien nom du raccourci. Le compagnon WSJT-X AP1-CQ1 est inclus et démarre par défaut en mode réduit sur une installation neuve. Vérifiez l’indicatif proposé et le port UDP dans l’**Assistant de station** avant de démarrer.
-2. **Affichez la fenêtre de WSJT-X AP1** et vérifiez votre indicatif, votre locator, le poste et les périphériques audio. Réglez les trois options du tableau ci-dessous.
-3. **Dans AutoPilot**, ouvrez **Préférences → Station**. Saisissez votre propre indicatif et le même port UDP que dans WSJT-X. Dans **Bandes**, choisissez **Manuel**, puis cliquez sur **Enregistrer**.
-4. **Restez en réception.** Attendez que le voyant AP1 passe au vert. Vérifiez la fréquence et les décodages. Ouvrez **Préférences → Journal et outils → Diagnostic → Tester la station**. Ce contrôle ne lance ni émission ni accord. En v1.0.39, si AP1 est signalé en orange, utilisez **Utiliser la version intégrée** avant d’armer. La commande distincte **Mesurer le ROS** émet une porteuse. Sur Optima, gardez vos seuils de protection même si l’ancien wattmètre logiciel surestimait la puissance.
-5. **Choisissez le départ** au-dessus d’**Armer**. Laissez **Actuelle** si le poste est déjà sur la bonne fréquence ou si vous utilisez le FT4. En mode FT8, vous pouvez sélectionner une bande pour y passer à l’armement.
-6. **Pour commencer**, vérifiez l’antenne, la puissance et le niveau audio TX. Cliquez sur **Armer**, vérifiez la fréquence proposée en cas de changement, puis confirmez. Surveillez le premier échange et comparez les deux fréquences affichées au changement de bande. Si la régulation ALC est active, attendez le retour en réception pour vérifier la correction. Cliquez sur **Désarmer** pour reprendre la main. Pour finir le contact en cours, cliquez sur **Arrêter après ce QSO**.
-
-**Pour chasser sans clé** en v1.0.39, cochez les bandes autorisées dans **Préférences → Bandes**. Ouvrez **Chasse DX → Indicatifs spéciaux → Actualiser** pour consulter les activités. Réglez ensuite vos priorités avant de démarrer la chasse.
+1. **Installez FT8 AutoPilot** sur Windows et ouvrez-le depuis le menu Démarrer. Vérifiez l’indicatif et le port UDP proposés dans l’**Assistant de station**.
+2. **Ouvrez WSJT-X AP1**, qui démarre en mode réduit sur une installation neuve. Vérifiez l’indicatif, le locator, le poste et les périphériques audio. Activez **Quick Call** pour les réponses automatiques et appliquez les réglages du tableau ci-dessous.
+3. **Dans AutoPilot**, ouvrez **Préférences → Station**. Utilisez le même indicatif et le même port UDP. Pour le premier QSO, choisissez **Manuel** dans **Bandes** et laissez les envois automatiques aux carnets désactivés. Enregistrez.
+4. **Restez en réception.** Vérifiez la fréquence, les décodages et le voyant vert **AP1-CQ1-R1**. Ouvrez **Préférences → Journal et outils → Diagnostic → Tester la station**. Ce contrôle ne lance ni émission ni accord. La commande distincte **Mesurer le ROS** émet une porteuse.
+5. **Choisissez Réponses**, puis **Départ** au-dessus d’**Armer**. Laissez **Actuelle** pour conserver la fréquence ou utiliser le FT4. En FT8, une bande choisie ici devient la première destination à l’armement.
+6. **Vérifiez l’antenne, la puissance et le niveau audio TX.** Cliquez sur **Armer**, contrôlez le mode et la fréquence proposés puis confirmez. Surveillez l’échange. Si le poste reste silencieux, ouvrez **Décisions**.
 
 | Dans WSJT-X AP1 | Réglage |
 | --- | --- |
@@ -75,19 +41,21 @@ Pour apprendre les profils du FTX-1, activez Hamlib et les trois options de la r
 | **Reporting** | Cocher **Accept UDP requests** |
 | **General** | Cocher **Double-click on call sets Tx enable** |
 
-Pour découvrir l’interface sans connecter le poste, lancez `FT8-AutoPilot.exe --preview-ui` (à partir de la v1.0.19) ou [Apercu-AutoPilot.cmd](Apercu-AutoPilot.cmd) depuis les sources. La démonstration utilise des données simulées.
+**Arrêt immédiat · v1.0.42.** Cliquez sur **Désarmer** ou appuyez sur **F12** avec AutoPilot au premier plan, même dans la confirmation d’armement. Vérifiez le retour en réception sur le poste. Gardez une coupure physique à portée de main et le watchdog TX de WSJT-X actif. Pour terminer l’échange en cours, cliquez sur **Arrêter après ce QSO**.
+
+Pour découvrir l’interface sans connecter le poste, lancez `FT8-AutoPilot.exe --preview-ui` ou [Apercu-AutoPilot.cmd](Apercu-AutoPilot.cmd) depuis les sources. La démonstration utilise des données simulées.
 
 ## Présentation complète
 
-**À paraître** · Survolez une ligne de **Décodages** ou cliquez dessus pour consulter le score du candidat, un motif de refus ou l’état de la sélection au moment du décodage. Une présélection ne garantit aucune émission. Pour revoir l’échange réel, ouvrez la chronologie locale dans **Bilan → Simulation**. Le bilan distingue les alertes du watchdog WSJT-X des limites propres à AutoPilot.
+**Décodages · v1.0.42** · Survolez une ligne de **Décodages** ou cliquez dessus pour consulter le score du candidat, un motif de refus ou l’état de la sélection au moment du décodage. Une présélection ne garantit aucune émission. Pour revoir l’échange réel, ouvrez la chronologie locale dans **Bilan → Simulation**. Le bilan distingue les alertes du watchdog WSJT-X des limites propres à AutoPilot.
 
-**Accord du FTX-1 · à paraître** · Pendant la recherche, le ROS peut monter puis redescendre juste avant la fin. AutoPilot vérifie les deux derniers relevés sous porteuse. Si le dialogue avec le poste est trop lent pour conclure, la bande reste disponible et le trafic s’arrête. Lors d’un test ROS manuel distinct de l’accord, le PC enregistre la puissance et le ROS brut même si la porteuse est trop brève pour lire le cadran. La mesure du ROS, l’accord et la régulation audio utilisent la même estimation de puissance.
+**Accord du FTX-1 · v1.0.42** · Pendant la recherche, le ROS peut monter puis redescendre juste avant la fin. AutoPilot vérifie les deux derniers relevés sous porteuse. Si le dialogue avec le poste est trop lent pour conclure, la bande reste disponible et le trafic s’arrête. Lors d’un test ROS manuel distinct de l’accord, le PC enregistre la puissance et le ROS brut même si la porteuse est trop brève pour lire le cadran. La mesure du ROS, l’accord et la régulation audio utilisent la même estimation de puissance.
 
-**v1.0.41** · Dans le mode **CQ et appels directs**, les CQ et QRZ des autres stations servent à repérer les fréquences occupées et restent visibles dans les décodages. Ils ne sont plus annoncés comme candidats. Le mode MIX continue à les prendre en compte pour les réponses.
+Dans le mode **CQ et appels directs**, les CQ et QRZ des autres stations servent à repérer les fréquences occupées et restent visibles dans les décodages. Ils ne sont plus annoncés comme candidats. Le mode MIX continue à les prendre en compte pour les réponses.
 
 **Rendement CQ et QSO** sépare les réponses reçues à vos CQ des contacts que vous engagez. Les indicatifs spéciaux affichent la bande et l’âge du dernier décodage local. La veille Android signale les changements d’état même quand le tableau de bord est masqué. Le réapprentissage ALC distingue les baisses de niveau confirmées par AP1 des changements manuels.
 
-Dans la v1.0.39, les filtres de réponse et les priorités sont accessibles pendant la session. Le contrôle ROS sépare la consultation, la mesure avec porteuse et la réinitialisation sans réarmement. La confirmation sur PC indique le mode choisi. Une fois armé, vous pouvez consulter les autres onglets sans changer le trafic.
+Vous pouvez modifier les filtres de réponse et les priorités pendant la session. Le contrôle ROS sépare la consultation, la mesure avec porteuse et la réinitialisation sans réarmement. La confirmation sur PC indique le mode choisi. Une fois armé, vous pouvez consulter les autres onglets sans changer le trafic.
 
 Le tableau de bord Android affiche l’état RX/TX, la bande, AP1, le QSO, les derniers décodages et les mesures disponibles (puissance, ROS et ALC). Le graphique place les signaux décodés sur l’axe des fréquences audio. Avec l’appli ouverte, les notifications peuvent signaler un QSO enregistré, une cible DX, un défaut ROS, un désarmement ou une rupture de liaison.
 
@@ -109,25 +77,27 @@ Les réponses automatiques nécessitent toujours un décodage local. Le **CQ aut
 
 ### Lire la console
 
-**À paraître** · La carte garde la ligne sélectionnée quand un QSO s’ajoute. Dans les stations rares, un nouveau spot de la même station sur la même bande conserve l’heure UTC du contact déjà réalisé. Le graphique des fréquences audio retire les décodages après environ 30 secondes.
+**Carte et stations rares · v1.0.42** · La carte garde la ligne sélectionnée quand un QSO s’ajoute. Dans les stations rares, un nouveau spot de la même station sur la même bande conserve l’heure UTC du contact déjà réalisé.
 
 Le bandeau indique la fréquence, la bande, le mode, l’heure UTC et l’état RX/TX. La bande affichée près du mode est celle signalée par WSJT-X. **Départ** indique le choix pour le prochain armement. Le bouton **ⓘ** donne accès aux nouveautés de la version installée, aux crédits, aux licences et aux sources. Le graphique **DF** place les décodages des 30 dernières secondes selon leur fréquence audio. La hauteur des barres indique le rapport signal/bruit.
 
-**Voyant AP1 (v1.0.38).** Le bandeau affiche la révision annoncée par l’instance WSJT-X connectée. Survolez le point d’exclamation orange pour comparer la révision reçue à celle attendue. Cet avertissement ne change pas les commandes radio et n’interrompt pas un QSO. **À propos** identifie le compagnon fourni avec l’application.
+**Voyant AP1.** Le bandeau affiche la révision annoncée par l’instance WSJT-X connectée. Survolez le point d’exclamation orange pour comparer la révision reçue à celle attendue. Cet avertissement ne change pas les commandes radio et n’interrompt pas un QSO. **À propos** identifie le compagnon fourni avec l’application.
 
-**Décisions** affiche les trois derniers événements. En v1.0.39, vous y retrouvez aussi jusqu’à trois indicatifs écartés avec leur motif, visibles également sur le téléphone. Juste à côté, **Bilan** présente les résultats de la session, du jour UTC ou des 7, 30 ou 90 derniers jours. Les QSO importés depuis le journal ADIF comptent dans le bilan. Seules les réponses envoyées par AutoPilot servent au calcul du taux de réussite.
+**Décisions** affiche les trois derniers événements. Vous y retrouvez aussi jusqu’à trois indicatifs écartés avec leur motif, visibles également sur le téléphone. Juste à côté, **Bilan** présente les résultats de la session, du jour UTC ou des 7, 30 ou 90 derniers jours. Les QSO importés depuis le journal ADIF comptent dans le bilan. Seules les réponses envoyées par AutoPilot servent au calcul du taux de réussite.
 
 ## Guide complet
 
-[Station](#station-et-ap1) · [Réponses](#choix-des-correspondants) · [Bandes](#rotation-des-bandes) · [Chasse DX](#chasse-dx-et-qsl) · [Carnets](#carnets-et-rattrapage) · [Radio](#radio-et-protections) · [Dépannage](#dépannage)
+[Station](#station-et-ap1) · [Réponses](#choix-des-correspondants) · [CQ](#cq-automatique-expérimental) · [Diagnostic](#diagnostic-et-simulation) · [Bandes](#rotation-des-bandes) · [Chasse DX](#chasse-dx-et-qsl) · [Carnets](#carnets-et-rattrapage) · [Radio](#radio-et-protections) · [Android](#pilotage-android) · [Dépannage](#dépannage)
 
 Dans **Préférences**, utilisez **Ctrl+F** pour trouver un réglage, par exemple `SWR`, `Wavelog` ou `rotation`. Le bouton de langue se trouve dans la barre de titre.
 
 ### Station et AP1
 
-**À paraître sur PC** · À l’arrêt, AutoPilot annule les commandes en attente et demande à WSJT-X de couper le TX. Avec Hamlib compatible, il demande aussi la coupure du PTT et contrôle son état. Si l’arrêt reste incertain, contrôlez le poste et la liaison CAT avant de réarmer. F12 fonctionne dans la fenêtre AutoPilot et ses boîtes de dialogue. Ce raccourci ne fonctionne pas en arrière-plan.
+**Windows et Hamlib · v1.0.42.** Si la connexion au port TCP local dépasse le délai prévu, AutoPilot vérifie qu’il peut réserver ce port en exclusivité sur `127.0.0.1`. Il lance alors `rigctld` uniquement si ce contrôle réussit. Un service déjà actif doit confirmer le port CAT et le débit configurés. En cas d’échec, restez en réception et consultez le [dépannage](#dépannage).
 
-**Watchdog TX de WSJT-X · à paraître.** Lorsqu’une nouvelle alerte interrompt un échange, AutoPilot écarte les réponses en attente. Si le TX est actif ou programmé, il demande l’arrêt et attend un nouveau statut RX avec TX désactivé. Même si WSJT-X signale déjà le retour en réception, AutoPilot laisse passer au moins une période depuis l’alerte (15 s en FT8, 7,5 s en FT4). Si la réception reste incertaine après 2 s ou si le TX repart pendant la pause, AutoPilot redemande l’arrêt et se désarme. Pendant cette pause, les nouveaux décodages ne déclenchent aucune réponse, même pour un appel direct ou une station rare. Ils ne sont pas remis en file à la reprise.
+**Arrêt du trafic · v1.0.42** · À l’arrêt, AutoPilot annule les commandes en attente et demande à WSJT-X de couper le TX. Avec Hamlib compatible, il demande aussi la coupure du PTT et contrôle son état. Si l’arrêt reste incertain, contrôlez le poste et la liaison CAT avant de réarmer. F12 fonctionne dans la fenêtre AutoPilot et ses boîtes de dialogue. Ce raccourci ne fonctionne pas en arrière-plan.
+
+**Watchdog TX de WSJT-X · v1.0.42.** Lorsqu’une nouvelle alerte interrompt un échange, AutoPilot écarte les réponses en attente. Si le TX est actif ou programmé, il demande l’arrêt et attend un nouveau statut RX avec TX désactivé. Même si WSJT-X signale déjà le retour en réception, AutoPilot laisse passer au moins une période depuis l’alerte (15 s en FT8, 7,5 s en FT4). Si la réception reste incertaine après 2 s ou si le TX repart pendant la pause, AutoPilot redemande l’arrêt et se désarme. Pendant cette pause, les nouveaux décodages ne déclenchent aucune réponse, même pour un appel direct ou une station rare. Ils ne sont pas remis en file à la reprise.
 
 **Préférences → Station → Assistant de station** rouvre l’assistant du premier démarrage. Il lit les profils locaux WSJT-X et AP1, affiche le poste configuré et les ports COM visibles, puis propose un indicatif et un port UDP local. Vérifiez le nom du profil. L’assistant n’ouvre aucun port série et ne modifie pas WSJT-X. Enregistrez les préférences pour appliquer les changements.
 
@@ -135,7 +105,9 @@ Au premier lancement intégré, AutoPilot copie les réglages WSJT-X existants d
 
 Dans **Préférences → Station → Démarrage de WSJT-X**, laissez **Programme** vide pour utiliser AP1 intégré. Pour gérer vous-même le lancement, décochez **Lancer WSJT-X réduit avec AutoPilot**. Vérifiez ensuite que la bonne instance envoie ses décodages au port UDP choisi.
 
-**Récupération AP1 · v1.0.39.** Avant le lancement automatique, AutoPilot vérifie le chemin, reconnaît l’ancienne copie AP1 répertoriée et contrôle l’empreinte de la version fournie. Une autre compilation personnalisée reste possible. L’indicateur du bandeau confirme la révision réellement connectée. En cas d’alerte, terminez le QSO et désarmez. En RX, cliquez sur **Utiliser la version intégrée** (**AP1 intégré** sur petit écran) et confirmez. Fermez WSJT-X vous-même, relancez AutoPilot et vérifiez le voyant vert. Le bouton mémorise ce choix sans fermer l’instance active. Si la copie intégrée est absente ou modifiée, réinstallez AutoPilot.
+**Vérifier la version connectée.** Repérez **AP1-CQ1-R1** en vert près de la bande. Dans **Préférences → Journal et outils → Diagnostic → Ouvrir les journaux**, recherchez `[WSJTX] revision=260818-AP1-CQ1-R1` dans le dernier journal de session.
+
+**Récupération AP1.** Avant le lancement automatique, AutoPilot vérifie le chemin, reconnaît l’ancienne copie AP1 répertoriée et contrôle l’empreinte de la version fournie. Une autre compilation personnalisée reste possible. L’indicateur du bandeau confirme la révision réellement connectée. En cas d’alerte, terminez le QSO et désarmez. En RX, cliquez sur **Utiliser la version intégrée** (**AP1 intégré** sur petit écran) et confirmez. Fermez WSJT-X vous-même, relancez AutoPilot et vérifiez le voyant vert. Le bouton mémorise ce choix sans fermer l’instance active. Si la copie intégrée est absente ou modifiée, réinstallez AutoPilot.
 
 ### Choix des correspondants
 
@@ -151,13 +123,13 @@ Dans **Préférences → Réponses**, réglez le seuil de réception, la liste n
 
 ### Sélection, file d’attente et reports
 
-**À paraître** · Le PC lit jusqu’à 16 paquets par passage. Après chaque nouveau décodage, il vérifie si le budget de 8 ms est atteint. Un changement d’armement ou un message d’état termine le groupe. Les paquets gardent leur ordre d’arrivée. La sélection définitive tient compte des priorités à la fermeture de la fenêtre. La recherche d’une fréquence audio libre en CQ conserve les marges et distingue les deux périodes.
+**Bandes chargées · v1.0.42** · Le PC lit jusqu’à 16 paquets par passage. Après chaque nouveau décodage, il vérifie si le budget de 8 ms est atteint. Un changement d’armement ou un message d’état termine le groupe. Les paquets gardent leur ordre d’arrivée. La sélection définitive tient compte des priorités à la fermeture de la fenêtre. La recherche d’une fréquence audio libre en CQ conserve les marges et distingue les deux périodes.
 
 Dans **Préférences → Réponses → Appels directs, signal et zones**, choisissez **Score habituel**, **Meilleur signal** (SNR le plus élevé) ou **Plus loin**. Les appels directs déclarés prioritaires, la priorité temporaire et le classement DX restent devant ce choix. Le score départage les égalités.
 
 La distance utilise le locator de votre station et celui du message décodé. Sans les deux, la station passe après les distances connues. Une **distance minimale** non nulle écarte les CQ sans distance connue, y compris si votre propre locator manque. Les appels directs restent admissibles. Le centre d’un pays ne sert jamais de substitut.
 
-**v1.0.41 · Préférences → Réponses → Appels et répétitions FT8**
+**Préférences → Réponses → Appels et répétitions FT8**
 
 - Réglez les répétitions **après** la première émission, séparément pour l’appel initial et pour chaque étape du QSO. Par exemple, 3 autorise jusqu’à 4 émissions. 0 autorise une seule émission. Les deux limites sont désactivées par défaut. Les protections habituelles restent actives.
 - AutoPilot compte les passages en TX signalés par WSJT-X pour ce correspondant. Si l’échange progresse, le compteur repart à zéro. À la limite, AutoPilot attend la réponse jusqu’à environ 0,5 s de la fin du créneau RX puis demande l’arrêt avant la prochaine émission. Les **répétitions du 73** après un nouveau RRR ou RR73 et les **cycles sans progression** gardent leurs propres limites.
@@ -194,7 +166,7 @@ En **MIX**, AutoPilot traite les décodages locaux selon vos règles de réponse
 
 En **CQ et appels directs**, les spots PSK Reporter restent visibles. Ni un indicatif rare ni un DXCC non confirmé ne provoque de changement de bande. AutoPilot répond uniquement aux stations qui vous appellent directement, même si vous avez donné une priorité temporaire à un autre indicatif. La rotation programmée continue, y compris si aucun TX DF n’est libre. Une chasse lancée manuellement suspend ce mode. Le suivi des spots reste disponible en MIX, en alternance et lorsque le CQ automatique est désactivé.
 
-**v1.0.41 · CQ → Rythme CQ** · L’écoute initiale dure au minimum 30, 60, 90 ou 120 s par bande (60 s par défaut). Réglez la série de 1 à 20 CQ, l’intervalle entre deux débuts de CQ et la pause après la fin de la série. Ces deux durées vont de 30 à 600 s par pas de 30 s. La prochaine émission doit respecter les deux délais et la nouvelle parité. **CQ au plus tôt** indique les minutes et secondes restantes si les décodages le permettent. Un tiret indique que le créneau ne peut pas être annoncé. Un appel direct ou un TX DF occupé peut encore le reporter.
+**CQ → Rythme CQ** · L’écoute initiale dure au minimum 30, 60, 90 ou 120 s par bande (60 s par défaut). Réglez la série de 1 à 20 CQ, l’intervalle entre deux débuts de CQ et la pause après la fin de la série. Ces deux durées vont de 30 à 600 s par pas de 30 s. La prochaine émission doit respecter les deux délais et la nouvelle parité. **CQ au plus tôt** indique les minutes et secondes restantes si les décodages le permettent. Un tiret indique que le créneau ne peut pas être annoncé. Un appel direct ou un TX DF occupé peut encore le reporter.
 
 **Par défaut, après trois CQ sans réponse**, AutoPilot écoute pendant 30 s après la fin du troisième créneau TX puis passe de la séquence paire (secondes 00 et 30) à l’impaire (15 et 45), ou inversement. En alternance, le cycle de 30 s réservé aux réponses ordinaires s’ajoute à cette écoute. Un appel direct admissible passe en priorité, remet le compteur à zéro et annule la bascule prévue. Après un changement de bande, la séquence paire reste le choix par défaut. En v1.0.39, la recherche automatique peut choisir l’impaire si la paire est encombrée.
 
@@ -204,21 +176,21 @@ Si une station répond directement dans la période suivant un CQ confirmé, son
 
 Il faut le [compagnon AP1-CQ1](docs/AP1-CQ1.md) sur ce PC, en FT8 standard, avec le bon indicatif, le locator, le premier onglet des messages et le Tx6 standard « CQ INDICATIF LOCATOR ». Vérifiez la fréquence, l’antenne et la puissance avant d’armer. Si le compagnon ne convient pas, restez désarmé et vérifiez la version AP1.
 
-**Choix du TX DF.** Après l’armement ou un changement de bande, comptez par défaut au moins une minute d’écoute. Avant chaque CQ, AutoPilot exige un décodage fiable dans au moins deux périodes par parité, dont la dernière période terminée. En v1.0.41, le réglage de 30 s réduit ce minimum à une période par parité. La dernière reste obligatoire. Une période déjà commencée à l’arrivée sur la bande ne compte pas. L’historique de deux minutes peut couvrir une période supplémentaire de 15 s lors de la bascule, car le poste n’écoute pas pendant ses propres émissions.
+**Choix du TX DF.** Après l’armement ou un changement de bande, comptez par défaut au moins une minute d’écoute. Avant chaque CQ, AutoPilot exige un décodage fiable dans au moins deux périodes par parité, dont la dernière période terminée. Le réglage de 30 s réduit ce minimum à une période par parité. La dernière reste obligatoire. Une période déjà commencée à l’arrivée sur la bande ne compte pas. L’historique de deux minutes peut couvrir une période supplémentaire de 15 s lors de la bascule, car le poste n’écoute pas pendant ses propres émissions.
 
 Le TX DF reste entre 500 et 2 500 Hz. Pour le premier CQ, AutoPilot garde le réglage actuel à partir de **150 Hz** d’écart avec chaque signal décodé. Cette marge reste obligatoire en fréquence fixe. Si **Chercher une fréquence audio libre pour le CQ** est activé et que la marge manque, AutoPilot choisit le point le plus éloigné des signaux, à **90 Hz au minimum**. Il garde ensuite le TX DF du dernier CQ tant que ces 90 Hz sont disponibles, même après un changement de parité. Un décodage incertain ou tardif peut bloquer un emplacement.
 
-**Recherche par parité · v1.0.39.** La recherche privilégie un espace commun. Au départ, si la meilleure marge paire est inférieure à 150 Hz, une marge impaire supérieure et exploitable peut faire décaler le premier CQ de 15 s. Si aucun espace commun ne convient, les 90 Hz sont vérifiés sur la séquence d’émission. Un signal de l’autre séquence peut donc être au même endroit sur le waterfall. Les décodages incertains, partiels ou tardifs bloquent les deux séquences. Avant d’émettre, AutoPilot refait le contrôle. Le TX DF fixe conserve 150 Hz sur les deux séquences.
+**Recherche par parité.** La recherche privilégie un espace commun. Au départ, si la meilleure marge paire est inférieure à 150 Hz, une marge impaire supérieure et exploitable peut faire décaler le premier CQ de 15 s. Si aucun espace commun ne convient, les 90 Hz sont vérifiés sur la séquence d’émission. Un signal de l’autre séquence peut donc être au même endroit sur le waterfall. Les décodages incertains, partiels ou tardifs bloquent les deux séquences. Avant d’émettre, AutoPilot refait le contrôle. Le TX DF fixe conserve 150 Hz sur les deux séquences.
 
-Si aucun emplacement ne convient, le CQ attend. En v1.0.39, après deux minutes de contrôles infructueux avec des décodages suffisants, il peut passer à la prochaine bande autorisée si la rotation est active. Les horaires UTC, exclusions ROS, contrôles RX et fréquences principales restent en vigueur. Sans autre bande autorisée, il reste en écoute. Une absence de décodages ne déclenche pas ce raccourci. L’écran indique si le TX DF fixe est occupé ou si la recherche ne trouve pas les 90 Hz requis. Le journal détaille l’attente et les choix de fréquence. Surveillez le waterfall, car AutoPilot ne voit que les décodages transmis par WSJT-X. Un CQ sans confirmation d’émission ou de retour en réception provoque un arrêt de sécurité.
+Si aucun emplacement ne convient, le CQ attend. Après deux minutes de contrôles infructueux avec des décodages suffisants, il peut passer à la prochaine bande autorisée si la rotation est active. Les horaires UTC, exclusions ROS, contrôles RX et fréquences principales restent en vigueur. Sans autre bande autorisée, il reste en écoute. Une absence de décodages ne déclenche pas ce raccourci. L’écran indique si le TX DF fixe est occupé ou si la recherche ne trouve pas les 90 Hz requis. Le journal détaille l’attente et les choix de fréquence. Surveillez le waterfall, car AutoPilot ne voit que les décodages transmis par WSJT-X. Un CQ sans confirmation d’émission ou de retour en réception provoque un arrêt de sécurité.
 
 **Diagnostic sur cinq minutes.** Le panneau compte les CQ dont WSJT-X a signalé le passage en émission puis le retour en réception sur la bande en cours. Il indique le dernier motif d’attente. Survolez le bilan pour voir le détail par motif et les plages estimées entre 500 et 2 500 Hz. La fin du décodage est mesurée par rapport à la limite du créneau FT8, en millisecondes. Une valeur positive indique une fin tardive. Un tiret indique une mesure indisponible. Le statut TX ne mesure pas la puissance rayonnée. En v1.0.39, le PC et le téléphone indiquent le temps minimal d’écoute restant, le prochain créneau envisagé, le signal voisin du TX DF et la meilleure marge par parité. Par exemple, **40/90 Hz** signifie 40 Hz disponibles pour 90 requis. Une nouvelle occupation ou une protection peut encore annuler l’émission.
 
 ### Diagnostic et simulation
 
-**À paraître** · Le bilan de session et la rotation consultent directement les plages utiles de l’historique local. Les index occupent un peu plus de place sur le PC. Au démarrage, AutoPilot évite de recalculer la distance des contacts déjà connus et de reconstruire les fiches ADIF pour le bilan. Les heures de 00 à 23 sont acceptées. Pour minuit, utilisez `000000` avec la date du nouveau jour.
+**Historique local · v1.0.42** · Le bilan de session et la rotation consultent directement les plages utiles de l’historique local. Les index occupent un peu plus de place sur le PC. Au démarrage, AutoPilot évite de recalculer la distance des contacts déjà connus et de reconstruire les fiches ADIF pour le bilan. Les heures de 00 à 23 sont acceptées. Pour minuit, utilisez `000000` avec la date du nouveau jour.
 
-**À paraître** · Dans **Bilan → Simulation**, cochez **Chronologie de mes échanges FT8** et ouvrez ALL.TXT. La liste regroupe par tentative jusqu’à 240 messages des 24 heures précédant la fin UTC choisie, même après une période de silence. Si vous laissez le champ vide, les 24 heures se terminent à la dernière ligne FT8 valide du fichier. Comparez les reports, les répétitions et le dernier 73. Un indicatif entre chevrons est reconnu. Un 73 seul ne prouve pas l’inscription au carnet. La lecture reste locale et ne pilote pas le poste.
+**Chronologie · v1.0.42** · Dans **Bilan → Simulation**, cochez **Chronologie de mes échanges FT8** et ouvrez ALL.TXT. La liste regroupe par tentative jusqu’à 240 messages des 24 heures précédant la fin UTC choisie, même après une période de silence. Si vous laissez le champ vide, les 24 heures se terminent à la dernière ligne FT8 valide du fichier. Comparez les reports, les répétitions et le dernier 73. Un indicatif entre chevrons est reconnu. Un 73 seul ne prouve pas l’inscription au carnet. La lecture reste locale et ne pilote pas le poste.
 
 Avec **Signaler → Créer un ZIP local sans envoi**, vous pouvez examiner le diagnostic avant de le partager. En complément des incidents, il contient jusqu’à 192 codes d’événement sur les trois dernières minutes, sans messages bruts. Le formulaire GitHub s’ouvre séparément. Désarmé, AutoPilot continue de montrer les candidats sans compter ces propositions comme des échecs TX.
 
@@ -248,7 +220,7 @@ La durée va de 90 à 600 secondes. La dernière minute est réservée au QSO en
 
 Dans la console, choisissez **Départ** pendant qu’AutoPilot est désarmé. **Actuelle** conserve la fréquence affichée. Sélectionner une bande ne change rien au poste avant la confirmation de l’armement. Pour partir d’une fréquence hors FT8, laissez WSJT-X en mode FT8 et en réception, choisissez par exemple **20m**, puis confirmez **Armer**. AutoPilot demande 14,074 MHz (ou la fréquence configurée), attend la confirmation de WSJT-X et, si nécessaire, celle du profil TX. Sans confirmation, il se désarme.
 
-**Après un démarrage ou un changement de préférences (v1.0.36).** Si la fréquence manque, AutoPilot la demande à WSJT-X dès son premier signal de présence et ignore les anciens décodages renvoyés. Avec une bande de départ choisie, cliquez une seule fois sur **Armer**. AutoPilot reste désarmé et attend jusqu’à 15 secondes avant d’afficher la confirmation. Vous pouvez cliquer sur **Annuler**. Si le délai expire, vérifiez la liaison UDP et le cadran de WSJT-X, puis recommencez. Aucun changement de fréquence ne part sans confirmation.
+**Après un démarrage ou un changement de préférences.** Si la fréquence manque, AutoPilot la demande à WSJT-X dès son premier signal de présence et ignore les anciens décodages renvoyés. Avec une bande de départ choisie, cliquez une seule fois sur **Armer**. AutoPilot reste désarmé et attend jusqu’à 15 secondes avant d’afficher la confirmation. Vous pouvez cliquer sur **Annuler**. Si le délai expire, vérifiez la liaison UDP et le cadran de WSJT-X, puis recommencez. Aucun changement de fréquence ne part sans confirmation.
 
 Ce choix reste affiché pour le prochain armement de la session. Il ne modifie ni la liste des bandes ni le mode de rotation. Une bande exclue pour ROS reste bloquée. Aucun accord automatique n’est lancé au départ.
 
@@ -277,7 +249,7 @@ Si la confirmation manque à l’expiration du délai (cinq secondes par défaut
 
 ### Chasse DX et QSL
 
-**v1.0.40** · Dans les indicatifs spéciaux, **DÉCODÉ ICI** expire après 60 secondes et disparaît dès un changement de fréquence, de mode ou une déconnexion. Les spots PSK Reporter expirent séparément par bande selon la durée configurée. Survolez la ligne pour voir les heures UTC. Le bandeau de chasse indique l’âge du dernier contrôle HamQTH réussi et signale les retards. Un ancien signalement ne vaut jamais décodage local.
+Dans les indicatifs spéciaux, **DÉCODÉ ICI** expire après 60 secondes et disparaît dès un changement de fréquence, de mode ou une déconnexion. Les spots PSK Reporter expirent séparément par bande selon la durée configurée. Survolez la ligne pour voir les heures UTC. Le bandeau de chasse indique l’âge du dernier contrôle HamQTH réussi et signale les retards. Un ancien signalement ne vaut jamais décodage local.
 
 **Chasse DX → DXCC → Actualiser Wavelog** lit le profil choisi. Chaque entité compte une fois par bande et une fois au total. Une confirmation vaut pour la bande du QSO correspondant. Sélectionnez une ligne pour voir les entités à confirmer. L’identification repose sur le fichier CTY local ou les préfixes. Les QSO non classés sont comptés à part. Cette vue n’envoie rien.
 
@@ -291,7 +263,7 @@ Les appels directs restent prioritaires. AutoPilot attend la fin du QSO avant de
 
 Pour identifier les pays, AutoPilot utilise le fichier `cty.dat` de **Journal et outils → Carnet de trafic** si vous en avez choisi un, avec une liste de préfixes intégrée en complément.
 
-**Sources de la chasse DX · v1.0.39.** Le PC peut fonctionner sans compte de spots ni clé API. La priorité aux DXCC manquants continue d’utiliser votre carnet Wavelog.
+**Sources de la chasse DX.** Le PC peut fonctionner sans compte de spots ni clé API. La priorité aux DXCC manquants continue d’utiliser votre carnet Wavelog.
 
 | Source | Utilisation |
 | --- | --- |
@@ -333,7 +305,7 @@ AutoPilot ignore une notification `QSOLogged` sans indicatif distant exploitable
 
 ### Radio et protections
 
-**Dernier TX · à paraître** · Par exemple, `PO 41.0/65 W · ALC max. 0.27 · 42.8 → 39.2 W` indique une médiane de 41 W pour 65 W demandés. La flèche compare les médianes des trois premiers et des trois derniers relevés utiles. Elle apparaît à partir de neuf couples puissance/ALC valides et continus avec PTT actif observé, sans lecture PTT contraire. Un zéro final au relâchement est écarté. Cette comparaison sert uniquement au diagnostic. Le journal `[HAMLIB] TX measurements` indique aussi l’atténuation au début et à la fin.
+**Dernier TX · v1.0.42** · Par exemple, `PO 41.0/65 W · ALC max. 0.27 · 42.8 → 39.2 W` indique une médiane de 41 W pour 65 W demandés. La flèche compare les médianes des trois premiers et des trois derniers relevés utiles. Elle apparaît à partir de neuf couples puissance/ALC valides et continus avec PTT actif observé, sans lecture PTT contraire. Un zéro final au relâchement est écarté. Cette comparaison sert uniquement au diagnostic. Le journal `[HAMLIB] TX measurements` indique aussi l’atténuation au début et à la fin.
 
 Dans le ZIP anonymisé, les compteurs d’arrêt distinguent un dépassement de délai, un refus et une erreur de liaison. Le compteur `ptt_rx_after_failed_command` indique combien de commandes en échec ont tout de même été suivies d’une lecture du PTT coupé.
 
@@ -341,7 +313,9 @@ Dans le ZIP anonymisé, les compteurs d’arrêt distinguent un dépassement de 
 - **ROS non validé pendant l’émission.** Avec la protection ROS active, une mesure de ROS absente ou invalide pendant une lecture de puissance d’au moins 1 W interrompt la série de trames faibles et empêche de valider le profil sur cette trame. Les réductions de protection restent possibles. Le zéro de fin d’émission ne bloque pas la trame suivante.
 - **Mesures Hamlib incomplètes.** Une seule interruption des mesures de puissance ou d’ALC, ou un passage sous 1 W en cours de trame, remet le compteur de trames faibles à zéro et empêche de mémoriser le niveau. Un zéro isolé à la fin reste admis. Une consigne illisible reçue de Hamlib bloque aussi la hausse audio. Les réductions de protection restent prioritaires. Si le poste ne fournit pas de conversion en watts, la régulation par ALC seule reste disponible.
 
-**Départ protégé sur FTX-1 · à paraître.** Après une forte réduction confirmée par AP1, trois émissions stables avec une puissance médiane de 80 % à moins de 85 % de la consigne peuvent mémoriser une atténuation de départ distincte. Le PTT, le ROS, l’ALC et la puissance doivent être cohérents. Ouvrez **Détails radio → Profils ALC** pour comparer le départ et la référence validée. Les versions antérieures ignorent ce départ. Si le profil enregistré ne peut pas être envoyé ou si AP1 ne le confirme pas, la reprise automatique reste bloquée, même après un changement manuel de bande.
+**Départ protégé sur FTX-1 · v1.0.42.** Après une forte réduction confirmée par AP1, trois émissions stables avec une puissance médiane de 80 % à moins de 85 % de la consigne peuvent mémoriser une atténuation de départ distincte. Le PTT, le ROS, l’ALC et la puissance doivent être cohérents. Ouvrez **Détails radio → Profils ALC** pour comparer le départ et la référence validée. Les versions antérieures ignorent ce départ. Si le profil enregistré ne peut pas être envoyé ou si AP1 ne le confirme pas, la reprise automatique reste bloquée, même après un changement manuel de bande.
+
+**Configuration du FTX-1.** Pour l’apprentissage des profils, activez Hamlib, la protection ROS, la régulation ALC et la restauration de l’atténuation par bande. Dans **Préférences → Radio → Émission**, vérifiez l’accordeur. **Détection par le poste** reprend le choix signalé par le FTX-1. Surveillez la première émission sans déplacer le curseur audio.
 
 Configurez le poste, le port CAT et le débit dans **Préférences → Radio**. Les options de régulation et de protection se trouvent dans **Émission**.
 
@@ -354,25 +328,25 @@ Configurez le poste, le port CAT et le débit dans **Préférences → Radio**. 
 - **Apprentissage ALC.** Tant que la console indique « profil provisoire », le réglage reste en mémoire. AutoPilot utilise les émissions normales. Une puissance trop faible doit se répéter sur trois émissions comparables avant chaque hausse du niveau audio. Une surcharge persistante provoque une réduction dès la fin de l’émission. L’enregistrement exige le PTT actif observé, au moins trois mesures simultanées fiables de puissance, d’ALC et de ROS, et une majorité de mesures de puissance dans la cible de 85 à 103 % sans alerte.
 - **En cas d’échec.** Des mesures incohérentes pendant l’apprentissage font interrompre le trafic. Après confirmation du retour en réception, la rotation passe à une autre bande admissible et écarte la bande en cause jusqu’au désarmement. Sans rotation ou sans autre bande admissible, AutoPilot se désarme. Une puissance nulle sur toute la séquence, une confirmation AP1 absente ou un PTT incertain entraînent un arrêt de sécurité. Un ROS excessif reste traité par la protection ROS habituelle.
 - **Puissance.** La régulation ALC ajuste le niveau audio au retour en réception. Si Hamlib indique 0 W sur toute une séquence (au moins trois relevés), AutoPilot armé avec régulation active demande l’arrêt du TX et se désarme. Vérifiez la puissance au poste avant de réarmer. Une lecture à 0 W ne prouve pas l’absence d’émission.
-- **FTX-1 Optima · à paraître.** Avec le SPA-1 reconnu et Hamlib 4.7.0 à 4.7.2, AutoPilot applique la [courbe corrigée par Hamlib](https://github.com/Hamlib/Hamlib/commit/90ff19026d9690c0f10ad813bb9b9dcf38615ddb) au relevé brut RM5. Par exemple, 50 correspond à 5 W au lieu de 8 W. Une lecture RM5 invalide ne valide pas le ROS. Les autres configurations conservent les watts fournis par Hamlib. La correction ne change ni la consigne ni les seuils de sécurité.
+- **FTX-1 Optima · v1.0.42.** Avec le SPA-1 reconnu et Hamlib 4.7.0 à 4.7.2, AutoPilot applique la [courbe corrigée par Hamlib](https://github.com/Hamlib/Hamlib/commit/90ff19026d9690c0f10ad813bb9b9dcf38615ddb) au relevé brut RM5. Par exemple, 50 correspond à 5 W au lieu de 8 W. Une lecture RM5 invalide ne valide pas le ROS. Les autres configurations conservent les watts fournis par Hamlib. La correction ne change ni la consigne ni les seuils de sécurité.
 - **Plage de puissance.** Avec une ALC normale, le niveau audio reste stable entre 85 et 103 % de la consigne, soit 42,5 à 51,5 W pour 50 W demandés. AutoPilot retient la médiane des relevés valides de chaque émission.
 - **Après une surcharge.** Sur une même bande et dans le même mode, AutoPilot conserve la limite audio la plus prudente si Hamlib indique par exemple 64,999 W puis 65 W. Les mesures de deux consignes différentes ne se cumulent pas pour autoriser une hausse. Le réglage audio reste inchangé pendant la trame.
 - **Corrections audio.** En règle générale, une hausse demande trois émissions faibles consécutives à fréquence, mode, consigne et atténuation identiques. Près de la cible (75 à 110 %), les corrections ordinaires se font par pas de 0,1 dB. Le profil de bande ne mémorise une hausse qu’après une émission stable qui la valide.
 - **Pics d’ALC.** Un pic isolé est signalé à titre informatif. Des pics intermittents déclenchent un avertissement. Dans les deux cas, la hausse est bloquée. Une ALC durablement élevée prime sur la puissance et fait baisser l’audio dès le premier retour en réception. Une saturation prolongée entraîne une baisse plus forte. Pendant la session, AutoPilot évite de revenir au niveau qui a provoqué la surcharge sur la même bande, dans le même mode et à la même consigne.
-- **Réapprentissage ALC · v1.0.41.** Si une réduction automatique atteint au moins 12 crans (1,2 dB) au-dessus de l’atténuation validée, AutoPilot attend la confirmation d’AP1 en réception. Trois émissions consécutives dans la cible à fréquence, mode, puissance demandée et atténuation identiques permettent de mémoriser le niveau réduit. Il faut un PTT actif observé et des mesures cohérentes de puissance, d’ALC et de ROS numérique. Le compteur revient à zéro si une émission ne remplit pas ces conditions. Un bref pic décroissant au début peut être accepté pour mémoriser une réduction. Il reste signalé et interdit toute hausse.
+- **Réapprentissage ALC.** Si une réduction automatique atteint au moins 12 crans (1,2 dB) au-dessus de l’atténuation validée, AutoPilot attend la confirmation d’AP1 en réception. Trois émissions consécutives dans la cible à fréquence, mode, puissance demandée et atténuation identiques permettent de mémoriser le niveau réduit. Il faut un PTT actif observé et des mesures cohérentes de puissance, d’ALC et de ROS numérique. Le compteur revient à zéro si une émission ne remplit pas ces conditions. Un bref pic décroissant au début peut être accepté pour mémoriser une réduction. Il reste signalé et interdit toute hausse.
 - **Première correction après un départ protégé mémorisé.** En FT8, AutoPilot peut remonter l’audio une seule fois de 0,2 dB au maximum après deux trames complètes espacées de 28 à 32 s. Les deux médianes doivent rester sous 75 % de la consigne et différer de 5 % de la consigne au maximum. Chaque trame doit comporter au moins dix relevés entre 60 % inclus et 80 % exclus, trois confirmations du PTT actif, un ROS maximal de 1,5 et une ALC de 0,25 au plus avec une marge de 0,04 sous la limite configurée. Le journal indique les valeurs minimale, médiane et maximale de puissance. La hausse reste provisoire et ne remplace pas le départ enregistré.
 - **Après cette première correction ou après une nouvelle surcharge**, trois émissions faibles comparables sans pic permettent de récupérer au plus 0,1 dB, sans revenir au niveau qui a provoqué la surcharge. La puissance basse ne valide jamais le profil. Le réapprentissage ne lance aucune émission. Un changement manuel du curseur, de bande ou de mode, une perte de liaison ou un désarmement annule le suivi. En cas de « Hausse audio bloquée » hors de ce suivi, vérifiez le profil et les niveaux avant de toucher au gain.
 - **ROS élevé (SWR).** Avec la protection active, AutoPilot demande l’arrêt du TX. Après retour en réception, la récupération peut lancer un accord contrôlé. Dans **Accordeur FTX-1 après défaut SWR**, choisissez **Détection par le poste** pour conserver le chemin CAT annoncé. Vérifiez la concordance avec le voyant TUNE avant de forcer un choix. Un changement ordinaire de bande ne lance aucun accord Hamlib.
-- **Fin d’accord FTX-1 · à paraître.** AutoPilot interroge le poste toutes les 200 ms si le CAT le permet. Il écarte les mesures trop anciennes si plus de 400 ms séparent deux relevés sous porteuse ou le dernier relevé de la première puissance nulle. Si la puissance tombe avant le signal de fin d’accord, ce signal peut encore arriver dans la seconde suivant le dernier relevé sous porteuse. Toute nouvelle porteuse démarre une nouvelle série.
+- **Fin d’accord FTX-1 · v1.0.42.** AutoPilot interroge le poste toutes les 200 ms si le CAT le permet. Il écarte les mesures trop anciennes si plus de 400 ms séparent deux relevés sous porteuse ou le dernier relevé de la première puissance nulle. Si la puissance tombe avant le signal de fin d’accord, ce signal peut encore arriver dans la seconde suivant le dernier relevé sous porteuse. Toute nouvelle porteuse démarre une nouvelle série.
 - **Décision après accord.** L’accordeur doit rester prêt et la porteuse coupée pendant au moins 0,5 s. AutoPilot vérifie ensuite le PTT et la puissance réglée. Les deux derniers ROS valides doivent être sous le seuil pour reprendre. Au seuil ou au-dessus tous les deux, ils entraînent l’exclusion de la bande pour la session. Si les mesures manquent ou se contredisent, AutoPilot se désarme et conserve la bande. Vérifiez l’installation et l’accord avant de réarmer. Le ROS à 0 W ne valide jamais l’accord.
 
-**Repli après exclusion ROS · à paraître.** Avant de lancer un accord de récupération, AutoPilot attend que WSJT-X ait coupé **Enable Tx** et terminé l’émission. Si la bande est exclue après l’accord, AutoPilot cherche une autre bande autorisée pour l’antenne. En rotation programmée, elle doit aussi figurer dans la liste de rotation et son créneau UTC doit être ouvert. L’ordre programmé est prioritaire. Sans destination admissible, AutoPilot se désarme et conserve les exclusions.
+**Repli après exclusion ROS · v1.0.42.** Avant de lancer un accord de récupération, AutoPilot attend que WSJT-X ait coupé **Enable Tx** et terminé l’émission. Si la bande est exclue après l’accord, AutoPilot cherche une autre bande autorisée pour l’antenne. En rotation programmée, elle doit aussi figurer dans la liste de rotation et son créneau UTC doit être ouvert. L’ordre programmé est prioritaire. Sans destination admissible, AutoPilot se désarme et conserve les exclusions.
 
 Après le changement, AutoPilot revérifie le créneau, la réception et la fréquence annoncée par WSJT-X. Quand Hamlib pilote le changement, une nouvelle lecture CAT doit confirmer la fréquence. Si les profils automatiques sont actifs, AP1 doit confirmer le niveau de la bande d’arrivée avant le prochain appel. Une confirmation absente ou incohérente entraîne le désarmement. Aucun nouvel accord n’est lancé sur la bande d’arrivée.
 
 ### Pilotage Android
 
-1. Installez FT8 AutoPilot v1.0.38 ou ultérieure sur Windows. Sur le téléphone (Android 8 minimum), [téléchargez l’APK Android](https://github.com/F4NJU/FT8-Autopilot/releases/latest/download/FT8-AutoPilot-Android.apk) et ouvrez-le pour l’installer. La démo fonctionne sans station.
+1. Mettez à jour le PC avec **MAJ**. Sur le téléphone (Android 8 minimum), [téléchargez l’APK FT8 AutoPilot v1.0.42](https://github.com/F4NJU/FT8-Autopilot/releases/download/v1.0.42/FT8-AutoPilot-Android.apk) et ouvrez-le pour l’installer. La démo fonctionne sans station.
 2. Sur le même réseau, choisissez l’IPv4 privée du PC dans la fenêtre **Android**. Pour un accès distant via Tailscale, connectez les deux appareils au même réseau privé et choisissez l’adresse VPN du PC dès l’association. Si nécessaire, autorisez TCP 47836 uniquement sur ce réseau privé. N’ouvrez aucun port public sur la box.
 3. Affichez le QR code et scannez-le directement sur le PC. Le code expire après deux minutes et ne fonctionne qu’une fois. Ne le partagez pas. Le téléphone mémorise la connexion chiffrée avec Android Keystore. Windows protège sa clé et l’empreinte du jeton avec le compte Windows. Aucun identifiant de carnet n’est nécessaire sur Android.
 4. La liaison commence en lecture seule. Pour piloter, cochez **Autoriser les commandes depuis Android** sur le PC. Pour retrouver la liaison et ces droits après redémarrage du PC, cochez **Rétablir la liaison et ces droits au lancement d’AutoPilot**. Sinon, cliquez sur **Reprendre la liaison**. Relancer le téléphone ou mettre à jour l’appli ne demande pas de nouveau QR code.
@@ -382,20 +356,20 @@ Après le changement, AutoPilot revérifie le créneau, la réception et la fré
 
 L’appli recherche une mise à jour au démarrage et propose aussi un contrôle manuel. Une fois désarmé, confirmez le téléchargement. L’appli vérifie le SHA-256, le nom du paquet, la version et la signature avant de proposer l’installation. Android peut demander d’autoriser cette source et de confirmer l’installation.
 
-#### Alertes en arrière-plan · v1.0.40
+#### Alertes en arrière-plan
 
 Mettez à jour le PC et le téléphone. Autorisez les notifications Android, puis activez **Alertes en arrière-plan** sur le téléphone connecté. Une notification permanente permet d’arrêter la veille. Elle consulte la station environ toutes les quatre secondes et signale les QSO, cibles DX, défauts ROS, retours RX non confirmés, désarmements et pertes de liaison. Android ou une coupure réseau peuvent retarder les alertes.
 
 La veille ne prolonge jamais un armement à distance. Pour piloter, gardez l’application au premier plan. La veille reste facultative et doit être relancée après l’arrêt du service. L’association et le réseau Tailscale restent inchangés.
 
-#### Bandes et contrôle ROS depuis le téléphone · v1.0.39
+#### Bandes et contrôle ROS depuis le téléphone
 
 - **Bandes** propose les fréquences principales FT8. Désarmez, attendez RX et confirmez la destination. Le PC commande la fréquence par CAT si disponible, sinon par AP1 local. Attendez la confirmation du cadran. Aucun accord ni armement automatique. Les bandes exclues restent bloquées.
 - **Rotation** permet de choisir Manuel, Activité, Horaires ou Les deux. Touchez les bandes dans l’ordre souhaité pour chaque liste et indiquez la durée programmée en minutes. Une liste active doit contenir au moins une bande. Les créneaux UTC en orange restent verrouillés sur le téléphone et se modifient sur le PC. Enregistrez désarmé. Les exclusions ROS restent en place.
 - **Filtres de réponse** règle les contacts déjà faits, les stations rares, les trajets favorables, les indicatifs spéciaux et les DXCC non confirmés. Touchez un indicatif décodé pour lui donner la priorité ou l’ignorer temporairement.
 - **Contrôle ROS** affiche le seuil, les exclusions et les derniers relevés disponibles. Un relevé sans puissance ne valide pas l’antenne. Après avoir corrigé le problème, **Réinitialiser sans armer** efface toutes les exclusions ROS de la session et le défaut. L’armement reste une action séparée.
 - **Mesurer le ROS** déclenche une émission après confirmation. Ce test expérimental exige un FTX-1 reconnu, Hamlib, la protection ROS, AP1-CQ1-R1 local, une fréquence principale FT8 libre et le poste désarmé en RX. Le PC vérifie une consigne de 5 W maximum puis demande l’arrêt après deux mesures valides, dès le premier ROS excessif ou au bout de 2 s. Un ROS excessif exclut la bande. Il n’y a aucun accord automatique.
-- **Lire le journal du test · à paraître.** Après la demande d’arrêt, recherchez `[SWR_TEST]` dans le journal du PC. Chaque ligne indique le temps écoulé en millisecondes, la puissance en watts, le ROS brut et la décision. Les motifs `over_5.5W` (plus de 5,5 W) et `invalid_power` (puissance absente ou invalide) déclenchent tous deux l’arrêt. Seuls les relevés marqués `accepted` comptent pour le résultat du test. Le champ `rm5` donne la valeur brute de puissance quand la correction est active.
+- **Lire le journal du test · v1.0.42.** Après la demande d’arrêt, recherchez `[SWR_TEST]` dans le journal du PC. Chaque ligne indique le temps écoulé en millisecondes, la puissance en watts, le ROS brut et la décision. Les motifs `over_5.5W` (plus de 5,5 W) et `invalid_power` (puissance absente ou invalide) déclenchent tous deux l’arrêt. Seuls les relevés marqués `accepted` comptent pour le résultat du test. Le champ `rm5` donne la valeur brute de puissance quand la correction est active.
 - Faites le premier essai devant le poste, sur charge adaptée. Pendant la mesure, **Arrêt TX** est disponible sur le téléphone et remplace **Armer** sur le PC. Le délai de 2 s concerne la commande logicielle. Surveillez la puissance réelle et le retour RX. Si le PTT ou l’arrêt d’AP1 reste incertain, utilisez l’arrêt local et vérifiez le poste. La puissance initiale n’est restaurée qu’après confirmation de la fin de porteuse et de la réception. Le résultat horodaté reste associé à sa fréquence.
 
 ### Dépannage
@@ -404,9 +378,10 @@ Si l’armement échoue, suivez le message sur le mode, le PTT, le ROS, la liais
 
 | Symptôme | Premier contrôle |
 | --- | --- |
+| **Port CAT ou débit non confirmé par Hamlib** | Laissez AutoPilot désarmé en réception. Dans **Préférences → Radio**, comparez le port COM et le débit à ceux du poste. Vérifiez si un autre programme utilise le port, puis relancez **Tester la station**. |
 | Port CAT absent de la liste Windows | Vérifiez l’alimentation du poste, le câble USB de données et le port choisi. Relancez **Diagnostic de la station** en réception, AutoPilot désarmé. Si le port est présent, comparez le débit configuré avec celui du poste. |
 | **AP1 non détecté** ou aucun décodage | Vérifiez l’instance WSJT-X, l’adresse et le port UDP du [guide rapide](#guide-rapide). |
-| **!** près d’AP1 | Terminez le QSO et désarmez AutoPilot. En v1.0.39, choisissez **Utiliser la version intégrée**. Fermez WSJT-X en RX, relancez AutoPilot et attendez que **AP1-CQ1-R1** apparaisse en vert. |
+| **!** près d’AP1 | Terminez le QSO et désarmez AutoPilot. Choisissez **Utiliser la version intégrée**. Fermez WSJT-X en RX, relancez AutoPilot et attendez que **AP1-CQ1-R1** apparaisse en vert. |
 | Stations visibles, aucune réponse | Contrôlez les deux cases WSJT-X, l’armement, les filtres et les dernières **Décisions**. |
 | Départ refusé ou fréquence non confirmée | Vérifiez le mode FT8, la réception, **Enable Tx** désactivé, la liaison CAT ou AP1 et les exclusions pour ROS. Comparez la fréquence affichée sur le poste à celle de WSJT-X avant de réarmer. |
 | Bande inchangée | Lisez le motif d’attente sur la console. Vérifiez les bandes autorisées, les profils ALC et les exclusions SWR. |
@@ -431,7 +406,7 @@ La CI GitHub contrôle le SHA-256 de l’archive portable AP1 publiée avant de 
 
 **WSJT-X AP1** est un fork non officiel de [WSJT-X Improved PLUS 3.2.0](https://sourceforge.net/projects/wsjt-x-improved/), distribué sous GNU GPL v3. Merci à Joe Taylor K1JT, Steve Franke K9AN, Bill Somerville G4WJS, à Uwe Risse DG2YCB pour Improved PLUS et à tous les contributeurs. F4NJU a ajouté des commandes UDP pour les réponses, la période TX, la fréquence et l’atténuation audio. Modifications enregistrées le 3 septembre 2026 et publiées dans AP1 v1.0 le 20 octobre 2026.
 
-[Sources modifiées AP1 v1.0 (ZIP)](https://github.com/F4NJU/WSJTX-AutoPilot-AP1/releases/download/v1.0/WSJTX-AutoPilot-AP1-v1.0-source.zip) · [Compilation d’AP1](https://github.com/F4NJU/WSJTX-AutoPilot-AP1/blob/v1.0/BUILD_AP1.md) · [GNU GPL v3](https://www.gnu.org/licenses/gpl-3.0.html)
+[Sources du moteur fourni AP1-CQ1-R1](https://github.com/F4NJU/FT8-Autopilot/releases/download/v1.0.42/AP1-CQ1-source.zip) · [Instructions de compilation AP1-CQ1-R1](docs/AP1-CQ1.md) · [GNU GPL v3](https://www.gnu.org/licenses/gpl-3.0.html)
 
 FT8 AutoPilot est distribué sous GPL-3.0-or-later, sans garantie. Les licences installées sont accessibles depuis **ⓘ → Licences locales**.
 

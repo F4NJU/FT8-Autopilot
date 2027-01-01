@@ -1,65 +1,46 @@
 # FT8 AutoPilot changelog
 
-## Unreleased
+## [v1.0.42](https://github.com/F4NJU/FT8-Autopilot/releases/tag/v1.0.42) — January 1, 2027
 
-- **Busy bands on Windows.** New decodes are handled in small batches, ranking takes place at window close and CQ audio gap selection is faster. Protections and priorities remain active.
-- **Interface.** Fewer duplicate updates, preserved map selection and retained UTC contact times when another spot arrives.
-- **Reports and rotation.** Faster ADIF history loading, ALL.TXT timeline and band activity calculations. ADIF hours of 24 are rejected. Fixed polar day and night in the propagation filter.
-- **Station.** Diagnostics distinguish an unlisted Windows CAT port from a failed Hamlib check. Configuration reads have a bounded timeout even with fragmented replies. **Last TX** compares the beginning and end of usable transmissions without changing audio drive.
+### Windows · Arming issue fixed
 
-- **Power regulation.** A whole-watt setting truncated by 1 mW in Hamlib can no longer bypass a previous overload limit. Tested in simulation with a 65 W setting and output falling from 43 to 39 W.
+- **A slow response from Windows on Hamlib’s local TCP port could block arming.** In that case, AutoPilot now verifies that the port is free before starting Hamlib, then checks the configured serial port and baud rate.
+- Diagnostics distinguish a CAT port missing from the Windows list from a failed Hamlib check. Fragmented replies no longer extend the read deadline. AutoPilot requests a normal shutdown of the WSJT-X instance it started.
 
-- **External ATU-100.** The warning now explains that enabling this option can trigger a transmission. The five-second timer starts with the carrier request. Late confirmations and replies from another port can no longer resume traffic. The option remains off by default.
+### Operating on busy bands
 
-- **Windows audio profiles.** Out-of-range AP1 confirmations and replies from another instance or port can no longer change the level. Pending manual saves expire after two seconds. A late ALC confirmation or one received after a dial change cannot overwrite the profile.
+- AutoPilot processes decodes in small batches and ranks candidates when the window closes. CQ finds free audio space faster and avoids signals marked `FT8`, even if only their DT is invalid.
+- The interface skips redundant updates. The map keeps the selection and the QSO’s UTC time when another spot arrives. Extreme DF values no longer stall the chart.
+- Changing frequency, mode or WSJT-X instance clears queued calls. Only current-session decodes with a valid mode, DT and DF can trigger a reply or retry. Rare stations follow the same waiting periods.
+- **QSO completion.** Final 73 detection recognizes callsigns in angle brackets. Late RRR or RR73 messages no longer restart the exchange. Old log entries or contacts on a different band or mode no longer close the current QSO. If RX remains unconfirmed after logging during an outgoing RR73, AutoPilot requests a halt.
 
-- **Windows decodes.** Invalid DT or DF values can no longer trigger a reply or a final exchange retry. Extreme frequency offsets no longer stall the chart. CQ still avoids a signal when only its time offset is invalid.
+### Stopping, band rotation and SWR
 
-- **Replies and CQ.** Decodes with an unrecognized mode no longer inherit the receiver mode, trigger replies or finish an exchange. CQ audio frequency selection also avoids signals explicitly labelled `FT8`.
+- **F12** also works in the arming dialog while the app is in the foreground. AutoPilot cancels pending actions, requests HaltTx and, where supported by Hamlib, requests PTT release and checks its state. The log separates command and readback timing.
+- After a WSJT-X TX watchdog alert, AutoPilot waits for RX with **Enable Tx** off and skips at least one period. Missing confirmation or an unexpected restart during the pause triggers another stop and disarms AutoPilot.
+- Rotation respects UTC windows, scheduled order and SWR exclusions even without automatic profiles. It cancels changes to unavailable bands and rechecks the dial and PTT at profile confirmation. CQ, MIX and alternating modes also check the CAT dial before replies. The propagation filter handles polar day and night.
+- **FTX-1 Optima automatic tuning verified at the station.** AutoPilot waits for **Enable Tx** to clear before tuning. It aims to sample SWR every 200 ms and discards stale final readings after gaps over 400 ms. Missing readings disarm AutoPilot without excluding the band. After fallback, resuming requires confirmed RX, dial frequency and the AP1 profile if enabled.
+- **External ATU-100, experimental and off by default.** The warning explains that a carrier may be transmitted. AutoPilot requests a stop five seconds after the initial request. Late confirmations and replies from another port can no longer resume traffic.
 
-- **Windows logbooks.** AutoPilot discards incomplete `QSOLogged` notifications and invalid Qt timestamps before recording a contact. The next valid contact is processed normally.
+### FTX-1 · Power and audio profiles
 
-- **Hamlib on Windows.** Invalid frequencies can no longer confirm radio identification or a band change. A malformed power setting or a gap in power or ALC readings during a frame prevents increasing drive and validating the profile. Protective reductions remain available.
+- On the Optima with SPA-1 and Hamlib 4.7.0 through 4.7.2, the power meter uses the corrected curve. The manual SWR test logs RM5, estimated watts, raw SWR, timing and rejection reasons from the first sample. The 5.5 W cutoff remains active.
+- After AP1 confirms a substantial drive reduction, three stable transmissions can establish a protected starting level while preserving the reference. At that level, two verified FT8 frames well below target can allow a first increase of up to 0.2 dB.
+- A setpoint truncated by 1 mW no longer bypasses the overload limit. Invalid settings or incomplete power, ALC or protected SWR readings block drive increases and profile validation. Protective reductions remain available.
+- AutoPilot rejects late, out-of-range or unrelated AP1 confirmations. Manual save requests expire after two seconds. An unconfirmed profile blocks resumption, including after a manual band change.
 
-- **ADIF import.** Block reads and batched writes speed up synchronization. Unfinished records and tags inside comments no longer create false duplicates. The daily filter uses the end of a QSO when it crosses midnight UTC.
+### Logbooks, reports and diagnostics
 
-- **Simulation.** The 24-hour timeline respects the selected UTC end time even after gaps in activity. ALL.TXT replay reuses timestamps and logbook lookups across decodes while checking each slot separately.
+- Block reads, batched writes and targeted lookups speed up ADIF import, reports and band activity calculations. Incomplete records, invalid times and tags inside comments no longer create false duplicates. The daily filter uses the end of a QSO that crosses midnight UTC.
+- Incomplete or incorrectly dated `QSOLogged` messages are ignored. A late logbook response can no longer overwrite the result of a retry. Wavelog catch-up filters repeated selections and tolerates extra spaces around FT8 and FT4.
+- Click a decode to see the reason for the decision. **Last TX** compares the start and end of usable frames. **Report → Simulation** loads the ALL.TXT timeline faster and shows the 24 hours up to the selected UTC time, even after a gap in traffic.
+- **Feedback** separates local export from the GitHub form. The anonymous ZIP includes up to three minutes of event codes and distinguishes PTT timeouts, rejected commands, transport failures and confirmed returns to RX. Disarmed previews no longer displace real TX incidents.
+- The supervised background test available from Windows sources defaults to RX. Single-band FT8 replies require explicit opt-in. `--power-trace` details each frame. `--stop` locates the active profile after migration. A watchdog alert, fault or timeout stops the test, followed by checks for RX and PTT release.
 
-- **Band rotation.** Pending automatic changes are cancelled if the UTC window closes or the destination becomes unavailable. AutoPilot also checks the frequency and PTT when the TX profile is confirmed for Hamlib-controlled rotation.
+### Remaining checks
 
-- **Logbooks.** Each retry keeps its own result even if the previous attempt finishes late. Wavelog catch-up filters repeated selections and recognises FT8 and FT4 despite extra spaces in mode fields.
-
-- **QSO completion.** Old log entries and contacts on another band or mode no longer close the current exchange. Late RRR or RR73 messages no longer trigger another 73. AutoPilot requests a halt if RX remains unconfirmed after a contact is logged during an outgoing RR73.
-
-- **Replies and CQ.** Queued calls expire on dial, mode or WSJT-X instance changes. AutoPilot filters out-of-session decodes and respects settling delays for rare stations.
-- **Safeguards.** SWR exclusions also apply without automatic profiles. CQ, MIX and alternating modes now check the CAT dial before replies as well.
-
-- **High SWR fallback.** AutoPilot waits for **Enable Tx** to clear before tuning. Fallback follows the allowed bands, scheduled order and UTC windows. Resuming requires verified reception, dial frequency and, when enabled, the new band's AP1 drive profile. Missing confirmation blocks operation and preserves the exclusions.
-
-- **Anonymous diagnostics.** The ZIP distinguishes PTT timeouts, rejected commands and transport errors. It also counts confirmed returns to receive after failed commands.
-
-- **FTX-1.** PTT release is sent immediately. The acknowledgement gets a bounded time allowance and its timing is logged separately from PTT readback.
-- **Drive control.** When SWR protection is active, a frame with unverified SWR during RF can no longer authorize a drive increase or validate a profile.
-
-- **End of test.** The supervised test now recognizes a planned stop after the final contact and still verifies receive mode and PTT release.
-
-- **FTX-1 diagnostics.** The supervised test now accepts `--power-trace` to compare output power, ALC, SWR and raw supply readings throughout each frame.
-
-- **FTX-1 power control.** When restoring a saved protective level, two verified FT8 frames well below target can allow a first increase of up to 0.2 dB. The log shows minimum, median and maximum power per frame.
-- **Supervised background test from Windows sources.** Receive checks by default, explicit opt-in for single-band FT8 replies, CAT and Hamlib setpoint comparison and automatic stop on watchdog, faults or timeout. The `--stop` command locates the active profile, including upgraded installations.
-- **WSJT-X TX watchdog.** After a watchdog stop, wait for RX with TX disabled and skip one period before calling again. A missing confirmation or unexpected restart triggers another stop and disarms AutoPilot. The pause also covers direct calls and rare stations, even if WSJT-X already reports RX when the alert arrives.
-
-- **FTX-1 Optima.** Corrected the SPA-1 power meter with Hamlib 4.7.0–4.7.2. The SWR test logs raw RM5 and estimated watts. The 5.5 W cutoff is unchanged.
-
-- **Manual SWR test.** The PC log now records power, raw SWR, timing and the reason for rejected readings, including a stop on the first sample. Protection thresholds and time limits are unchanged.
-
-- **FTX-1 tuning.** SWR is sampled under RF every 200 ms when possible. A gap over 400 ms between the final readings or before the power drop is detected invalidates older readings. Insufficient evidence stops operation without excluding the band. Logs include CAT read duration and excessive gaps.
-
-- **Stopping.** F12 also works in the Windows arming dialog. AutoPilot cancels pending actions, requests HaltTx and checks PTT independently where Hamlib supports it.
-- **FTX-1.** After a substantial drive cut confirmed by AP1, three stable transmissions can establish a protected starting level while preserving the reference. A failed profile request or missing acknowledgment blocks automatic resumption, including after a manual band change.
-- **Finishing a QSO.** Final 73 detection handles callsigns in angle brackets. Repeats no longer leave the application waiting indefinitely. A timeout never creates a QSO.
-- **Diagnostics.** See the decision for each decode, review local FT8 exchanges in ALL.TXT and export up to three minutes of event codes in the ZIP. Feedback separates local export from the GitHub form. Disarmed previews no longer displace real TX incidents.
-- **Windows.** More reliable Hamlib startup with serial port and baud rate checks. AutoPilot requests a normal shutdown of the WSJT-X instance it started.
+- Under supervision, check the protected start after a restart, transmissions on other bands and CQ on a primary frequency. At a 65 W setpoint, compare the start and end of each frame against the radio display and an independent power meter.
+- Test the external ATU-100 separately on a suitable bench and check the Android features. See the [station checklist in French](https://github.com/F4NJU/FT8-Autopilot/blob/v1.0.42/docs/TESTS_STATION.md).
 
 ## [v1.0.41](https://github.com/F4NJU/FT8-Autopilot/releases/tag/v1.0.41) — December 28, 2026
 

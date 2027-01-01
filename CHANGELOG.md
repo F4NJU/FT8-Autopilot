@@ -1,65 +1,46 @@
 # Changelog de FT8 AutoPilot
 
-## À paraître
+## [v1.0.42](https://github.com/F4NJU/FT8-Autopilot/releases/tag/v1.0.42) — 1er janvier 2027
 
-- **Bandes chargées sur PC.** Traitement des nouveaux décodages par petits groupes, classement à la fermeture de la fenêtre et recherche accélérée des fréquences audio libres en CQ. Les protections et les priorités restent actives.
-- **Interface.** Moins de mises à jour identiques, sélection conservée sur la carte et heure UTC du QSO préservée lors d’un nouveau spot.
-- **Bilan et rotation.** Reprise ADIF, chronologie ALL.TXT et calcul de l’activité par bande accélérés. Les heures ADIF à 24 h sont rejetées. Correction du jour et de la nuit polaires dans le filtre de propagation.
-- **Station.** Le diagnostic distingue un port CAT absent de la liste Windows d’un échec de vérification Hamlib. Le délai de lecture des paramètres reste borné même si la réponse arrive par fragments. **Dernier TX** compare le début et la fin des trames exploitables sans changer le niveau audio.
+### Windows · Blocage de l’armement corrigé
 
-- **Régulation de puissance.** Une consigne entière que Hamlib tronque de 1 mW ne permet plus de revenir à un niveau audio qui a provoqué une surcharge. Vérification en simulation avec une consigne de 65 W et une puissance décroissante de 43 à 39 W.
+- **Une réponse tardive de Windows sur le port TCP local de Hamlib pouvait bloquer l’armement.** Dans ce cas, AutoPilot vérifie désormais que le port est libre avant de démarrer Hamlib, puis contrôle le port série et le débit.
+- Le diagnostic distingue un port CAT absent de la liste Windows d’un échec de vérification Hamlib. Les réponses fragmentées respectent le délai de lecture. AutoPilot demande une fermeture normale de la copie de WSJT-X qu’il a lancée.
 
-- **Accord externe ATU-100.** L’avertissement précise le risque d’émission. Le délai de cinq secondes commence dès la demande de porteuse. Les confirmations tardives ou provenant d’un autre port ne permettent plus de reprendre le trafic. Option toujours désactivée par défaut.
+### Trafic sur les bandes chargées
 
-- **Profils audio sur PC.** Une confirmation AP1 hors plage, issue d’une autre instance ou d’un autre port ne peut plus modifier le niveau. Une sauvegarde manuelle en attente expire après deux secondes. Une correction ALC tardive ou reçue après un changement de fréquence ne peut plus écraser le profil.
+- Les décodages sont traités par petits groupes et les candidats classés à la fin du créneau. Le CQ trouve plus vite les espaces libres et évite les signaux `FT8`, même si seul leur DT est invalide.
+- L’interface évite les rafraîchissements inutiles. La carte conserve la sélection et l’heure UTC du QSO lorsqu’un autre spot arrive. Un DF aberrant ne bloque plus le graphique.
+- Un changement de fréquence, de mode ou d’instance WSJT-X vide la file d’appels. Seuls les décodages de la session avec mode, DT et DF valides peuvent déclencher une réponse ou une relance. Les stations rares respectent les mêmes délais.
+- **Fin du QSO.** AutoPilot reconnaît les indicatifs entre chevrons dans le dernier 73. Un RRR ou RR73 tardif ne relance plus l’échange. Un ancien contact ou un QSO sur une autre bande ou dans un autre mode ne clôt plus le QSO en cours. Si WSJT-X enregistre le contact pendant l’envoi du RR73, AutoPilot demande l’arrêt en l’absence de retour RX confirmé.
 
-- **Décodages sur PC.** Les décalages DT ou DF invalides ne peuvent plus déclencher une réponse ou une relance de fin de QSO. Un DF aberrant ne peut plus bloquer le tracé du graphique. Le CQ continue d’éviter un signal dont seul le DT est invalide.
+### Arrêt, rotation et ROS
 
-- **Réponses et CQ.** Les décodages sans mode reconnu ne prennent plus le mode du poste. Ils ne peuvent plus déclencher une réponse ou terminer un échange. Le choix du TX DF de CQ tient aussi compte des signaux explicitement marqués `FT8`.
+- **F12** fonctionne aussi dans la confirmation d’armement quand l’application est au premier plan. AutoPilot annule les actions en attente, demande HaltTx et, si Hamlib le permet, demande la coupure du PTT puis vérifie son état. Le journal sépare les délais de commande et de relecture.
+- Après une alerte de durée TX de WSJT-X, AutoPilot attend la réception avec **Enable Tx** désactivé et laisse passer au moins une période. Si la confirmation manque ou que le TX repart pendant la pause, AutoPilot redemande l’arrêt et se désarme.
+- La rotation respecte les créneaux UTC, l’ordre programmé et les exclusions ROS, même sans profil automatique. Elle annule une bascule devenue impossible et revérifie la fréquence et le PTT à la confirmation du profil. Les réponses en CQ, MIX et alternance vérifient aussi la fréquence CAT. Le filtre de propagation gère le jour et la nuit polaires.
+- **Accord automatique du FTX-1 Optima validé en station.** AutoPilot attend la coupure de **Enable Tx** avant l’accord. Il vise un relevé de ROS toutes les 200 ms et écarte les mesures finales trop anciennes au-delà de 400 ms. Si les mesures manquent, il se désarme sans exclure la bande. Après repli, la reprise exige la confirmation de la réception, de la fréquence et du profil AP1 s’il est activé.
+- **ATU-100 externe, expérimental et désactivé par défaut.** L’avertissement précise qu’une porteuse peut être émise. L’arrêt est demandé cinq secondes après la demande initiale. Une confirmation tardive ou provenant d’un autre port ne permet plus la reprise.
 
-- **Carnets sur PC.** AutoPilot écarte les notifications `QSOLogged` incomplètes et les horodatages Qt invalides avant leur enregistrement. Le contact valide suivant reste traité normalement.
+### FTX-1 · Puissance et profils audio
 
-- **Hamlib sur PC.** Une fréquence invalide ne peut plus confirmer le poste ou le changement de bande. Une consigne mal formée ou une coupure des mesures de puissance ou d’ALC en cours de trame bloque la hausse audio et la validation du profil. Les réductions de protection restent possibles.
+- Sur Optima avec SPA-1 et Hamlib 4.7.0 à 4.7.2, le wattmètre utilise la courbe corrigée. Le test ROS manuel journalise RM5, watts estimés, ROS brut, délais et motifs de rejet dès le premier relevé. La coupure au-delà de 5,5 W reste active.
+- Après une forte baisse d’audio confirmée par AP1, trois émissions stables peuvent établir un départ protégé sans effacer la référence. À ce niveau, deux trames FT8 vérifiées nettement sous la consigne peuvent autoriser une première hausse de 0,2 dB maximum.
+- Une consigne tronquée de 1 mW ne contourne plus la limite après surcharge. Une consigne invalide ou des mesures incomplètes de puissance, d’ALC ou de ROS sous protection bloquent la hausse et la validation du profil. Les réductions de protection restent possibles.
+- AutoPilot rejette les confirmations AP1 tardives, hors plage ou étrangères à la session. Une demande de sauvegarde manuelle expire après deux secondes. Un profil non confirmé bloque la reprise, y compris après un changement manuel de bande.
 
-- **Import ADIF.** La lecture par blocs et les écritures groupées accélèrent la synchronisation. Les fiches inachevées et les balises présentes dans les commentaires ne créent plus de faux doublons. Le filtre quotidien tient compte de la fin des QSO à cheval sur minuit UTC.
+### Carnets, bilan et diagnostic
 
-- **Simulation.** La chronologie de 24 h respecte la fin UTC choisie même après une interruption du trafic. La relecture de ALL.TXT réutilise les horaires communs aux décodages et les recherches de doublons, tout en vérifiant chaque créneau séparément.
+- L’import ADIF par blocs, les écritures groupées et les recherches ciblées accélèrent le démarrage, le bilan et le calcul d’activité. Les fiches incomplètes, les heures invalides et les balises dans les commentaires ne créent plus de faux doublons. Le filtre quotidien tient compte de la fin des QSO à cheval sur minuit UTC.
+- Les notifications `QSOLogged` incomplètes ou mal datées sont écartées. Une réponse tardive du carnet n’écrase plus le résultat de la tentative suivante. Le rattrapage Wavelog filtre les sélections répétées et tolère les espaces autour de FT8 et FT4.
+- Cliquez sur un décodage pour voir le motif de la décision. **Dernier TX** compare le début et la fin des trames exploitables. **Bilan → Simulation** relit plus vite les échanges FT8 de ALL.TXT sur les 24 heures précédant la fin UTC choisie, même après une interruption.
+- **Signaler** sépare l’export local du formulaire GitHub. Le ZIP anonymisé inclut jusqu’à trois minutes de codes d’événement et distingue les délais PTT dépassés, les refus, les erreurs de liaison et les retours en réception. Les sélections désarmées ne remplacent plus les incidents TX.
+- Le banc supervisé en arrière-plan, disponible depuis les sources Windows, démarre en réception. Les réponses FT8 sur une seule bande exigent une autorisation explicite. `--power-trace` détaille les mesures par trame. `--stop` retrouve le profil actif après migration. Le banc arrête l’essai sur alerte de durée TX, anomalie ou fin du délai, puis vérifie le retour RX et le PTT.
 
-- **Rotation.** Une bascule automatique en attente est annulée si le créneau UTC se ferme ou si la destination devient indisponible. AutoPilot contrôle aussi la fréquence et le PTT à la confirmation du profil des rotations pilotées par Hamlib.
+### Essais restants
 
-- **Carnets.** Chaque reprise conserve son propre résultat, même si la tentative précédente se termine en retard. Le rattrapage Wavelog filtre les sélections répétées et reconnaît les modes FT8 et FT4 malgré les espaces superflus.
-
-- **Fin du QSO.** Un ancien enregistrement ou un contact sur une autre bande ou dans un autre mode ne clôt plus l’échange en cours. Un RRR ou RR73 tardif ne relance plus le 73. AutoPilot demande l’arrêt si le retour en réception reste sans confirmation après un RR73 enregistré pendant l’émission.
-
-- **Réponses et CQ.** Les appels en attente expirent au changement de fréquence, de mode ou d’instance WSJT-X. AutoPilot filtre les décodages hors session et respecte aussi les délais de reprise pour les indicatifs rares.
-- **Protections.** Les exclusions ROS restent prioritaires sans profil automatique. Les modes CQ, MIX et alternance vérifient également le cadran CAT avant les réponses.
-
-- **Repli après ROS élevé.** AutoPilot attend aussi la coupure de **Enable Tx** avant l’accord. Le repli respecte les bandes autorisées, l’ordre programmé et les créneaux UTC. La reprise vérifie la réception, la fréquence et, si activé, le profil audio AP1 de la nouvelle bande. Une confirmation manquante bloque la reprise sans effacer les exclusions.
-
-- **Diagnostic anonymisé.** Le ZIP distingue les délais PTT dépassés, les refus et les erreurs de liaison. Il compte aussi les retours en réception confirmés après un échec.
-
-- **FTX-1.** L’arrêt PTT part immédiatement. La réponse bénéficie d’une marge limitée et le journal distingue son délai de celui de la relecture du PTT.
-- **Régulation.** Si le ROS ne peut pas être vérifié pendant l’émission avec la protection active, la trame ne peut plus autoriser une hausse audio ou valider le profil.
-
-- **Fin d’essai.** Le banc reconnaît désormais l’arrêt programmé après le dernier contact et vérifie toujours le retour en réception et la coupure du PTT.
-
-- **Diagnostic FTX-1.** L’option `--power-trace` de l’essai supervisé permet de comparer puissance, ALC, ROS et indicateurs bruts d’alimentation au fil de chaque trame.
-
-- **Régulation FTX-1.** Au départ protégé mémorisé, deux trames FT8 nettement sous la consigne et vérifiées peuvent autoriser une première hausse de 0,2 dB au maximum. Le journal donne les puissances minimale, médiane et maximale par trame.
-- **Essai supervisé en arrière-plan depuis les sources Windows.** Contrôle RX par défaut, réponses FT8 sur une seule bande sur autorisation explicite, comparaison des consignes CAT et Hamlib, arrêt sur watchdog, anomalie ou limite de durée. La commande `--stop` retrouve le profil actif, même après migration.
-- **Watchdog TX de WSJT-X.** Après une coupure, AutoPilot attend la confirmation RX avec TX désactivé et laisse passer une période avant de rappeler. Si la confirmation manque ou que le TX repart pendant la pause, il redemande l’arrêt et se désarme. La pause s’applique aussi aux appels directs et aux stations rares, même si WSJT-X indique déjà le retour en réception lors de l’alerte.
-
-- **FTX-1 Optima.** Correction du wattmètre SPA-1 avec Hamlib 4.7.0 à 4.7.2. Le test ROS journalise la valeur brute RM5 et les watts estimés. La coupure au-delà de 5,5 W reste active.
-
-- **Test ROS manuel.** Le journal PC conserve la puissance, le ROS brut, le temps écoulé et le motif de rejet, même si le test s’arrête au premier relevé. Les seuils de protection et les délais restent inchangés.
-
-- **Accord du FTX-1.** Lecture du ROS sous porteuse toutes les 200 ms si possible. Au-delà de 400 ms entre les relevés finaux ou avant la détection de la chute de puissance, les mesures anciennes sont écartées. Si les preuves manquent, le trafic s’arrête sans exclure la bande. Le journal indique le temps de lecture CAT et les intervalles trop longs.
-
-- **Arrêt du trafic.** F12 agit aussi pendant la confirmation d’armement sur PC. AutoPilot annule les actions en attente, demande HaltTx et contrôle séparément le PTT quand Hamlib le permet.
-- **FTX-1.** Une forte baisse d’audio confirmée par AP1 peut donner lieu à un départ protégé après trois TX stables, sans effacer la référence. Un échec d’envoi ou une absence de confirmation du profil bloque la reprise, y compris après un changement manuel de bande.
-- **Fin de QSO.** Les indicatifs entre chevrons sont reconnus dans le dernier 73. Les répétitions ne peuvent plus laisser le logiciel bloqué en fin d’échange. Un délai expiré ne crée aucun QSO.
-- **Diagnostic.** Motif par décodage, chronologie locale des échanges FT8 dans ALL.TXT et trois minutes de codes d’événement dans le ZIP. Le menu Signaler sépare l’export local du formulaire GitHub. Les sélections en réception, logiciel désarmé, ne remplacent plus les vrais incidents.
-- **Windows.** Démarrage de Hamlib plus fiable avec contrôle du port série et du débit. Fermeture normale de la copie de WSJT-X lancée par AutoPilot.
+- En station sous surveillance, contrôler le départ protégé après redémarrage, les autres bandes en émission et le CQ sur fréquence principale. À 65 W de consigne, comparer les relevés de début et de fin de trame au poste et à un wattmètre indépendant.
+- Vérifier séparément l’ATU-100 externe sur un banc adapté et les fonctions Android. Voir la [fiche des essais en station](https://github.com/F4NJU/FT8-Autopilot/blob/v1.0.42/docs/TESTS_STATION.md).
 
 ## [v1.0.41](https://github.com/F4NJU/FT8-Autopilot/releases/tag/v1.0.41) — 28 décembre 2026
 
