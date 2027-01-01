@@ -338,12 +338,22 @@ Set the radio, CAT port and baud rate under **Preferences → Radio**. Audio con
 - **After this first adjustment or a new overload**, three comparable low-power transmissions without peaks allow at most 0.1 dB of drive recovery, always below the level that caused the overload. Low power never validates a profile. Relearning never initiates a transmission. A manual slider change, band or mode change, disconnection or disarm cancels tracking. If you see “Drive increase blocked” outside relearning, check the profile and levels before changing gain.
 - **High SWR.** With protection enabled, AutoPilot requests a TX halt. Once the radio is back in receive mode, recovery may start a controlled tuning cycle. Under **FTX-1 tuner after a high SWR trip**, choose **As reported by the radio** to keep the tuner path reported over CAT. Check it against the TUNE indicator before forcing a selection. An ordinary band change never starts a Hamlib tuning cycle.
 - **End of FTX-1 tuning · v1.0.42.** AutoPilot polls every 200 ms when CAT permits. It discards stale readings if more than 400 ms separate consecutive RF samples or the last RF sample and the first zero-power reading. If power drops before the tuner reports ready, that indication can still arrive within one second of the last RF sample. A new burst starts a fresh set of readings.
-- **After tuning.** The tuner must stay ready with the carrier off for at least 0.5 s. AutoPilot then checks PTT and the power setting. Both final valid SWR readings must be below the limit to resume. Two readings at or above the limit exclude the band for the session. If they disagree or are missing, AutoPilot disarms and keeps the band available. Check the antenna system and match before rearming. SWR at 0 W never confirms a match.
+- **After tuning · v1.0.42.** The tuner must stay ready with the carrier off for at least 0.5 s. AutoPilot then checks PTT and the power setting. Both final valid SWR readings must be below the limit to resume. Two readings at or above the limit exclude the band for the session. If they disagree or are missing, AutoPilot disarms and keeps the band available. Check the antenna system and match before rearming. SWR at 0 W never confirms a match.
 - **“1 of 2 required SWR readings under RF”** means only one final reading was usable. AutoPilot does not transmit another carrier. The log records how long after the tuning command returned each reading arrived. At the reference station, [tuning was confirmed on 40 m and remains inconclusive on 10 m](docs/TESTS_STATION.md).
 
 **Fallback after an SWR exclusion · v1.0.42.** Before starting a recovery tune, AutoPilot waits for WSJT-X to clear **Enable Tx** and stop transmitting. If the band is excluded after tuning, AutoPilot looks for another band allowed for the antenna. With scheduled rotation enabled, the band must also be on the schedule and its UTC window must be open. The scheduled order takes priority. If no destination qualifies, AutoPilot disarms and keeps the exclusions.
 
 After switching, AutoPilot checks the window, receive state and WSJT-X dial again. If Hamlib handled the change, a fresh CAT reading must confirm the dial. With automatic profiles enabled, AP1 must confirm the destination band's drive level before the next call. Missing or conflicting confirmation disarms AutoPilot. No new tune starts on the destination band.
+
+**FTX-1 fallback · v1.0.43 in development, not yet released**
+
+The status bar shows **Changing band** during the switch, then **SWR exclusion** with the list of excluded bands. AutoPilot rechecks the rotation window, dial and PTT when AP1 confirms the destination profile.
+
+After a high SWR trip during operation, the FTX-1 may provide **just one SWR reading under RF over the entire tuning cycle**. If it is valid, fresh and at or above the limit, AutoPilot excludes the band for the session as a precaution. It first confirms the end of tuning, RX, PTT off and the power setting.
+
+For both this precautionary exclusion and a failure confirmed by two high readings, AutoPilot tries the next eligible band in the configured order without tuning again. If none qualifies, it stops and keeps the exclusion.
+
+A single reading never permits a restart on the same band. AutoPilot stops if the only reading is low, data is missing, stale or conflicting, or RX is unconfirmed.
 
 ### Android remote control
 

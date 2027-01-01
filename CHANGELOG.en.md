@@ -1,5 +1,14 @@
 # FT8 AutoPilot changelog
 
+## Unreleased
+
+### FTX-1 · Band fallback after a high SWR trip · v1.0.43
+
+- After a high SWR trip, a single valid, fresh reading at or above the limit can trigger a precautionary exclusion for the session. It must be the only SWR reading under RF in the entire FTX-1 tuning cycle. AutoPilot checks that tuning has ended, RX has resumed, PTT is off and the power setting is confirmed.
+- For both this precautionary exclusion and a failure confirmed by two high readings, AutoPilot tries the next eligible band in the configured order without tuning again. If none qualifies, it stops and keeps the exclusion.
+- A single reading never permits a restart on the same band. AutoPilot stops if the only reading is low, data is missing, stale or conflicting, or RX is unconfirmed.
+- The status bar shows **Changing band**, then **SWR exclusion** with the excluded bands. When AP1 confirms the profile, AutoPilot rechecks the rotation window, dial and PTT.
+
 ## [v1.0.42](https://github.com/F4NJU/FT8-Autopilot/releases/tag/v1.0.42) — January 1, 2027
 
 ### Windows · Arming issue fixed

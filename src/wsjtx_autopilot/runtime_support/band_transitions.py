@@ -152,6 +152,14 @@ class BandTransitionMixin:
             self._reject_arm_profile("station changed before confirmation")
         elif isinstance(packet, HeartbeatPacket) and "AP1" not in packet.revision.upper():
             self._reject_arm_profile("AP1 lost")
+        elif (pending.swr_fallback and isinstance(packet, TxAudioAttenuationStatePacket)
+              and packet.attenuation == self.pending_tx_audio_attenuation
+              and (self.status.dial_frequency != pending.frequency_hz or self.status.mode != pending.mode
+                   or self.status.transmitting or self.status.tx_enabled or self.ptt_unconfirmed
+                   or pending.band not in self._swr_recovery_bands(now)
+                   or not self._swr_radio_in_rx_on_target(pending))):
+            self._reject_arm_profile("station changed before confirmation")
+            return False
         return True
 
     def _guard_auto_transition(self, pending: PendingDialFrequency, packet, now: datetime) -> None:
@@ -318,6 +326,9 @@ class BandTransitionMixin:
             return False
         if packet.dial_frequency != pending.frequency_hz:
             return True  # Wait for the new dial without accepting the old one.
+        return self._swr_radio_in_rx_on_target(pending)
+
+    def _swr_radio_in_rx_on_target(self, pending: PendingDialFrequency) -> bool:
         if pending.verify_cat:
             observed = self._rotation_readback(pending)
             if observed is None or not abs(observed - pending.frequency_hz) <= 5:
@@ -452,6 +463,13 @@ class BandTransitionMixin:
             # fresh destination profile acknowledgement as a new session.
             if not self._prepare_arm_profile():
                 return
+            profile = self._pending_ftx1_profile_apply
+            if profile is not None:
+                # The profile is applied through the ARM path. Keep the QSY
+                # checks alive until AP1 acknowledges the new attenuation.
+                profile.swr_fallback = True
+                profile.mode = pending.mode
+                profile.verify_cat = pending.verify_cat
             LOGGER.info("[BAND] SWR recovery confirmed=%s without retune", pending.band)
             return
         if pending.source == "dx":

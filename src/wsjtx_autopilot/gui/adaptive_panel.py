@@ -136,9 +136,11 @@ class AdaptivePanelMixin:
                 "warning": "SWR corrigé",
                 "fault": "ARRÊT SWR",
             }
-            if antenna.get("recovering"):
-                labels["warning"] = "Accord en cours"
             excluded = tuple(antenna.get("excluded_bands") or ())
+            if antenna.get("recovering"):
+                labels["warning"] = "Repli en cours" if antenna.get("phase") == "changing_band" else "Accord en cours"
+            elif excluded:
+                labels["warning"] = "Exclusion ROS"
             self._antenna_reset_available = level != "ok" or bool(excluded)
             self._update_swr_reset_button()
             exclusion = f"Bande{'s' if len(excluded) > 1 else ''} exclue{'s' if len(excluded) > 1 else ''}"

@@ -1055,7 +1055,7 @@ def test_ftx1_ignores_early_stale_tuner_completion_until_rf_is_observed(monkeypa
 
 @pytest.mark.parametrize("samples", [
     [5.0, 1.03889], [1.48846, 5.0], [1.625, 5.0],  # 15, 20 and 40 m, 2026-12-26
-    [5.0], [1.2], [None, 5.0], [5.0, 1.2, None],
+    [1.2], [None, 5.0], [5.0, 1.2, None],
 ])
 def test_ftx1_inconclusive_tune_preserves_band_and_stays_disarmed(samples):
     cat = FakeFtx1TuneCat([10.5] * len(samples) + [0.0], samples + [1.0], [3] * len(samples) + [1])
@@ -1643,7 +1643,7 @@ def test_manual_change_without_profile_does_not_wait_for_antenna() -> None:
     assert runtime._pending_atu100_tune is None
 
 
-def _recovery_runtime(cat, path="auto", bands=("20m",)):
+def _recovery_runtime(cat, path="auto", bands=("20m",), *, dial=14_074_000):
     control = WsjtxUdpControl(FakeTransport(), 15, armed=True)
     runtime = AutopilotRuntime(
         AppConfig(ftx1_hamlib_enabled=True, ftx1_tuner_path=path, ftx1_swr_limit=2.0,
@@ -1651,7 +1651,7 @@ def _recovery_runtime(cat, path="auto", bands=("20m",)):
         control=control, ftx1_band_drive=FTX1BandDriveController(cat),
     )
     runtime.handle(heartbeat(), NOW, ENDPOINT)
-    runtime.handle(status(14_074_000, transmitting=True), NOW, ENDPOINT)
+    runtime.handle(status(dial, transmitting=True), NOW, ENDPOINT)
     runtime._trip_hamlib_swr(2.5, NOW)
     return runtime
 

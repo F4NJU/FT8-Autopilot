@@ -638,6 +638,8 @@ ENGLISH = {
     "SWR corrigé": "SWR corrected",
     "ARRÊT SWR": "SWR STOP",
     "Accord en cours": "Tuning",
+    "Repli en cours": "Changing band",
+    "Exclusion ROS": "SWR exclusion",
     "Bande exclue": "Excluded band",
     "Bandes exclues": "Excluded bands",
     "en ligne": "connected",

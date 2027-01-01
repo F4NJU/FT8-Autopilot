@@ -1,5 +1,14 @@
 # Changelog de FT8 AutoPilot
 
+## À paraître
+
+### FTX-1 · Repli après défaut ROS · v1.0.43
+
+- Après un défaut ROS en cours de trafic, une mesure valide, récente et au seuil ou au-dessus entraîne une exclusion préventive pour la session si elle est la seule sous porteuse de tout le cycle d’accord FTX-1. AutoPilot vérifie d’abord la fin de l’accord, le retour en réception, la coupure du PTT et la puissance réglée.
+- Pour cette exclusion préventive comme pour un échec confirmé par deux relevés élevés, AutoPilot essaie la prochaine bande admissible dans l’ordre configuré, sans nouvel accord. Si aucune bande ne convient, il s’arrête et conserve l’exclusion.
+- Un relevé isolé ne permet jamais de reprendre sur place. AutoPilot s’arrête si la seule mesure est basse, si les données manquent, sont périmées ou contradictoires, ou si la réception reste à confirmer.
+- Le bandeau affiche **Repli en cours**, puis **Exclusion ROS** avec les bandes écartées. À la confirmation du profil AP1, AutoPilot revérifie le créneau de rotation, la fréquence et le PTT.
+
 ## [v1.0.42](https://github.com/F4NJU/FT8-Autopilot/releases/tag/v1.0.42) — 1er janvier 2027
 
 ### Windows · Blocage de l’armement corrigé

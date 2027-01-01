@@ -18,6 +18,7 @@ class PendingDialFrequency:
     mode: str | None = None
     verify_cat: bool = False
     retried: bool = False
+    swr_fallback: bool = False
 
 
 @dataclass(frozen=True, slots=True)

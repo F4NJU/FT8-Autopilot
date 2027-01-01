@@ -3,7 +3,7 @@ from dataclasses import replace
 from datetime import timedelta
 
 import pytest
-from test_ftx1 import ENDPOINT, NOW, FakeTuneCat, _recovery_runtime, status
+from test_ftx1 import ENDPOINT, NOW, FakeFtx1TuneCat, FakeTuneCat, _recovery_runtime, status
 
 from wsjtx_autopilot.wsjtx.models import PacketHeader, TxAudioAttenuationStatePacket
 
@@ -146,6 +146,14 @@ def test_swr_fallback_skips_unavailable_profile(monkeypatch):
     assert cat.requests == [21_074_000]
 
 
+def test_confirmed_failure_continues_after_origin_instead_of_restarting_rotation(monkeypatch):
+    app, cat = recovery(monkeypatch, scheduled=True)
+    app.config = replace(app.config, forced_band_hop_bands=("15m", "20m", "40m"))
+    failed_match(app)
+    assert app._swr_excluded_bands == {"20m"} and cat.requests == [7_074_000]
+    assert app.control.armed and cat.tune_start_count == 1
+
+
 def test_swr_fallback_timeout_keeps_exclusion_and_does_not_retry(monkeypatch):
     app, cat = recovery(monkeypatch)
     failed_match(app)
@@ -172,3 +180,86 @@ def test_wait_rx_can_continue_when_scheduler_stops_in_time(monkeypatch):
     assert not cat.tune_started
     app.handle(status(14_074_000), NOW + timedelta(seconds=2), ENDPOINT)
     assert cat.tune_start_count == 1 and not cat.requests
+
+
+def short_ten_metre_tune(monkeypatch, ratio=5.0, *, order=("40m", "20m", "15m", "10m"), excluded=()):
+    # 2027-01-01. AC still indicated tuning on the first zero-watt sample.
+    monkeypatch.setattr("wsjtx_autopilot.runtime._SWR_AUTOMATIC_RECOVERY_ENABLED", True)
+    cat = FakeFtx1TuneCat([6.5, 0.0], [ratio, 1.0], [3, 3, 1])
+    cat.frequency = 28_074_000
+    cat.requests = []
+
+    def set_frequency(hz):
+        cat.requests.append(hz)
+        cat.frequency = hz
+        return True
+
+    cat.set_frequency = set_frequency
+    cat.read_frequency = lambda: cat.frequency
+    app = _recovery_runtime(cat, bands=("20m", "10m", "40m", "15m"), dial=cat.frequency)
+    app.config = replace(app.config, forced_band_hopping_enabled=bool(order), forced_band_hop_bands=order,
+                         forced_band_hop_interval_minutes=20, ftx1_auto_apply_band_profiles=True)
+    for band in app.config.allowed_auto_hop_bands:
+        app.ftx1_band_drive.update_profile_attenuation(band, 59, validated=True)
+    app._swr_excluded_bands.update(excluded)
+    app.current_tx_audio_attenuation = 45
+    app.handle(status(28_074_000), NOW + timedelta(seconds=1), ENDPOINT)
+    for ms in (430, 670, 940, 1180, 1430, 1680, 1930):
+        app.handle(None, NOW + timedelta(seconds=1, milliseconds=ms), ENDPOINT)
+        assert not cat.requests and "10m" not in app._swr_excluded_bands
+    return app, cat
+
+
+@pytest.mark.parametrize("order,excluded,ratio,target", [
+    (("40m", "20m", "15m", "10m"), (), 5.0, 7_074_000),
+    (("20m", "10m", "15m", "40m"), (), 2.0, 21_074_000),
+    (("20m", "10m", "15m", "40m"), ("15m",), 5.0, 7_074_000),
+    ((), (), 5.0, 7_074_000),
+])
+def test_short_high_swr_skips_band_in_order_without_retune(monkeypatch, order, excluded, ratio, target):
+    app, cat = short_ten_metre_tune(monkeypatch, ratio, order=order, excluded=excluded)
+    app.handle(None, NOW + timedelta(seconds=3.18), ENDPOINT)
+    assert app.control.armed and app._hamlib_swr_fault_latched
+    assert app._swr_excluded_bands == {"10m", *excluded}
+    assert cat.requests == [target] and cat.tuner_enabled
+    assert any("exclusion préventive" in event for event in app.antenna_safety_events)
+    app.handle(status(target), NOW + timedelta(seconds=3.5), ENDPOINT)
+    assert app.control.profile_pending and app.pending_tx_audio_attenuation == 59
+    packet = TxAudioAttenuationStatePacket(PacketHeader(3, 23, "WSJT-X"), 59)
+    app.handle(packet, NOW + timedelta(seconds=3.8), ENDPOINT)
+    assert app.control.armed and not app.control.profile_pending and not app._hamlib_swr_fault_latched
+    assert app._swr_excluded_bands == {"10m", *excluded}
+    assert app._band_resume_at >= NOW + timedelta(seconds=18.5)
+    assert cat.requests == [target] and cat.tune_start_count == 1
+
+
+@pytest.mark.parametrize("reason", ["low", "power", "tx_enabled", "ptt_unknown", "ptt_on"])
+def test_short_sweep_cannot_move_without_confirmed_end_and_high_swr(monkeypatch, reason):
+    app, cat = short_ten_metre_tune(monkeypatch, 1.99 if reason == "low" else 5.0)
+    if reason == "power":
+        cat.read_rf_power_fraction = lambda: None
+    if reason.startswith("ptt"):
+        cat.read_ptt = lambda: True if reason == "ptt_on" else None
+    packet = replace(status(28_074_000), tx_enabled=True) if reason == "tx_enabled" else None
+    app.handle(packet, NOW + timedelta(seconds=3.18), ENDPOINT)
+    app.handle(None, NOW + timedelta(seconds=16.5), ENDPOINT)
+    assert not app.control.armed and app._hamlib_swr_fault_latched
+    assert not app._swr_excluded_bands and not cat.requests and cat.tune_start_count == 1
+
+
+@pytest.mark.parametrize("problem", ["dial", "ptt", "utc"])
+def test_swr_fallback_rechecks_destination_at_profile_ack(monkeypatch, problem):
+    app, cat = short_ten_metre_tune(monkeypatch)
+    app.handle(None, NOW + timedelta(seconds=3.18), ENDPOINT)
+    app.handle(status(7_074_000), NOW + timedelta(seconds=3.5), ENDPOINT)
+    assert app.control.profile_pending
+    if problem == "dial":
+        cat.frequency = 28_074_000
+    if problem == "ptt":
+        cat.read_ptt = lambda: None
+    if problem == "utc":
+        app.config = replace(app.config, rotation_windows={"40m": "20:00-06:00"})
+    packet = TxAudioAttenuationStatePacket(PacketHeader(3, 23, "WSJT-X"), 59)
+    app.handle(packet, NOW + timedelta(seconds=3.8), ENDPOINT)
+    assert not app.control.armed and app._swr_excluded_bands == {"10m"}
+    assert cat.tune_start_count == 1 and cat.requests == [7_074_000]

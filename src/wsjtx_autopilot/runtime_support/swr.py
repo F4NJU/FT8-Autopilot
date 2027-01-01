@@ -40,6 +40,7 @@ class SwrRecovery:
     tuner_prefix: str | None = None
     tuner_state_supported: bool = False
     seen_tuning_state: bool = False
+    rf_observations: int = 0
     swr_samples: list[float] = field(default_factory=list)
     last_rf_at: datetime | None = None
     awaiting_tuner_ready: bool = False
@@ -104,6 +105,7 @@ class SwrRecoveryMixin:
                 self._finish_swr_recovery_fault(now, "puissance RF initiale illisible")
                 return
             recovery.swr_samples.clear()
+            recovery.rf_observations = 0
             recovery.last_rf_at = recovery.ready_since = None
             recovery.awaiting_tuner_ready = False
             recovery.seen_rf = False
@@ -174,6 +176,8 @@ class SwrRecoveryMixin:
         recovery.discard_stale_samples(measured_at)
         recent_rf = recovery.last_rf_at is not None and measured_at - recovery.last_rf_at <= _MAX_RF_SAMPLE_GAP
         if valid_power and not rf_stopped:
+            # Keep the cycle count even when a gap invalidates the final pair.
+            recovery.rf_observations += 1
             recovery.seen_rf = True
             if recovery.awaiting_tuner_ready or not recent_rf:
                 recovery.swr_samples.clear()
@@ -254,8 +258,20 @@ class SwrRecoveryMixin:
         # on which side of the limit the match ended, in chronological order.
         pair = recovery.swr_samples[-2:]
         limit = self.config.ftx1_swr_limit
-        LOGGER.info("[HAMLIB] tune end band=%s RF SWR=%s limit=%s", recovery.current_band, pair, limit)
-        if len(pair) == 1:
+        LOGGER.info("[HAMLIB] tune end band=%s RF SWR=%s limit=%s rf_observations=%d",
+                    recovery.current_band, pair, limit, recovery.rf_observations)
+        if (len(pair) == 1 and pair[0] >= limit and recovery.rf_observations == 1
+                and recovery.tuner_state_supported and recovery.ready_since is not None
+                and not self.status.tx_enabled and not self.ptt_unconfirmed):
+            # After a traffic SWR trip, a single high reading is enough to avoid
+            # this band, never to validate a match. Ready and PTT off were
+            # confirmed above. Do not send AC..0 and bypass the idle tuner.
+            recovery.phase = "stopped"
+            self._complete_swr_tune(
+                now, success=False,
+                detail=f"accord non confirmé, exclusion préventive (1 sur 2 sous porteuse, ROS {pair[0]:.2f})",
+            )
+        elif len(pair) == 1:
             self._complete_swr_tune(
                 now, success=None,
                 detail="mesures SWR insuffisantes (1 sur 2 sous porteuse), bande conservée",
@@ -348,6 +364,7 @@ class SwrRecoveryMixin:
         recovery.seen_rf = False
         recovery.tuner_state_supported = False
         recovery.seen_tuning_state = False
+        recovery.rf_observations = 0
         recovery.swr_samples.clear()
         recovery.last_rf_at = recovery.ready_since = None
         recovery.awaiting_tuner_ready = False
@@ -356,8 +373,18 @@ class SwrRecoveryMixin:
 
     def _swr_recovery_bands(self, now: datetime) -> tuple[str, ...]:
         # A safety fallback may narrow the configured antenna list, never expand it.
-        allowed = dict.fromkeys(b.strip().lower() for b in self.config.allowed_auto_hop_bands if isinstance(b, str))
-        order = self._forced_band_hop_bands(now) if self.config.forced_band_hopping_enabled else allowed
+        order = tuple(dict.fromkeys(b.strip().lower() for b in self.config.allowed_auto_hop_bands if isinstance(b, str)))
+        allowed = set(order)
+        if self.config.forced_band_hopping_enabled:
+            order = tuple(dict.fromkeys(b.strip().lower() for b in self.config.forced_band_hop_bands
+                                        if isinstance(b, str)))
+            allowed.intersection_update(self._forced_band_hop_bands(now))
+        # The failed band is already excluded. Locate it in the unfiltered
+        # rotation so a mid-list failure continues with the next entry.
+        origin = self._swr_recovery.origin_band if self._swr_recovery else None
+        if origin in order:
+            index = order.index(origin)
+            order = order[index + 1:] + order[:index]
         drive = self.ftx1_band_drive
         return tuple(b for b in order if b in allowed and b not in self._swr_excluded_bands
                      and b not in self._learning_excluded and self._band_frequency(b, self.status.mode or "FT8")

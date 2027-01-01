@@ -344,6 +344,30 @@ def test_gui_resynchronizes_armed_visual_state_from_backend_signal(tmp_path, mon
         application.processEvents()
 
 
+def test_gui_swr_fallback_is_not_shown_as_successful_tuning(tmp_path, monkeypatch) -> None:
+    monkeypatch.setenv("APPDATA", str(tmp_path / "Roaming"))
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "Local"))
+    application = QApplication.instance() or QApplication([])
+    store = SettingsStore(tmp_path / "settings.json")
+    store.save(UserSettings(udp_port=0, worked_store_path=str(tmp_path / "worked.sqlite3")))
+    window = MainWindow(store)
+    try:
+        for language, changing, excluded in (("fr", "Repli en cours", "Exclusion ROS"),
+                                             ("en", "Changing band", "SWR exclusion")):
+            window.language.choose(language)
+            for phase, label in (("changing_band", changing), (None, excluded)):
+                window._show_adaptive({
+                    "state": "NORMAL", "ap1_available": True,
+                    "antenna_safety": {"level": "warning", "phase": phase,
+                                       "recovering": bool(phase), "excluded_bands": ("10m",)},
+                })
+                assert window.antenna_indicator.text() == label
+                assert "10m" in window.excluded_bands.text()
+    finally:
+        window.close()
+        application.processEvents()
+
+
 def test_gui_swr_reset_requires_confirmation_and_emits_request(tmp_path, monkeypatch) -> None:
     monkeypatch.setenv("APPDATA", str(tmp_path / "Roaming"))
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "Local"))

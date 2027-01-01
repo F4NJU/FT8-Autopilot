@@ -1,5 +1,10 @@
 # Essais en station · FT8 AutoPilot
 
+## v1.0.43 en développement · Repli après un accord court
+
+- [x] **Simulation du 10 m.** Après le défaut ROS en trafic, le FTX-1 simulé fournit une seule mesure sous porteuse à 6,5 W avec un ROS de 5,00. Une fois la fin d’accord, le PTT coupé et la puissance restaurée confirmés, AutoPilot exclut le 10 m, passe sur 40 m et attend le profil AP1. Il ne relance aucun accord. Le test couvre aussi une autre rotation, une bande déjà exclue et l’absence de destination.
+- [ ] **En station, uniquement si le cas se reproduit.** Vérifier l’antenne avant de réutiliser le 10 m. Ne pas provoquer de ROS élevé. Vérifier la bande exclue, le passage à la bande suivante autorisée et l’absence de deuxième porteuse. Contrôler le cadran, le profil et le retour en réception avant la reprise.
+
 ## v1.0.42 · Fiche de contrôle
 
 ### Session sur le PC de référence · version de travail

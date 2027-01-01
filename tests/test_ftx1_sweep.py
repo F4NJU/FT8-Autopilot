@@ -17,7 +17,7 @@ _CAPTURE = [(ms, 3, _POWER.get(ms, 10.88), _SWR.get(ms, 5.0)) for ms in _RF_TIME
 _RX = [(ms, 1, 0.0, 1.0) for ms in (6703, 6952, 7201, 7513)]
 
 
-def replay(monkeypatch, rows, *, latency_ms=None):
+def replay(monkeypatch, rows, *, latency_ms=None, exclude_origin=False):
     clock = 0.0
     monkeypatch.setattr("wsjtx_autopilot.runtime_support.swr.monotonic", lambda: clock)
     runtime, commands = _optima_replay(monkeypatch, ["AC101;"], path="auto")
@@ -49,7 +49,7 @@ def replay(monkeypatch, rows, *, latency_ms=None):
 
     assert runtime._swr_recovery is None
     assert runtime._pending_dial_frequency is None
-    assert runtime._swr_excluded_bands == {"30m"}
+    assert runtime._swr_excluded_bands == ({"20m", "30m"} if exclude_origin else {"30m"})
     assert [cmd for cmd in commands if cmd.startswith("\\send_raw 0")] == ["\\send_raw 0 AC103;"]
     return runtime, polls
 
@@ -65,19 +65,22 @@ def test_measured_sweep_keeps_both_final_readings(monkeypatch):
 
 
 @pytest.mark.parametrize("ratio", [5.0, 1.0])
-def test_short_carrier_reports_one_reading_and_never_uses_idle_swr(monkeypatch, caplog, ratio):
-    # 10 m, 2027-01-01. The carrier disappeared one poll before AC..1.
-    # Replay the same timing with a low first reading as a false-success check.
+def test_short_carrier_with_no_destination_never_uses_idle_swr(monkeypatch, caplog, ratio):
+    # Replay the short 10 m timing on a station restricted to 20 m.
     from wsjtx_autopilot.gui.language import Language
 
     rows = [(430, 3, 6.5, ratio), (670, 3, 0.0, 1.0)]
     rows.extend((ms, 1, 0.0, 1.0) for ms in (940, 1180, 1430, 1680, 1930, 2180))
     with caplog.at_level("INFO", logger="wsjtx_autopilot.runtime_support.swr"):
-        runtime, polls = replay(monkeypatch, rows)
+        runtime, polls = replay(monkeypatch, rows, exclude_origin=ratio >= 2.0)
     assert polls == [row[0] for row in rows]
     assert "since_command_ms=" in caplog.text
     assert not runtime.control.armed and not runtime._band_resume_at
     assert runtime._hamlib_swr_fault_latched
+    if ratio >= 2.0:
+        assert "aucune bande autorisée" in runtime.last_qso_notice
+        assert any("exclusion préventive" in event for event in runtime.antenna_safety_events)
+        return
     language = Language()
     assert "1 sur 2 sous porteuse" in language.message(runtime.last_qso_notice)
     language.choose("en")
