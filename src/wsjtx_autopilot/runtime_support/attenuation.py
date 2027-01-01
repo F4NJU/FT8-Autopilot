@@ -37,6 +37,7 @@ class AttenuationMixin:
             LOGGER.info("[DRIVE] action skipped reason=AP1_SEND_FAILED")
             return False
         LOGGER.info("[DRIVE] applying attenuation %s -> %d", self.current_tx_audio_attenuation, attenuation)
+        self._paused_audio = None
         self.pending_tx_audio_attenuation = attenuation
         self._tx_audio_attenuation_deadline = datetime.now(timezone.utc) + timedelta(seconds=timeout_seconds)
         LOGGER.info("[WSJTX] Request TX attenuation=%d", attenuation)
@@ -51,6 +52,7 @@ class AttenuationMixin:
         requested = self.pending_tx_audio_attenuation
         LOGGER.info("[WSJTX] AP1 attenuation state packet received value=%d", attenuation)
         if previous != attenuation:
+            self._paused_audio = None
             self._alc_low_run = (None, 0)
         recovery = self._alc_recovery
         if recovery and requested == attenuation == recovery.expected and not recovery.confirmed:
@@ -115,6 +117,7 @@ class AttenuationMixin:
             LOGGER.info("[WSJTX] AP1 attenuation query sent")
 
     def invalidate_tx_audio_attenuation_state(self, reason: str) -> None:
+        self._paused_audio = None
         if self.current_tx_audio_attenuation is not None:
             LOGGER.info("[WSJTX] current_tx_audio_attenuation invalidated: %s", reason)
         self._alc_low_run = (None, 0)

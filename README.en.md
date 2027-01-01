@@ -263,6 +263,8 @@ In special calls, **LOCAL DECODE** expires after 60 seconds and clears on a dial
 
 Direct calls still take priority. AutoPilot waits for the current QSO to end before changing bands, then listens for the target for **1 minute**. If it gets no usable decode, rotation resumes and the same callsign cannot trigger another band change for **5 minutes**. You can still reply if you decode the station locally.
 
+**Coming soon · Spot-driven frequency changes.** After a transmission, both DX Hunt and Replies observe the same two-second RX settling period used for band rotation. AutoPilot then checks the spot and dial frequency again before any QSY.
+
 To identify countries, AutoPilot uses the `cty.dat` file selected under **Log and tools → Logbook**, if available, together with a built-in prefix list.
 
 **DX Hunt sources.** The PC can run without a spotting account or API key. Missing DXCC priorities still use your Wavelog logbook.
@@ -325,7 +327,15 @@ The anonymous ZIP reports separate counts for PTT release timeouts, command reje
 | **Protected start** | Three qualifying frames from 80% to under 85% can establish a conservative starting level. |
 | **TX in range** | Three qualifying frames between 85% and 103% can validate the new reference. |
 
-When no count is active, **Minimum target** shows the lower validation threshold in watts. **Waiting for readings** appears if the setpoint is unknown. A transmission interrupted before any readings resets the count. Changing frequency cancels tracking, even on the same band. This display leaves gain settings, calls and safeguards unchanged.
+When no count is active, **Minimum target** shows the lower validation threshold in watts. **Waiting for readings** appears if the setpoint is unknown. A transmission interrupted before any readings resets the count. Any frequency change discards the readings and resets the count, even on the same band.
+
+**Coming soon · Provisional ATT after a dial shift.** In FT8 on the FTX-1, the attenuation (ATT) confirmed by AP1 during protected relearning can remain well above the band reference. If the dial shifts within the same band, for example on 20 m, the panel shows **Relearning paused** and the original frequency. Drive cannot increase on the shifted frequency. The visual warning after a watchdog alert is independent.
+
+1. Relearning can resume only on the original FT8 dial frequency within the same armed session. Once the QSO and any pause have ended, the panel shows **Waiting for RX/AP1 confirmation**. AutoPilot waits for two stable RX reports at least two seconds apart with no TX scheduled.
+2. Before and after querying AP1, AutoPilot checks the CAT frequency, PTT off, numeric SWR support and unchanged power setpoint. The same AP1 instance must confirm the exact ATT in under two seconds. This read-only check leaves the slider and profile untouched and never rearms AutoPilot, changes frequency or starts a tuning cycle.
+3. The count restarts at zero. Any drive increase requires three new, reliable low-power frames. The faster two-frame adjustment no longer applies. Disarming or moving the slider manually cancels the pending restart.
+
+If **Resume unconfirmed** appears, drive increases remain blocked. Check the AP1 connection. For an unexplained **ATT deviation**, compare the current level with the reference in **Radio details → ALC profiles** before changing gain.
 
 **FTX-1 setup.** For automatic profile learning, enable Hamlib, SWR protection, automatic ALC control and per-band audio attenuation restoration. Under **Preferences → Radio → Transmission**, check the tuner setting. **As reported by the radio** follows the FTX-1 selection. Monitor the first transmission and leave the audio slider unchanged.
 

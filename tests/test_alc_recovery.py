@@ -321,6 +321,7 @@ def test_same_band_rx_shift_cancels_progress_until_protected_profile_is_rearmed(
     s.now += timedelta(seconds=5)
     assert s.tx(24.7) is None
     assert s.app.adaptive_snapshot()["ftx1"]["low_progress"] == 1
+    assert not s.app.adaptive_snapshot()["ftx1"]["increase_blocked"]
     assert s.saved.validated_attenuation == 38
 
 

@@ -457,6 +457,10 @@ class BandTransitionMixin:
             self._alc_recovery = AlcRecovery(pending.frequency_hz, self.status.mode, None,
                                              profile.validated_attenuation, self.current_tx_audio_attenuation,
                                              confirmed=True, restored=profile.protective_attenuation == self.current_tx_audio_attenuation)
+            # Only the matching AP1 acknowledgement clears a stale blocked
+            # increase after an explicit restart. Keep all overload limits.
+            if pending.source == "arm" and self._alc_recovery.restored and self._blocked_alc_band == pending.band:
+                self._blocked_alc_band = None
         if pending.source == "arm":
             self.control.profile_pending = False
             LOGGER.info("[DRIVE] AP1 profile confirmed on ARM band=%s", pending.band)

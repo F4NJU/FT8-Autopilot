@@ -93,6 +93,9 @@ class HuntMixin:
                     or not self.ap1_controls_available or self.current_tx_audio_attenuation is None):
                 dx.notice = ("profile", call, spot.band, spot.observed_at)
                 continue
+            # Re-evaluate the spot and dial after the same RX settling time as rotation.
+            if self._rotation_settling(now):
+                return True
             if self._request_band_change(spot.band, frequency, now, "dx"):
                 dx.listening = spot
                 source = getattr(spot, "source", "PSK Reporter")
@@ -301,7 +304,7 @@ class HuntMixin:
             self._advance_hunt_target(now, "no FT8 frequency")
             return
         if current_band != desired_band or self.status.dial_frequency != frequency:
-            if not self._forced_band_hop_safe():
+            if not self._forced_band_hop_safe() or (remote_band and self._rotation_settling(now)):
                 return
             if self._request_band_change(desired_band, frequency, now, "hunt"):
                 source = "remote PSK Reporter spot" if remote_band else "activity schedule"
@@ -338,6 +341,8 @@ class HuntMixin:
         current_band = BandResolver().resolve(self.status.dial_frequency) if self.status.dial_frequency else None
         frequency = self._remote_spot_frequency(spot, spot.band)
         if frequency is None or (current_band == spot.band and self.status.dial_frequency == frequency) or not self._forced_band_hop_safe():
+            return
+        if self._rotation_settling(now):
             return
         if self._request_band_change(spot.band, frequency, now, "reply rare MQTT"):
             LOGGER.info(
@@ -379,6 +384,8 @@ class HuntMixin:
             return
         current_band = BandResolver().resolve(self.status.dial_frequency) if self.status.dial_frequency else None
         if current_band != spot.band or self.status.dial_frequency != frequency:
+            if self._rotation_settling(now):
+                return
             if not self._request_band_change(spot.band, frequency, now, "reply unconfirmed DXCC MQTT"):
                 return
             LOGGER.info(

@@ -1,8 +1,11 @@
 from dataclasses import replace
+from datetime import timedelta
 
+import pytest
 from test_runtime import NOW, CollectingControl, decode, status
 
 from wsjtx_autopilot.config import AppConfig
+from wsjtx_autopilot.engine.dx_hunt import DEFAULT_ORDER
 from wsjtx_autopilot.runtime import AutopilotRuntime, HuntRemoteSpot
 from wsjtx_autopilot.special_calls.models import SpecialCallActivity
 
@@ -137,6 +140,49 @@ def test_reply_unconfirmed_dxcc_spot_changes_to_its_remote_band_only() -> None:
 
     assert app._pending_dial_frequency is not None
     assert app._pending_dial_frequency.frequency_hz == app._band_frequency("40m", "FT8")
+
+
+@pytest.mark.parametrize("guidance", ["dxcc", "dxcc-restored", "rare", "hunt", "dx"])
+def test_spot_qsy_waits_for_rx_to_settle_and_rechecks_the_dial(guidance):
+    app, control = hunt_runtime()
+    app.stop_hunt()
+    control.armed = True
+    requested = []
+
+    def request(_instance, frequency):
+        requested.append(frequency)
+        return True
+
+    control.set_dial_frequency = request
+    # A temporary RX dial offset can outlive the end of the TX status.
+    rx = replace(status(""), dial_frequency=14_071_000, tx_df=500)
+    app.handle(replace(rx, transmitting=True, tx_enabled=True), NOW)
+    spot = HuntRemoteSpot("TM85VGC", "20m", NOW, frequency_hz=14_075_553,
+                          transmitter_grid="KN34", receiver_grid="JN18", snr=0)
+    if guidance.startswith("dxcc"):
+        app.set_unconfirmed_dxcc_follow_enabled(True)
+        assert app.note_unconfirmed_dxcc_remote_spot(spot)
+    elif guidance == "dx":
+        app.engine.dx.configure(True, spot.callsign, DEFAULT_ORDER)
+        assert app.note_dx_spot(replace(spot, band="40m", frequency_hz=7_075_553), NOW)
+    else:
+        if guidance == "hunt":
+            assert app.configure_hunt((target(),), spot.callsign)
+        else:
+            app.set_reply_rare_targets((target(),))
+        app.set_remote_hunt_enabled(True)
+        assert app.note_hunt_remote_spot(spot)
+
+    stop = NOW + timedelta(seconds=1)
+    app.handle(rx, stop)
+    if guidance == "dxcc-restored":
+        app.handle(replace(rx, dial_frequency=14_074_000), stop + timedelta(seconds=1))
+    app.handle(None, stop + timedelta(milliseconds=1999))
+    assert not requested and app._pending_dial_frequency is None
+    app.handle(None, stop + timedelta(seconds=2))
+    expected = 7_074_000 if guidance == "dx" else 14_074_000
+    assert requested == ([] if guidance == "dxcc-restored" else [expected])
+    assert not control.actions
 
 
 def test_adaptive_scan_visits_the_secondary_ft8_channel_before_the_next_band() -> None:

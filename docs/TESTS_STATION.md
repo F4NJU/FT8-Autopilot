@@ -1,12 +1,17 @@
 # Essais en station · FT8 AutoPilot
 
-## À paraître · Contrôles visuels sur PC
+## À paraître · Contrôles sur PC
 
 Pendant une session normale sous surveillance, relever les points suivants uniquement si le cas se présente. **Ne pas provoquer d’émission pour déclencher le watchdog.** Conserver les réglages de gain et les protections.
 
 - [ ] **Après une alerte du watchdog.** Si deux statuts RX de WSJT-X espacés d’au moins deux secondes pendant la pause confirment le même décalage sur la même bande, comparer les deux fréquences affichées et leur écart en Hz avec les cadrans. Vérifier la disparition de l’alerte au retour à la fréquence initiale ou à la fin du suivi. L’écart seul ne permet de conclure ni sur la cause ni sur la fréquence RF émise.
 - [ ] **Réapprentissage ALC.** Comparer le compteur aux trames admissibles du journal. Vérifier **Puissance basse** (1/3, 2/3 ou 1/2 sous conditions), **Départ protégé** (80 % à moins de 85 %) et **TX dans la cible** (85 à 103 %). Hors progression, vérifier le minimum visé ou l’attente de mesures.
-- [ ] **Interruption.** Vérifier qu’un TX interrompu sans mesures remet la série à zéro et qu’un changement de fréquence invalide le suivi, même sur la même bande.
+- [ ] **Interruption.** Vérifier qu’un TX interrompu sans mesures remet la série à zéro et qu’un changement de fréquence efface les mesures et la série, même sur la même bande.
+- [ ] **ATT provisoire sur 20 m en FT8.** Si le cadran se décale pendant le réapprentissage protégé à un niveau confirmé par AP1 et éloigné de la référence, vérifier la mention **Réapprentissage suspendu**, la fréquence initiale et l’absence de hausse audio. Ce suivi est indépendant de l’alerte après watchdog.
+- [ ] **Retour à la fréquence initiale.** Dans la même session armée, hors QSO et après la pause éventuelle, vérifier deux statuts RX stables à au moins deux secondes d’intervalle. Comparer les cadrans, vérifier le PTT au repos et la consigne inchangée. Dans le journal, contrôler la relecture de l’ATT exacte par la même instance AP1 en moins de deux secondes.
+- [ ] **Compteur après reprise.** Vérifier que la reprise seule ne déplace pas le curseur, ne modifie pas le profil et ne déclenche ni réarmement, ni QSY, ni accord. Toute hausse doit attendre trois nouvelles trames faibles et fiables, même si deux auraient suffi avant le décalage.
+- [ ] **Reprise impossible.** En cas de confirmation absente ou tardive, vérifier que la hausse reste bloquée. Un désarmement ou un geste manuel sur le curseur annule la reprise. Distinguer une ATT provisoire connue d’un **Écart d’ATT** inexpliqué dans **Détails radio → Profils ALC**.
+- [ ] **Spot après émission.** En Chasse DX et en Réponses, vérifier que tout QSY suggéré par un spot attend au moins deux secondes après le retour en réception et que le spot est toujours valable à ce moment.
 
 ## FT8 AutoPilot v1.0.43 · 1er janvier 2027
 

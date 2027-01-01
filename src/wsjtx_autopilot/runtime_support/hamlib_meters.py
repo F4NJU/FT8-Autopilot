@@ -325,6 +325,14 @@ class HamlibMetersMixin:
             if trial:
                 self._skip_drive_trial("inconsistent TX measurements")
             return
+        elif self._paused_audio and self._paused_audio.band == band:
+            # A provisional correction may already be within 1.2 dB of
+            # the reference. Never promote it on a different dial.
+            if power_ratio is not None and power_ratio < POWER_LOW and drive.anomalous(band, current):
+                self._blocked_alc_band = band
+            LOGGER.info("[HAMLIB] Holding provisional ATT=%d on %s: %s, original dial=%d",
+                        current, band, self._paused_audio.reason, self._paused_audio.cut.dial)
+            return
         elif power_ratio is not None and power_ratio >= POWER_LOW:
             LOGGER.info(
                 "[HAMLIB] drive in target requested=%.1fW PO=%.1fW ratio=%.1f%% ALC=%.3f attenuation=%d",

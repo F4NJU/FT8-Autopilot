@@ -3,7 +3,9 @@
 ## Unreleased
 
 - **After a TX watchdog alert**, if WSJT-X still reports a different frequency in RX on the same band, the panel shows both frequencies and the difference in Hz. This visual indication cannot establish the cause of the stop or the actual transmitted RF frequency.
-- **ALC relearning.** The panel distinguishes low-power observations, protected starts and profile validation. When no count is active, it shows the minimum target if the setpoint is known. Gain settings, calls, the watchdog and safeguards remain unchanged.
+- **ALC counter.** The panel distinguishes low-power observations, protected starts and profile validation. When no count is active, it shows the minimum target if the setpoint is known.
+- **FTX-1 in FT8.** A dial shift within the same band pauses protected relearning and blocks drive increases. Back on the original frequency in the same session, AutoPilot verifies RX and asks AP1 to read back the provisional ATT. Any increase requires three new, reliable frames. Resuming leaves the slider and profile untouched.
+- **DX Hunt and Replies.** After a transmission, frequency changes suggested by a spot wait for the same two-second RX settling period used for band rotation.
 
 ## [v1.0.43](https://github.com/F4NJU/FT8-Autopilot/releases/tag/v1.0.43) — January 1, 2027
 

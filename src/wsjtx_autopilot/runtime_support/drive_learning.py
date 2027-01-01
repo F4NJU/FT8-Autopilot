@@ -8,11 +8,25 @@ from datetime import datetime, timedelta
 
 from wsjtx_autopilot.control.wsjtx_udp import WsjtxUdpControl
 from wsjtx_autopilot.ftx1 import FTX1_BANDS
+from wsjtx_autopilot.worked.bands import BandResolver
 from wsjtx_autopilot.wsjtx.models import HeartbeatPacket, StatusPacket, TxAudioAttenuationStatePacket
 
+from .hamlib_meters import AlcRecovery
 from .models import PendingDialFrequency, PostTuneAudio
 
 LOGGER = logging.getLogger(__name__)
+
+
+@dataclass
+class PausedAudio:
+    """Keep the origin of an acknowledged cut, never the evidence from previous TXs."""
+
+    band: str
+    cut: PostTuneAudio
+    power: float | None
+    reason: str = "dial"
+    idle_since: datetime | None = None
+    deadline: datetime | None = None
 
 
 @dataclass
@@ -97,6 +111,95 @@ class DriveLearningMixin:
             and not drive.anomalous(band, profile.tx_audio_attenuation)
             and (not cut.restored or profile.protective_attenuation == cut.expected)
         )
+
+    def _pause_protected_audio(self, *, disarmed: bool = False) -> None:
+        cut = self._interrupted_protected_audio()
+        if cut and cut.mode == "FT8" and cut.expected > cut.reference and self.ftx1_band_drive:
+            band = BandResolver().resolve(cut.dial)
+            if band:
+                self._paused_audio = PausedAudio(band, cut, self._alc_recovery.power)
+                LOGGER.info("[DRIVE] Protected ATT=%d paused on %s at %d Hz", cut.expected, band, cut.dial)
+        if disarmed and self._paused_audio:
+            # Display only. Arming must use the band's usual protected start.
+            self._paused_audio.reason = "disarmed"
+            self._paused_audio.deadline = None
+
+    def _paused_audio_in_rx(self, paused: PausedAudio) -> bool:
+        """Corroborate WSJT-X twice, before and after the read-only AP1 request."""
+        cat = self.ftx1_band_drive.cat
+        try:
+            dial = cat.read_frequency()
+            return bool(dial and abs(dial - paused.cut.dial) <= 5 and self._read_stop_ptt() is False
+                        and cat.swr_protection_capability() == "numeric"
+                        and paused.power and paused.power > 0 and math.isfinite(paused.power)
+                        and cat.read_requested_power_watts(paused.cut.dial, paused.cut.mode) == paused.power
+                        and not getattr(cat, "last_power_request_invalid", False))
+        except (OSError, ValueError):
+            return False
+
+    def _observe_paused_audio(self, packet, endpoint, now: datetime) -> None:
+        paused = self._paused_audio
+        cut = paused.cut
+        band = paused.band
+        drive = self.ftx1_band_drive
+        profile = drive.profiles.get(band) if drive else None
+        if (not profile or not self.ap1_controls_available or self.status.instance_id != cut.instance_id
+                or self.status.mode != cut.mode or self.current_tx_audio_attenuation != cut.expected
+                or not self.status.dial_frequency or BandResolver().resolve(self.status.dial_frequency) != band
+                or profile.validated_attenuation != cut.reference or drive.anomalous(band, profile.tx_audio_attenuation)
+                or self._swr_recovery or self._hamlib_swr_fault_latched
+                or self._alc_recovery or self._drive_trial or self.pending_tx_audio_attenuation is not None):
+            self._paused_audio = None
+            return
+        if paused.reason in ("disarmed", "unverified"):
+            return
+        # A QSY may time out with CAT and WSJT-X reporting different dials.
+        # Retain the origin for the disarmed display, never for a new session.
+        if (self._band_transition_pending() or not self._learning_enabled(band)
+                or not self.control.armed or band in self._swr_excluded_bands
+                or self.ptt_unconfirmed or self.manual_swr_active or self._pending_profile_save
+                or (paused.deadline and now >= paused.deadline)):
+            paused.reason = "unverified"
+            return
+        if not isinstance(packet, (StatusPacket, TxAudioAttenuationStatePacket)):
+            return
+        if (not endpoint or packet.header.instance_id != cut.instance_id
+                or not self.control.accepts_endpoint(cut.instance_id, endpoint)):
+            return
+        if (not self._post_tune_audio_matches(band, cut) or self._qso_in_progress()
+                or self._pending_watchdog_halt or self._watchdog_resume_at or self._rotation_settling(now)
+                or self._hamlib_tx_active or not self._last_heartbeat_at
+                or not 0 <= (now - self._last_heartbeat_at).total_seconds() <= 30):
+            paused.idle_since = None
+            if paused.deadline:
+                paused.reason = "unverified"
+            else:
+                paused.reason = "dial" if self.status.dial_frequency != cut.dial else "waiting"
+            return
+        if paused.deadline:
+            if not isinstance(packet, TxAudioAttenuationStatePacket):
+                return
+            if packet.attenuation != cut.expected or not self._paused_audio_in_rx(paused):
+                paused.reason = "unverified"
+                return
+            self._paused_audio = None
+            self._alc_low_run = (None, 0)
+            # Never grant the two-frame shortcut again after a dial change.
+            self._alc_recovery = AlcRecovery(cut.dial, cut.mode, paused.power, cut.reference,
+                                             cut.expected, confirmed=True)
+            if self._blocked_alc_band == band:
+                self._blocked_alc_band = None
+            LOGGER.info("[DRIVE] Protected ATT=%d verified back on %d Hz. Starting from zero", cut.expected, cut.dial)
+        elif isinstance(packet, StatusPacket):
+            paused.reason = "waiting"
+            if paused.idle_since is None:
+                paused.idle_since = now
+            elif now - paused.idle_since >= timedelta(seconds=2):
+                if self._paused_audio_in_rx(paused) and self.control.query_tx_audio_attenuation(cut.instance_id):
+                    paused.deadline = now + timedelta(seconds=2)
+                    LOGGER.info("[DRIVE] Back on %d Hz. Checking AP1 ATT=%d", cut.dial, cut.expected)
+                else:
+                    paused.reason = "unverified"
 
     def _learn_after_swr_recovery(self, band: str | None, cut: PostTuneAudio | None, now: datetime) -> None:
         if not band:

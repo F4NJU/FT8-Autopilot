@@ -47,7 +47,7 @@ from wsjtx_autopilot.runtime_support.band_hop import BandHopMixin
 from wsjtx_autopilot.runtime_support.band_transitions import BandTransitionMixin
 from wsjtx_autopilot.runtime_support.constants import _tr_period_seconds
 from wsjtx_autopilot.runtime_support.decision import DecisionMixin
-from wsjtx_autopilot.runtime_support.drive_learning import DriveLearningMixin, DriveTrial
+from wsjtx_autopilot.runtime_support.drive_learning import DriveLearningMixin, DriveTrial, PausedAudio
 from wsjtx_autopilot.runtime_support.frequencies import FrequencyPlanMixin
 from wsjtx_autopilot.runtime_support.hamlib_meters import AlcRecovery, HamlibMetersMixin
 from wsjtx_autopilot.runtime_support.hunt import HuntMixin
@@ -230,6 +230,7 @@ class AutopilotRuntime(
         self._hamlib_tx_active = False
         self._blocked_alc_band: str | None = None
         self._alc_recovery: AlcRecovery | None = None
+        self._paused_audio: PausedAudio | None = None
         self._recovery_samples = 0
         self._drive_trial: DriveTrial | None = None
         self._learning_excluded: set[str] = set()
@@ -469,6 +470,7 @@ class AutopilotRuntime(
 
     def _clear_session_actions(self) -> None:
         self._watchdog_dial = None
+        self._pause_protected_audio(disarmed=True)
         self._alc_recovery = None
         self._pending_alc_profile_band = None
         self._pending_profile_save = None
@@ -597,6 +599,7 @@ class AutopilotRuntime(
             self._forced_band_hop_pending_band = None
             self.adaptive_state = AdaptiveState.NORMAL
         if not self.control.armed:
+            self._paused_audio = None
             self._alc_recovery = None
             self._alc_low_run = (None, 0)
             self._cancel_pending_start()
@@ -901,6 +904,7 @@ class AutopilotRuntime(
                 self.last_live_decode = self.tx_trace = None
                 if self.engine.dx.notice and self.engine.dx.notice[0] == "local":
                     self.engine.dx.notice = None
+                self._pause_protected_audio()
                 self._alc_low_run = (None, 0)
                 self._alc_recovery = None
                 if self._hamlib_tx_active:
@@ -1044,6 +1048,8 @@ class AutopilotRuntime(
         self._poll_watchdog_halt_confirmation(now, packet)
         if isinstance(packet, StatusPacket) and self._watchdog_dial is not None:
             self._observe_watchdog_dial(packet, now)
+        if self._paused_audio is not None:
+            self._observe_paused_audio(packet, endpoint, now)
 
         remote_before_expiry = self.engine.state.session.remote_callsign
         if self.engine.state.expire_direct_reply(

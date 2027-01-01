@@ -1,6 +1,10 @@
 """English translations for the French UI. Values and protocol tokens are never translated."""
 
 ENGLISH = {
+    "ATT {} provisoire · Réapprentissage suspendu · Fréquence attendue {} MHz": "Provisional ATT {} · Relearning paused · Expected frequency {} MHz",
+    "ATT {} provisoire · Vérification RX/AP1 en attente": "Provisional ATT {} · Waiting for RX/AP1 confirmation",
+    "ATT {} provisoire · Reprise non confirmée · Hausse bloquée · Vérifier AP1": "Provisional ATT {} · Resume unconfirmed · Drive increase blocked · Check AP1",
+    "Dernière ATT {} provisoire · Désarmé": "Last provisional ATT {} · Disarmed",
     "RX après watchdog · {} → {} MHz ({} Hz)": "RX after watchdog · {} → {} MHz ({} Hz)",
     "ALC · {} · Puissance basse {}/{}": "ALC · {} · Low power {}/{}",
     "ALC · {} · Départ protégé {}/3": "ALC · {} · Protected start {}/3",

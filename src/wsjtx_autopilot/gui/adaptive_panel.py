@@ -14,6 +14,19 @@ _LOW_TX_PROGRESS_MESSAGES = {
 }
 
 
+def _paused_audio_text(t, paused) -> str:
+    match paused:
+        case "dial", att, original_hz:
+            return t("ATT {} provisoire · Réapprentissage suspendu · Fréquence attendue {} MHz", att, f"{original_hz / 1e6:.6f}")
+        case "waiting", att, _:
+            return t("ATT {} provisoire · Vérification RX/AP1 en attente", att)
+        case "unverified", att, _:
+            return t("ATT {} provisoire · Reprise non confirmée · Hausse bloquée · Vérifier AP1", att)
+        case "disarmed", att, _:
+            return t("Dernière ATT {} provisoire · Désarmé", att)
+    return ""
+
+
 class AdaptivePanelMixin:
     def _show_ap1_revision(self, revision: str | None) -> None:
         t = self.language
@@ -215,7 +228,10 @@ class AdaptivePanelMixin:
                 fields.append(t("Départ protégé · ATT {}", ftx1["protective_start"]))
             relearning = ftx1.get("relearning")
             low = ftx1.get("low_progress") if relearning is not None else 0
-            if low:
+            paused = _paused_audio_text(t, ftx1.get("paused_audio"))
+            if paused:
+                warnings.append(paused)
+            elif low:
                 warnings.append(t("ALC · {} · Puissance basse {}/{}", current_band, low, ftx1.get("low_required", 3)))
             elif progress := ftx1.get("protective_progress"):
                 warnings.append(t("ALC · {} · Départ protégé {}/3", current_band, progress))
@@ -233,8 +249,8 @@ class AdaptivePanelMixin:
             elif ftx1.get("profile_warning") and (att is None or att != ftx1.get("protective_start")):
                 warnings.append(t("Écart d’ATT · Vérifier le profil ALC de {}", current_band))
             if (tx := ftx1.get("tx_diagnosis")) is not None:
-                # The active counter already describes this low-power observation.
-                redundant = low and not tx.warning and tx.message in _LOW_TX_PROGRESS_MESSAGES
+                # The observation is already counted, or its series was reset on pause.
+                redundant = (low or paused) and not tx.warning and tx.message in _LOW_TX_PROGRESS_MESSAGES
                 summary = t("Dernier TX") + " · " + (tx.details if redundant else t(tx.message, tx.details))
                 if tx.warning:
                     warnings.append(summary)

@@ -77,3 +77,45 @@ def test_watchdog_rx_notice_is_visible_with_or_without_hamlib(panel, radio):
             assert "ALC" in text
     panel._show_adaptive(dict(state, watchdog_rx_change=None))
     assert "watchdog" not in panel.radio_warning.text()
+
+
+@pytest.mark.parametrize(("reason", "fr", "en"), [
+    ("dial", "ATT 60 provisoire · Réapprentissage suspendu · Fréquence attendue 14.074000 MHz",
+     "Provisional ATT 60 · Relearning paused · Expected frequency 14.074000 MHz"),
+    ("waiting", "ATT 60 provisoire · Vérification RX/AP1 en attente",
+     "Provisional ATT 60 · Waiting for RX/AP1 confirmation"),
+    ("unverified", "ATT 60 provisoire · Reprise non confirmée · Hausse bloquée · Vérifier AP1",
+     "Provisional ATT 60 · Resume unconfirmed · Drive increase blocked · Check AP1"),
+    ("disarmed", "Dernière ATT 60 provisoire · Désarmé", "Last provisional ATT 60 · Disarmed"),
+])
+def test_provisional_audio_supersedes_profile_alerts_and_old_low_count(panel, reason, fr, en):
+    show_state(panel, relearning=None, paused_audio=(reason, 60, 14_074_000), current_tx_audio_attenuation=60,
+               profile_warning=True, increase_blocked=True,
+               tx_diagnosis=TxDiagnosis("Puissance basse · observation 2/3 · {}", DETAILS, False))
+    for language, text in (("fr", fr), ("en", en)):
+        panel.language.choose(language)
+        assert panel.radio_warning.text() == text
+        assert DETAILS in panel.ftx1_status.text()
+        assert "2/3" not in panel.ftx1_status.text()
+
+
+def test_lost_provisional_tracking_restores_real_attenuation_alerts(panel):
+    show_state(panel, relearning=None, paused_audio=("disarmed", 60, 14_074_000), profile_warning=True)
+    assert "Désarmé" in panel.radio_warning.text()
+    show_state(panel, relearning=None, paused_audio=None, profile_warning=True, current_tx_audio_attenuation=61)
+    assert "Écart d’ATT" in panel.radio_warning.text()
+    assert "provisoire" not in panel.radio_warning.text()
+    show_state(panel, relearning=None, paused_audio=None, increase_blocked=True)
+    assert "Hausse audio bloquée" in panel.radio_warning.text()
+
+
+def test_paused_audio_and_watchdog_change_clear_independently(panel):
+    radio = dict(paused_audio=("dial", 60, 14_074_000), current_tx_audio_attenuation=60)
+    state = dict(panel._last_adaptive, current_band="20m", ftx1=radio, watchdog_rx_change=(14_074_000, 14_073_500))
+    panel._show_adaptive(state)
+    assert "RX après watchdog · 14.074000 → 14.073500 MHz (-500 Hz)" in panel.radio_warning.text()
+    assert "Fréquence attendue 14.074000 MHz" in panel.radio_warning.text()
+    panel._show_adaptive(dict(state, ftx1=dict(radio, paused_audio=None)))
+    assert "watchdog" in panel.radio_warning.text() and "provisoire" not in panel.radio_warning.text()
+    panel._show_adaptive(dict(state, watchdog_rx_change=None))
+    assert "provisoire" in panel.radio_warning.text() and "watchdog" not in panel.radio_warning.text()

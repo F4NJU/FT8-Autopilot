@@ -263,6 +263,8 @@ Dans les indicatifs spéciaux, **DÉCODÉ ICI** expire après 60 secondes et dis
 
 Les appels directs restent prioritaires. AutoPilot attend la fin du QSO avant de changer de bande, puis écoute la cible pendant **1 minute**. Sans décodage exploitable, la rotation reprend et le même indicatif ne peut plus provoquer de déplacement pendant **5 minutes**. Vous pouvez toujours lui répondre si vous le décodez localement.
 
+**À paraître · Changement de fréquence suggéré par un spot.** Après une émission, la Chasse DX et le mode Réponses respectent les deux secondes de stabilisation en réception déjà prévues pour la rotation. AutoPilot réévalue ensuite le spot et la fréquence avant tout QSY.
+
 Pour identifier les pays, AutoPilot utilise le fichier `cty.dat` de **Journal et outils → Carnet de trafic** si vous en avez choisi un, avec une liste de préfixes intégrée en complément.
 
 **Sources de la chasse DX.** Le PC peut fonctionner sans compte de spots ni clé API. La priorité aux DXCC manquants continue d’utiliser votre carnet Wavelog.
@@ -325,7 +327,15 @@ Dans le ZIP anonymisé, les compteurs d’arrêt distinguent un dépassement de 
 | **Départ protégé** | Trois trames admissibles entre 80 % inclus et 85 % exclus peuvent mémoriser un départ prudent. |
 | **TX dans la cible** | Trois trames admissibles entre 85 et 103 % peuvent valider la nouvelle référence. |
 
-Sans progression, **Minimum visé** indique le seuil de validation en watts. Si la consigne est inconnue, la console indique **En attente de mesures**. Un TX interrompu sans mesures remet la série à zéro. Un changement de fréquence annule le suivi, même sur la même bande. Cet affichage ne modifie ni les gains, ni les appels, ni les protections.
+Sans progression, **Minimum visé** indique le seuil de validation en watts. Si la consigne est inconnue, la console indique **En attente de mesures**. Un TX interrompu sans mesures remet la série à zéro. Tout changement de fréquence efface les mesures et la série en cours, même sur la même bande.
+
+**À paraître · ATT provisoire après un décalage du cadran.** En FT8 sur le FTX-1, l’atténuation (ATT) confirmée par AP1 pendant le réapprentissage protégé peut rester bien supérieure à la référence de la bande. Si le cadran se décale sur la même bande, par exemple sur 20 m, la console indique **Réapprentissage suspendu** et la fréquence initiale. Aucune hausse audio n’est permise sur la fréquence décalée. L’alerte visuelle après un watchdog reste indépendante.
+
+1. La reprise exige le retour à la fréquence FT8 initiale dans la même session armée. Hors QSO et après toute pause, la console indique **Vérification RX/AP1 en attente**. AutoPilot attend deux statuts de réception stable espacés d’au moins deux secondes, sans TX programmé.
+2. AutoPilot vérifie la fréquence CAT, le PTT au repos, la disponibilité du ROS numérique et la consigne de puissance inchangée avant et après avoir interrogé AP1. La même instance doit confirmer l’ATT exacte en moins de deux secondes. Cette lecture ne déplace pas le curseur, ne modifie pas le profil et ne déclenche ni réarmement, ni QSY, ni accord.
+3. Le compteur repart de zéro. Toute hausse exige trois nouvelles trames faibles et fiables. La première correction accélérée en deux trames ne s’applique plus. Un désarmement ou un déplacement manuel du curseur annule la reprise.
+
+Si **Reprise non confirmée** apparaît, la hausse reste bloquée. Vérifiez la liaison AP1. En cas d’**Écart d’ATT** inexpliqué, comparez le niveau actuel et la référence dans **Détails radio → Profils ALC** avant de modifier le gain.
 
 **Configuration du FTX-1.** Pour l’apprentissage des profils, activez Hamlib, la protection ROS, la régulation ALC et la restauration de l’atténuation par bande. Dans **Préférences → Radio → Émission**, vérifiez l’accordeur. **Détection par le poste** reprend le choix signalé par le FTX-1. Surveillez la première émission sans déplacer le curseur audio.
 

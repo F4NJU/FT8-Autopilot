@@ -139,6 +139,10 @@ class AdaptiveMixin:
             # Low-power observations justify a provisional correction only.
             # Never display them as evidence for saving a new band profile.
             low_key, low_progress = self._alc_low_run
+            paused = self._paused_audio
+            if paused and (paused.cut.reference != ftx1["validated_attenuation"]
+                           or paused.cut.expected != ftx1["current_tx_audio_attenuation"]):
+                paused = None
             if not recovery or low_key != (recovery.dial, recovery.mode, recovery.power, recovery.expected):
                 low_progress = 0
             ftx1.update(
@@ -162,6 +166,8 @@ class AdaptiveMixin:
                     "learning_failed": self._learning_failed,
                     "protective_progress": recovery.conservative if recovery else 0,
                     "relearning": recovery.stable if recovery else None,
+                    "paused_audio": ((paused.reason, paused.cut.expected, paused.cut.dial)
+                                     if paused and paused.band == current_band and not recovery else None),
                     "low_progress": low_progress,
                     "low_required": 2 if low_progress == 1 and recovery and recovery.low_start else 3,
                     "alc_target_min_watts": POWER_LOW * recovery.power if recovery and recovery.power else None,
