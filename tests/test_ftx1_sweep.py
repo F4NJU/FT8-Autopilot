@@ -64,6 +64,26 @@ def test_measured_sweep_keeps_both_final_readings(monkeypatch):
     assert "1.00 → 1.00" in runtime.last_qso_notice
 
 
+@pytest.mark.parametrize("ratio", [5.0, 1.0])
+def test_short_carrier_reports_one_reading_and_never_uses_idle_swr(monkeypatch, caplog, ratio):
+    # 10 m, 2027-01-01. The carrier disappeared one poll before AC..1.
+    # Replay the same timing with a low first reading as a false-success check.
+    from wsjtx_autopilot.gui.language import Language
+
+    rows = [(430, 3, 6.5, ratio), (670, 3, 0.0, 1.0)]
+    rows.extend((ms, 1, 0.0, 1.0) for ms in (940, 1180, 1430, 1680, 1930, 2180))
+    with caplog.at_level("INFO", logger="wsjtx_autopilot.runtime_support.swr"):
+        runtime, polls = replay(monkeypatch, rows)
+    assert polls == [row[0] for row in rows]
+    assert "since_command_ms=" in caplog.text
+    assert not runtime.control.armed and not runtime._band_resume_at
+    assert runtime._hamlib_swr_fault_latched
+    language = Language()
+    assert "1 sur 2 sous porteuse" in language.message(runtime.last_qso_notice)
+    language.choose("en")
+    assert "1 of 2 required SWR readings" in language.message(runtime.last_qso_notice)
+
+
 @pytest.mark.parametrize("missing", [{6201}, {6453}, {6201, 6453}])
 def test_missing_terminal_samples_never_exclude_or_resume(monkeypatch, missing):
     runtime, _ = replay(monkeypatch, [r for r in _CAPTURE if r[0] not in missing] + _RX)

@@ -2,16 +2,17 @@
 
 ## v1.0.42 · Fiche de contrôle
 
-### Déjà confirmé sur la station de référence
+### Session sur le PC de référence · version de travail
 
-- [x] L’opérateur a validé l’accord automatique avec l’accordeur interne du **FTX-1 Optima**. Aucun nouvel accord à provoquer pour cette vérification.
-- [x] La liaison **Hamlib et WSJT-X AP1** est rétablie en réception sur le PC de référence.
+- [x] **Liaison et armement.** La liaison Hamlib et WSJT-X AP1 a été rétablie en réception. L’armement de la version de travail a ensuite été confirmé en session.
+- [x] **40 m à 10 h 31.** L’opérateur a validé l’accord automatique interne du FTX-1 Optima. Sur 26 mesures, les deux dernières indiquent un ROS de 1,00.
+- [ ] **10 m à 10 h 36 · accord non validé.** Deux mesures de ROS à 5,00 en trafic ont déclenché la protection. L’accordeur interne s’est activé puis est revenu au repos. Une seule mesure sous porteuse était disponible pendant l’accord, avec un ROS de 5,00 à 6,5 W. AutoPilot a arrêté le trafic et s’est désarmé sans exclure la bande. Contrôler l’installation avant tout nouvel essai sur 10 m. Ne pas provoquer de ROS élevé.
 
-L’armement et l’émission avec la v1.0.42 restent à vérifier. Les essais des 28 et 29 décembre ci-dessous concernent des versions antérieures.
+**L’installateur v1.0.42 reste à tester.** Les contrôles qui suivent portent sur la version installée. Les relevés des 28 et 29 décembre concernent des versions antérieures.
 
 ### PC désarmé, en réception
 
-- [ ] **Mise à jour.** Vérifier la version 1.0.42, les nouveautés, les réglages conservés et le voyant AP1-CQ1-R1. Après une relance, comparer la fréquence de WSJT-X à celle du poste et vérifier que le logiciel reste désarmé.
+- [ ] **Mise à jour.** Tester l’installateur Windows v1.0.42 sur la version précédente. Vérifier la version affichée, les nouveautés, les réglages conservés et le voyant AP1-CQ1-R1. Après une relance, comparer la fréquence de WSJT-X à celle du poste et vérifier que le logiciel reste désarmé.
 - [ ] **Bande chargée.** Cliquer sur plusieurs lignes de **Décodages** et vérifier le score ou le motif affiché. Contrôler que la carte conserve la sélection et l’heure du QSO à l’arrivée d’un nouveau spot.
 - [ ] **Bilan.** Rejouer une période connue de ALL.TXT, vérifier les doublons et comparer le nombre de contacts à l’ADIF. La simulation doit rester sans émission, sans changement de fréquence et sans écriture au carnet.
 
@@ -45,7 +46,7 @@ En cas d’écart, conserver l’heure UTC, le mode, la bande, la révision AP1,
 - **Hors antenne.** Relecture des mesures et des échanges. Tests simulés de l’arrêt, y compris F12 dans la confirmation, des profils sans accusé AP1 et du délai de fin de QSO.
 - **Accord réel avant le correctif.** Sur 20 m en détection par le poste, la commande d’accord a lancé un cycle de 6,7 s. Dernier pic à 5,00 à 5,953 s, puis ROS de 1,00 à 6,201 et 6,453 s sous porteuse. Retour en réception à 6,703 s, voyant TUNE maintenu. La commande a été testée séparément de la reprise automatique.
 - **Rejeu hors ligne après le correctif.** La séquence complète autorise la reprise sur 20 m. En retirant un ou deux des derniers relevés sous porteuse, le logiciel se désarme sans écarter la bande ni modifier les exclusions existantes.
-- **Suivi.** L’opérateur a depuis validé l’accord automatique interne. La fiche v1.0.42 reprend les contrôles de trafic et les essais Android à faire séparément.
+- **Suivi.** L’opérateur a depuis validé l’accord automatique interne sur 40 m. La fiche v1.0.42 détaille le cas distinct du 10 m et les contrôles restant à faire.
 
 ## Préparation
 
@@ -120,7 +121,7 @@ Les essais automatisés utilisent un poste simulé. Pour l’essai sur l’air, 
 - [ ] Confirmer uniquement si la station est prête. Vérifier le cadran du poste et WSJT-X à 14,074 MHz puis le profil 20 m, sans accord automatique. Vérifier que le délai de rotation commence après la confirmation de fréquence, puis désarmer.
 - [ ] Pendant une attente, cliquer sur **Annuler**. Vérifier que la bande reste sélectionnée et qu’aucune demande ne repart à la réception tardive de la fréquence. Tester le délai de 15 secondes et les pertes de liaison en simulation.
 
-## Accord automatique interne du FTX-1 Optima · validé par l’opérateur
+## Accord automatique interne du FTX-1 Optima · diagnostic par bande
 
 Ces points de diagnostic servent en cas de nouvel incident. Si un ROS élevé apparaît naturellement, noter l’heure UTC, la bande et le seuil choisi. Ne pas déclencher volontairement la protection.
 

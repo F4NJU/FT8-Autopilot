@@ -34,6 +34,7 @@ class SwrRecovery:
     rx_deadline: datetime | None = None
     original_power_fraction: float | None = None
     tune_started_at: datetime | None = None
+    tune_command_returned_at: float | None = None
     next_poll_at: datetime | None = None
     seen_rf: bool = False
     tuner_prefix: str | None = None
@@ -127,6 +128,9 @@ class SwrRecoveryMixin:
             if not start_tune():
                 self._finish_swr_recovery_fault(now, "commande d'accord refusée")
                 return
+            # Time the observations from the end of the CAT command, separately
+            # from the safety deadline which includes preparation of the tuner.
+            recovery.tune_command_returned_at = monotonic()
             recovery.tune_attempts += 1
             recovery.tune_started_at = now
             recovery.next_poll_at = now + timedelta(seconds=0.2)
@@ -155,7 +159,10 @@ class SwrRecoveryMixin:
         self.last_hamlib_swr = float(swr) if swr is not None else None
         # now is the worker tick before the synchronous CAT requests. A slow
         # first RX read must not make an old RF pair appear fresh.
-        cat_ms = int((monotonic() - started) * 1000)
+        finished = monotonic()
+        cat_ms = int((finished - started) * 1000)
+        since_command_ms = (round((finished - recovery.tune_command_returned_at) * 1000)
+                            if recovery.tune_command_returned_at is not None else None)
         read_time = timedelta(milliseconds=cat_ms) if recovery.tuner_state_supported else timedelta(0)
         measured_at = now + read_time
         elapsed = measured_at - recovery.tune_started_at
@@ -194,7 +201,7 @@ class SwrRecoveryMixin:
             recovery.seen_tuning_state = True
         LOGGER.info(
             "[HAMLIB] tune poll band=%s elapsed=%.2fs tuner_state=%s power_w=%s swr=%s "
-            "seen_active=%s seen_rf=%s samples=%d cat_ms=%d",
+            "seen_active=%s seen_rf=%s samples=%d cat_ms=%d since_command_ms=%s",
             recovery.current_band,
             elapsed.total_seconds(),
             tuner_state,
@@ -204,6 +211,7 @@ class SwrRecoveryMixin:
             recovery.seen_rf,
             len(recovery.swr_samples),
             cat_ms,
+            since_command_ms,
         )
         if recovery.seen_rf and rf_stopped and not recovery.tuner_state_supported:
             self._evaluate_swr_tune(now)
@@ -247,7 +255,12 @@ class SwrRecoveryMixin:
         pair = recovery.swr_samples[-2:]
         limit = self.config.ftx1_swr_limit
         LOGGER.info("[HAMLIB] tune end band=%s RF SWR=%s limit=%s", recovery.current_band, pair, limit)
-        if len(pair) < 2:
+        if len(pair) == 1:
+            self._complete_swr_tune(
+                now, success=None,
+                detail="mesures SWR insuffisantes (1 sur 2 sous porteuse), bande conservée",
+            )
+        elif not pair:
             self._complete_swr_tune(now, success=None, detail="mesures SWR insuffisantes après accord, bande conservée")
         elif (pair[0] < limit) != (pair[1] < limit):
             self._complete_swr_tune(now, success=None, detail="mesures SWR contradictoires après accord, bande conservée")
@@ -330,6 +343,7 @@ class SwrRecoveryMixin:
         recovery.current_band = target
         recovery.original_power_fraction = None
         recovery.tune_started_at = None
+        recovery.tune_command_returned_at = None
         recovery.next_poll_at = None
         recovery.seen_rf = False
         recovery.tuner_state_supported = False

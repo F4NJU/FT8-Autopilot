@@ -814,6 +814,7 @@ ENGLISH = {
     "accord automatique non démarré (état tuner/RF non confirmé, bande conservée)": "automatic tuning did not start (tuner/RF state unconfirmed, band unchanged)",
     "mesures SWR contradictoires après accord, bande conservée": "conflicting SWR readings after tuning, band unchanged",
     "mesures SWR insuffisantes après accord, bande conservée": "insufficient SWR readings after tuning, band unchanged",
+    "mesures SWR insuffisantes (1 sur 2 sous porteuse), bande conservée": "only 1 of 2 required SWR readings under RF, band unchanged",
     "puissance RF non restaurée": "RF power not restored",
     "accord automatique impossible à arrêter": "cannot stop automatic tuning",
     "aucune bande autorisée utilisable": "no usable allowed band",
