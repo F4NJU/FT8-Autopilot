@@ -1,5 +1,13 @@
 # Essais en station · FT8 AutoPilot
 
+## À paraître · Contrôles visuels sur PC
+
+Pendant une session normale sous surveillance, relever les points suivants uniquement si le cas se présente. **Ne pas provoquer d’émission pour déclencher le watchdog.** Conserver les réglages de gain et les protections.
+
+- [ ] **Après une alerte du watchdog.** Si deux statuts RX de WSJT-X espacés d’au moins deux secondes pendant la pause confirment le même décalage sur la même bande, comparer les deux fréquences affichées et leur écart en Hz avec les cadrans. Vérifier la disparition de l’alerte au retour à la fréquence initiale ou à la fin du suivi. L’écart seul ne permet de conclure ni sur la cause ni sur la fréquence RF émise.
+- [ ] **Réapprentissage ALC.** Comparer le compteur aux trames admissibles du journal. Vérifier **Puissance basse** (1/3, 2/3 ou 1/2 sous conditions), **Départ protégé** (80 % à moins de 85 %) et **TX dans la cible** (85 à 103 %). Hors progression, vérifier le minimum visé ou l’attente de mesures.
+- [ ] **Interruption.** Vérifier qu’un TX interrompu sans mesures remet la série à zéro et qu’un changement de fréquence invalide le suivi, même sur la même bande.
+
 ## FT8 AutoPilot v1.0.43 · 1er janvier 2027
 
 ### Vérifié hors antenne · Poste et WSJT-X AP1 simulés

@@ -268,10 +268,68 @@ def low_frame(watts=47):
     return [(watts, 0.234375, 1.01)] * 22 + [(0, 0.234375, 1.0)]
 
 
+def test_low_power_observations_are_separate_from_profile_validation():
+    s = restored_station()
+    s.cat.rf_power_fraction = 0.50
+
+    def snapshot():
+        return s.app.adaptive_snapshot()["ftx1"]
+
+    assert snapshot()["alc_target_min_watts"] is None
+    for count, watts in enumerate((26.0, 25.3), 1):
+        assert s.tx(readings=[(watts, 0.265625, 1.0)] * 22) is None
+        view = snapshot()
+        assert (view["low_progress"], view["low_required"]) == (count, 3)
+        assert view["relearning"] == view["protective_progress"] == 0
+        assert view["alc_target_min_watts"] == pytest.approx(42.5)
+    assert s.tx(25.3) == 61
+    assert snapshot()["low_progress"] == 0
+    s.ack(61)
+    assert s.tx(25.3) is None
+    assert snapshot()["low_progress"] == 1
+    assert s.tx(43.0) is None
+    assert snapshot()["relearning"] == 1
+    assert snapshot()["low_progress"] == 0
+    assert s.saved.validated_attenuation == 38
+
+
+def test_same_band_rx_shift_cancels_progress_until_protected_profile_is_rearmed():
+    s = restored_station()
+    s.cat.rf_power_fraction = 0.50
+    for watts in (26.7, 26.0):
+        assert s.tx(watts) is None
+    assert s.tx(25.3) == 61
+    s.ack(61)
+    for watts in (26.0, 25.3):
+        assert s.tx(watts) is None
+    assert s.app.adaptive_snapshot()["ftx1"]["low_progress"] == 2
+    for freq in (14_073_500, 14_074_000):
+        s.cat.frequency = freq
+        s.app.handle(status(freq), s.end + timedelta(seconds=3), ENDPOINT)
+        assert s.tx(24.7) is None
+        view = s.app.adaptive_snapshot()["ftx1"]
+        assert view["relearning"] is None and view["low_progress"] == 0
+        assert view["increase_blocked"]
+    s.app.control.disarm("operator")
+    s.app.handle(None, s.end + timedelta(seconds=1))
+    s.app.handle(heartbeat(), s.now, ENDPOINT)
+    s.app.handle(status(s.cat.frequency), s.now, ENDPOINT)
+    assert s.app.arm_control()
+    assert s.app.pending_tx_audio_attenuation == 62
+    s.end = s.now
+    s.ack(62)
+    s.now += timedelta(seconds=5)
+    assert s.tx(24.7) is None
+    assert s.app.adaptive_snapshot()["ftx1"]["low_progress"] == 1
+    assert s.saved.validated_attenuation == 38
+
+
 def test_two_clean_frames_allow_one_bounded_correction_only_at_protected_restart():
     s = restored_station()
     assert s.tx(readings=low_frame()) is None
     assert "Départ protégé" in s.app.last_tx_diagnosis.message
+    view = s.app.adaptive_snapshot()["ftx1"]
+    assert (view["low_progress"], view["low_required"]) == (1, 2)
     assert s.tx(readings=low_frame(46)) == 60
     assert s.app.current_tx_audio_attenuation == 62
     s.ack(60)

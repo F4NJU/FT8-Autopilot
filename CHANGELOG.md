@@ -1,5 +1,10 @@
 # Changelog de FT8 AutoPilot
 
+## À paraître
+
+- **Après une alerte du watchdog TX**, si WSJT-X signale encore une fréquence différente en réception sur la même bande, la console affiche les deux fréquences et l’écart en Hz. Cette indication visuelle ne détermine ni la cause de l’arrêt ni la fréquence RF réellement émise.
+- **Réapprentissage ALC.** La console distingue les trames de faible puissance, le départ protégé et la validation du profil. Sans progression, elle indique le minimum visé si la consigne est connue. Les gains, les appels, le watchdog et les protections restent inchangés.
+
 ## [v1.0.43](https://github.com/F4NJU/FT8-Autopilot/releases/tag/v1.0.43) — 1er janvier 2027
 
 ### FTX-1 · Reprise après défaut ROS

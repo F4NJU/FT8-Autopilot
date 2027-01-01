@@ -11,6 +11,7 @@ from wsjtx_autopilot.engine.models import ActionOutcome, EngineEvent, EngineEven
 from wsjtx_autopilot.engine.parser import tx_tokens
 from wsjtx_autopilot.engine.state import QsoState
 from wsjtx_autopilot.logging_setup import current_logging_session
+from wsjtx_autopilot.tx_diagnostics import POWER_LOW
 from wsjtx_autopilot.tx_trace import waiting_reason
 from wsjtx_autopilot.worked.bands import BandResolver
 from wsjtx_autopilot.wsjtx.models import StatusPacket
@@ -93,6 +94,10 @@ class AdaptiveMixin:
             sample = getattr(history, "observations", {}).get(destination[0])
         snapshot = {
             "rotation": rotation,
+            "watchdog_rx_change": (
+                (self._watchdog_dial.original, self._watchdog_dial.observed)
+                if self._watchdog_dial and self._watchdog_dial.confirmed else None
+            ),
             "session_priority": tuple(self.engine.session_priorities),
             "stop_after_qso": self.stop_after_qso,
             "listening_sample": sample,
@@ -126,6 +131,16 @@ class AdaptiveMixin:
         }
         if self.ftx1_band_drive is not None:
             ftx1 = self.ftx1_band_drive.snapshot(current_band, self.current_tx_audio_attenuation)
+            recovery = self._alc_recovery
+            if recovery and (not recovery.confirmed or recovery.dial != self.status.dial_frequency
+                             or recovery.mode != self.status.mode
+                             or recovery.expected != self.current_tx_audio_attenuation):
+                recovery = None
+            # Low-power observations justify a provisional correction only.
+            # Never display them as evidence for saving a new band profile.
+            low_key, low_progress = self._alc_low_run
+            if not recovery or low_key != (recovery.dial, recovery.mode, recovery.power, recovery.expected):
+                low_progress = 0
             ftx1.update(
                 {
                     "hamlib_enabled": self.config.ftx1_hamlib_enabled,
@@ -145,12 +160,11 @@ class AdaptiveMixin:
                     "learning_band": self._drive_trial.band if self._drive_trial else None,
                     "learning_excluded": tuple(sorted(self._learning_excluded)),
                     "learning_failed": self._learning_failed,
-                    "protective_progress": (
-                        self._alc_recovery.conservative if self._alc_recovery and self._alc_recovery.confirmed
-                        and self._alc_recovery.dial == self.status.dial_frequency else 0
-                    ),
-                    "relearning": (self._alc_recovery.stable if self._alc_recovery and self._alc_recovery.confirmed
-                                   and self._alc_recovery.dial == self.status.dial_frequency else None),
+                    "protective_progress": recovery.conservative if recovery else 0,
+                    "relearning": recovery.stable if recovery else None,
+                    "low_progress": low_progress,
+                    "low_required": 2 if low_progress == 1 and recovery and recovery.low_start else 3,
+                    "alc_target_min_watts": POWER_LOW * recovery.power if recovery and recovery.power else None,
                     "increase_blocked": bool(current_band and self._blocked_alc_band == current_band),
                     "tx_diagnosis": self.last_tx_diagnosis,
                     "zero_watts": self.last_tx_zero_watts,

@@ -3,8 +3,15 @@
 from __future__ import annotations
 
 import re
+from math import isfinite
 
 from .ap1_version import EXPECTED_REVISION, EXPECTED_VARIANT
+
+_LOW_TX_PROGRESS_MESSAGES = {
+    "Puissance basse · observation 1/3 · {}",
+    "Puissance basse · observation 2/3 · {}",
+    "Départ protégé · nouvelle mesure attendue · {}",
+}
 
 
 class AdaptivePanelMixin:
@@ -157,6 +164,11 @@ class AdaptivePanelMixin:
                 self.antenna_indicator.setProperty("level", level)
                 self.antenna_indicator.style().unpolish(self.antenna_indicator)
                 self.antenna_indicator.style().polish(self.antenna_indicator)
+        warnings = []
+        if shift := snapshot.get("watchdog_rx_change"):
+            before, after = shift
+            warnings.append(t("RX après watchdog · {} → {} MHz ({} Hz)",
+                              f"{before / 1e6:.6f}", f"{after / 1e6:.6f}", f"{after - before:+d}"))
         ftx1 = snapshot.get("ftx1")
         if isinstance(ftx1, dict):
             radio_model = str(ftx1.get("radio_model") or "Radio")
@@ -183,7 +195,6 @@ class AdaptivePanelMixin:
             }
             protection_text = protection_labels.get(str(ftx1.get("swr_protection") or "uncertain"), "protection SWR incertaine")
             fields.extend((t(protection_text), t("ATT mémorisée {}", saved_att) if saved_att is not None else t("Sans profil")))
-            warnings = []
             if ftx1.get("ptt_unconfirmed"):
                 warnings.append(t("PTT non confirmé · Vérifier le retour en réception sur le poste"))
             if ftx1.get("learning_failed"):
@@ -202,28 +213,40 @@ class AdaptivePanelMixin:
                 warnings.append(t("ALC · bandes écartées · {}", ", ".join(ftx1["learning_excluded"])))
             if ftx1.get("protective_start") is not None:
                 fields.append(t("Départ protégé · ATT {}", ftx1["protective_start"]))
-            if progress := ftx1.get("protective_progress"):
-                warnings.append(t("Protection ALC · {} · TX stables {}/3", current_band, progress))
-            elif ftx1.get("relearning") is not None:
-                warnings.append(t("Réapprentissage ALC · {} · TX stables {}/3", current_band, ftx1["relearning"]))
+            relearning = ftx1.get("relearning")
+            low = ftx1.get("low_progress") if relearning is not None else 0
+            if low:
+                warnings.append(t("ALC · {} · Puissance basse {}/{}", current_band, low, ftx1.get("low_required", 3)))
+            elif progress := ftx1.get("protective_progress"):
+                warnings.append(t("ALC · {} · Départ protégé {}/3", current_band, progress))
+            elif relearning:
+                warnings.append(t("Profil ALC · {} · TX dans la cible {}/3", current_band, relearning))
+            elif relearning == 0:
+                minimum = ftx1.get("alc_target_min_watts")
+                if minimum is not None and isfinite(minimum) and minimum > 0:
+                    watts = f"{minimum:.2f}".rstrip("0").rstrip(".")
+                    warnings.append(t("Profil ALC · {} · Minimum visé {} W", current_band, watts))
+                else:
+                    warnings.append(t("Profil ALC · {} · En attente de mesures", current_band))
             elif ftx1.get("increase_blocked"):
                 warnings.append(t("Hausse audio bloquée · Vérifier le profil ALC de {}", current_band))
             elif ftx1.get("profile_warning") and (att is None or att != ftx1.get("protective_start")):
                 warnings.append(t("Écart d’ATT · Vérifier le profil ALC de {}", current_band))
             if (tx := ftx1.get("tx_diagnosis")) is not None:
-                summary = t("Dernier TX") + " · " + t(tx.message, tx.details)
+                # The active counter already describes this low-power observation.
+                redundant = low and not tx.warning and tx.message in _LOW_TX_PROGRESS_MESSAGES
+                summary = t("Dernier TX") + " · " + (tx.details if redundant else t(tx.message, tx.details))
                 if tx.warning:
                     warnings.append(summary)
                 else:
                     fields.append(summary)
             elif ftx1.get("zero_watts"):
                 warnings.append(t("Dernier TX · 0 W mesuré sur toute la séquence"))
-            self.radio_warning.setText("   ·   ".join(warnings))
-            self.radio_warning.setVisible(bool(warnings))
             self.ftx1_status.setText("  ·  ".join(fields))
             self.ftx1_status.setVisible(True)
             self.profiles_button.setVisible(True)
         else:
             self.ftx1_status.hide()
             self.profiles_button.hide()
-            self.radio_warning.hide()
+        self.radio_warning.setText("   ·   ".join(warnings))
+        self.radio_warning.setVisible(bool(warnings))

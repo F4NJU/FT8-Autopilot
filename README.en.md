@@ -99,6 +99,8 @@ In **Preferences**, press **Ctrl+F** to find a setting such as `SWR`, `Wavelog` 
 
 **WSJT-X TX watchdog.** When a new watchdog alert interrupts a contact, AutoPilot discards queued replies. If TX is active or enabled, it requests a stop and waits for fresh RX confirmation with TX disabled. Even if WSJT-X already reports RX, AutoPilot waits at least one period from the alert (15 s in FT8, 7.5 s in FT4). If RX remains unconfirmed after 2 s or TX restarts during the pause, AutoPilot requests another stop and disarms. During this pause, new decodes cannot trigger a reply, even for direct calls or rare stations. AutoPilot does not queue them for later.
 
+**Coming soon · Dial frequency after a watchdog alert.** During the pause, if two WSJT-X receive reports at least two seconds apart show the same shifted dial frequency on the same band, the panel shows both frequencies and the difference in Hz. The visual warning clears when the original frequency returns, the receive dial changes again or tracking ends. Compare the WSJT-X and radio dials. This difference alone cannot establish what caused the stop or which RF frequency was actually transmitted.
+
 **Preferences → Station → Station setup** reopens the first-run assistant. It reads local WSJT-X and AP1 profiles, shows the configured radio and available COM ports, and suggests a callsign and a local UDP port. Check the profile name. The assistant does not open a serial port or change WSJT-X. Save your preferences to apply the changes.
 
 The first time AutoPilot starts the bundled engine, it copies your existing WSJT-X settings into a separate AP1 profile if that profile does not already exist. Your original profile stays intact. AutoPilot closes only the instance it started.
@@ -314,6 +316,16 @@ The anonymous ZIP reports separate counts for PTT release timeouts, command reje
 - **Incomplete Hamlib readings.** A single gap in power or ALC readings or a dip below 1 W during a frame resets the low-power count and prevents saving the drive level. A single trailing zero is allowed. A malformed power setting from Hamlib also blocks a drive increase. Protective reductions keep priority. ALC-only control remains available when the radio does not support conversion to watts.
 
 **FTX-1 protected start.** After a substantial drive cut confirmed by AP1, three stable transmissions with median power from 80% to just under 85% of the target may save a separate starting attenuation. PTT, SWR, ALC and power readings must be consistent. Open **Radio details → ALC profiles** to compare the starting level and validated reference. Earlier versions ignore this starting level. If the saved profile cannot be sent or AP1 does not acknowledge it, automatic operation stays blocked even after a manual band change.
+
+**Coming soon · Reading the ALC relearning counter.** The panel shows the active count. Percentages refer to the requested power.
+
+| Display | What it tracks |
+| --- | --- |
+| **Low power** | 1/3 or 2/3 before a possible audio adjustment. After a saved protective start, 1/2 may appear if the first FT8 frame meets the conditions below. |
+| **Protected start** | Three qualifying frames from 80% to under 85% can establish a conservative starting level. |
+| **TX in range** | Three qualifying frames between 85% and 103% can validate the new reference. |
+
+When no count is active, **Minimum target** shows the lower validation threshold in watts. **Waiting for readings** appears if the setpoint is unknown. A transmission interrupted before any readings resets the count. Changing frequency cancels tracking, even on the same band. This display leaves gain settings, calls and safeguards unchanged.
 
 **FTX-1 setup.** For automatic profile learning, enable Hamlib, SWR protection, automatic ALC control and per-band audio attenuation restoration. Under **Preferences → Radio → Transmission**, check the tuner setting. **As reported by the radio** follows the FTX-1 selection. Monitor the first transmission and leave the audio slider unchanged.
 

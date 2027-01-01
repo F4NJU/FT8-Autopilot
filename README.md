@@ -99,6 +99,8 @@ Dans **Préférences**, utilisez **Ctrl+F** pour trouver un réglage, par exempl
 
 **Watchdog TX de WSJT-X.** Lorsqu’une nouvelle alerte interrompt un échange, AutoPilot écarte les réponses en attente. Si le TX est actif ou programmé, il demande l’arrêt et attend un nouveau statut RX avec TX désactivé. Même si WSJT-X signale déjà le retour en réception, AutoPilot laisse passer au moins une période depuis l’alerte (15 s en FT8, 7,5 s en FT4). Si la réception reste incertaine après 2 s ou si le TX repart pendant la pause, AutoPilot redemande l’arrêt et se désarme. Pendant cette pause, les nouveaux décodages ne déclenchent aucune réponse, même pour un appel direct ou une station rare. Ils ne sont pas remis en file à la reprise.
 
+**À paraître · Fréquence après le watchdog.** Pendant la pause, AutoPilot compare les fréquences signalées en réception par WSJT-X sur la même bande. Si deux relevés espacés d’au moins deux secondes confirment le même décalage, la console affiche les deux fréquences et leur écart en Hz. L’alerte visuelle disparaît au retour à la fréquence initiale, à tout autre changement de fréquence en réception ou à la fin du suivi. Comparez les cadrans de WSJT-X et du poste. Cet écart ne permet de déduire ni la cause de l’arrêt ni la fréquence RF réellement émise.
+
 **Préférences → Station → Assistant de station** rouvre l’assistant du premier démarrage. Il lit les profils locaux WSJT-X et AP1, affiche le poste configuré et les ports COM visibles, puis propose un indicatif et un port UDP local. Vérifiez le nom du profil. L’assistant n’ouvre aucun port série et ne modifie pas WSJT-X. Enregistrez les préférences pour appliquer les changements.
 
 Au premier lancement intégré, AutoPilot copie les réglages WSJT-X existants dans un profil AP1 séparé si celui-ci n’existe pas encore. Le profil d’origine reste intact. AutoPilot ne ferme que l’instance qu’il a lancée.
@@ -314,6 +316,16 @@ Dans le ZIP anonymisé, les compteurs d’arrêt distinguent un dépassement de 
 - **Mesures Hamlib incomplètes.** Une seule interruption des mesures de puissance ou d’ALC, ou un passage sous 1 W en cours de trame, remet le compteur de trames faibles à zéro et empêche de mémoriser le niveau. Un zéro isolé à la fin reste admis. Une consigne illisible reçue de Hamlib bloque aussi la hausse audio. Les réductions de protection restent prioritaires. Si le poste ne fournit pas de conversion en watts, la régulation par ALC seule reste disponible.
 
 **Départ protégé sur FTX-1.** Après une forte réduction confirmée par AP1, trois émissions stables avec une puissance médiane de 80 % à moins de 85 % de la consigne peuvent mémoriser une atténuation de départ distincte. Le PTT, le ROS, l’ALC et la puissance doivent être cohérents. Ouvrez **Détails radio → Profils ALC** pour comparer le départ et la référence validée. Les versions antérieures ignorent ce départ. Si le profil enregistré ne peut pas être envoyé ou si AP1 ne le confirme pas, la reprise automatique reste bloquée, même après un changement manuel de bande.
+
+**À paraître · Lire le compteur de réapprentissage ALC.** La console affiche la série en cours. Les pourcentages se rapportent à la puissance demandée.
+
+| Affichage | Ce qui est suivi |
+| --- | --- |
+| **Puissance basse** | 1/3 ou 2/3 avant une éventuelle correction audio. Après un départ protégé mémorisé, 1/2 peut apparaître si la première trame FT8 remplit les conditions détaillées ci-dessous. |
+| **Départ protégé** | Trois trames admissibles entre 80 % inclus et 85 % exclus peuvent mémoriser un départ prudent. |
+| **TX dans la cible** | Trois trames admissibles entre 85 et 103 % peuvent valider la nouvelle référence. |
+
+Sans progression, **Minimum visé** indique le seuil de validation en watts. Si la consigne est inconnue, la console indique **En attente de mesures**. Un TX interrompu sans mesures remet la série à zéro. Un changement de fréquence annule le suivi, même sur la même bande. Cet affichage ne modifie ni les gains, ni les appels, ni les protections.
 
 **Configuration du FTX-1.** Pour l’apprentissage des profils, activez Hamlib, la protection ROS, la régulation ALC et la restauration de l’atténuation par bande. Dans **Préférences → Radio → Émission**, vérifiez l’accordeur. **Détection par le poste** reprend le choix signalé par le FTX-1. Surveillez la première émission sans déplacer le curseur audio.
 

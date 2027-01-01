@@ -1,7 +1,12 @@
 """English translations for the French UI. Values and protocol tokens are never translated."""
 
 ENGLISH = {
-    "Protection ALC · {} · TX stables {}/3": "ALC protection · {} · stable TX {}/3",
+    "RX après watchdog · {} → {} MHz ({} Hz)": "RX after watchdog · {} → {} MHz ({} Hz)",
+    "ALC · {} · Puissance basse {}/{}": "ALC · {} · Low power {}/{}",
+    "ALC · {} · Départ protégé {}/3": "ALC · {} · Protected start {}/3",
+    "Profil ALC · {} · TX dans la cible {}/3": "ALC profile · {} · TX in range {}/3",
+    "Profil ALC · {} · Minimum visé {} W": "ALC profile · {} · Minimum target {} W",
+    "Profil ALC · {} · En attente de mesures": "ALC profile · {} · Waiting for readings",
     "Le départ protégé est utilisé sans remplacer la référence validée.": "The protected start keeps the validated reference unchanged.",
     "Protection ALC": "ALC protection",
     "Départ protégé · ATT {}": "Protected start · ATT {}",
@@ -343,7 +348,6 @@ ENGLISH = {
     "Préférences restaurées. Copie précédente dans {}": "Preferences restored. Previous settings saved to {}",
     "Exporter le ZIP anonymisé": "Export anonymous ZIP",
     "Versions, options et compteurs techniques. Aucun journal brut, indicatif, chemin ou identifiant.": "Versions, options and diagnostic counts. No raw logs, callsigns, paths or identifiers.",
-    "Réapprentissage ALC · {} · TX stables {}/3": "ALC relearning · {} · stable TX periods {}/3",
     "Hausse audio bloquée · Vérifier le profil ALC de {}": "Drive increase blocked · Check the {} ALC profile",
     "Diagnostic TX": "TX diagnosis",
     "0 W · WSJT-X en TX, PTT lu inactif · {}": "0 W · WSJT-X in TX, PTT reported off · {}",

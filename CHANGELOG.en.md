@@ -1,5 +1,10 @@
 # FT8 AutoPilot changelog
 
+## Unreleased
+
+- **After a TX watchdog alert**, if WSJT-X still reports a different frequency in RX on the same band, the panel shows both frequencies and the difference in Hz. This visual indication cannot establish the cause of the stop or the actual transmitted RF frequency.
+- **ALC relearning.** The panel distinguishes low-power observations, protected starts and profile validation. When no count is active, it shows the minimum target if the setpoint is known. Gain settings, calls, the watchdog and safeguards remain unchanged.
+
 ## [v1.0.43](https://github.com/F4NJU/FT8-Autopilot/releases/tag/v1.0.43) — January 1, 2027
 
 ### FTX-1 · Recovery after a high SWR trip

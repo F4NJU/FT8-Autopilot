@@ -59,7 +59,7 @@ from wsjtx_autopilot.runtime_support.models import (
     PendingWatchdogHalt,
 )
 from wsjtx_autopilot.runtime_support.swr import SwrRecovery, SwrRecoveryMixin
-from wsjtx_autopilot.runtime_support.watchdogs import _WATCHDOG_HALT_CONFIRM_TIMEOUT, WatchdogMixin
+from wsjtx_autopilot.runtime_support.watchdogs import _WATCHDOG_HALT_CONFIRM_TIMEOUT, WatchdogDial, WatchdogMixin
 from wsjtx_autopilot.tx_incidents import TxRecorder
 from wsjtx_autopilot.tx_trace import TxTrace
 from wsjtx_autopilot.worked.bands import BandResolver
@@ -274,6 +274,7 @@ class AutopilotRuntime(
         self._watchdog_halt_failed = False
         self._pending_watchdog_halt: PendingWatchdogHalt | None = None
         self._watchdog_resume_at: datetime | None = None
+        self._watchdog_dial: WatchdogDial | None = None
         self._wsjtx_watchdog_active: dict[str, bool] = {}
         self.finalization = FinalizationTracker(
             config.finalization_hold_periods,
@@ -467,6 +468,7 @@ class AutopilotRuntime(
         self._hamlib_high_swr_samples = 0
 
     def _clear_session_actions(self) -> None:
+        self._watchdog_dial = None
         self._alc_recovery = None
         self._pending_alc_profile_band = None
         self._pending_profile_save = None
@@ -1040,6 +1042,8 @@ class AutopilotRuntime(
             self.last_qso_notice = "SAFETY FAULT - TX restarted after watchdog stop"
             return None
         self._poll_watchdog_halt_confirmation(now, packet)
+        if isinstance(packet, StatusPacket) and self._watchdog_dial is not None:
+            self._observe_watchdog_dial(packet, now)
 
         remote_before_expiry = self.engine.state.session.remote_callsign
         if self.engine.state.expire_direct_reply(

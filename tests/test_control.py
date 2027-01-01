@@ -1283,6 +1283,62 @@ def test_qso_timeout_ignores_persistent_dx_call_and_returns_idle() -> None:
     assert app.engine.state.session.remote_callsign is None
 
 
+def test_watchdog_rx_shift_after_halt_is_only_a_notice(monkeypatch, caplog):
+    transport = FakeTransport()
+    app = control_runtime(transport)
+    app.handle(runtime_status("", tx_enabled=False), NOW, ENDPOINT)
+    app.handle(runtime_decode("CQ OH2ZZ KP20", ENDPOINT), NOW, ENDPOINT)
+    monkeypatch.setattr(app, "_request_halt_tx", lambda *_args: HaltTxResult(True, True, False))
+    trip = NOW + timedelta(seconds=2)
+    tx = runtime_status("OH2ZZ", transmitting=True, tx_enabled=True, tx_watchdog=True, tx_df=1259)
+    rx = replace(tx, transmitting=False, tx_enabled=False)
+    shifted = replace(rx, dial_frequency=14_073_500)
+    app.handle(tx, trip, ENDPOINT)
+    app.handle(rx, trip + timedelta(milliseconds=260), ENDPOINT)
+    assert app._pending_watchdog_halt is None
+    before = list(transport.sent)
+    app.handle(shifted, trip + timedelta(seconds=2.7), ENDPOINT)
+    assert app.adaptive_snapshot()["watchdog_rx_change"] is None
+    for offset in (11.9, 13.5, 15.1):
+        app.handle(shifted, trip + timedelta(seconds=offset), ENDPOINT)
+        assert app.adaptive_snapshot()["watchdog_rx_change"] == (14_074_000, 14_073_500)
+    assert caplog.text.count("RX dial changed after watchdog") == 1
+    assert transport.sent == before and app.control.armed and app._watchdog_resume_at is None
+    app.handle(runtime_decode("CQ DC5TT JN49", ENDPOINT), trip + timedelta(seconds=17), ENDPOINT)
+    assert app.engine.state.session.remote_callsign == "DC5TT"
+    app.handle(replace(rx, tx_watchdog=False), trip + timedelta(seconds=18), ENDPOINT)
+    assert app.adaptive_snapshot()["watchdog_rx_change"] is None
+
+
+@pytest.mark.parametrize("case", ["transient", "outside_pause", "different_band", "mode", "disarm"])
+def test_watchdog_rx_notice_ignores_unrelated_contexts(case):
+    app = control_runtime(FakeTransport())
+    app.handle(runtime_status("", tx_enabled=False), NOW, ENDPOINT)
+    app.handle(runtime_decode("CQ OH2ZZ KP20", ENDPOINT), NOW, ENDPOINT)
+    trip = NOW + timedelta(seconds=2)
+    rx = runtime_status("OH2ZZ", tx_enabled=False, tx_watchdog=True)
+    app.handle(rx, trip, ENDPOINT)
+    shifted = replace(rx, dial_frequency=14_074_500)
+    if case == "outside_pause":
+        app.handle(None, trip + timedelta(seconds=16), ENDPOINT)
+        trip += timedelta(seconds=17)
+    elif case == "different_band":
+        shifted = replace(shifted, dial_frequency=7_074_000)
+    elif case == "mode":
+        shifted = replace(shifted, mode="FT4")
+    app.handle(shifted, trip + timedelta(seconds=1), ENDPOINT)
+    if case == "transient":
+        app.handle(shifted, trip + timedelta(seconds=1.5), ENDPOINT)
+        assert app.adaptive_snapshot()["watchdog_rx_change"] is None
+        app.handle(rx, trip + timedelta(seconds=2), ENDPOINT)
+    app.handle(shifted, trip + timedelta(seconds=4), ENDPOINT)
+    if case == "disarm":
+        assert app.adaptive_snapshot()["watchdog_rx_change"] == (14_074_000, 14_074_500)
+        app.control.disarm("operator")
+        app.handle(None, trip + timedelta(seconds=5), ENDPOINT)
+    assert app.adaptive_snapshot()["watchdog_rx_change"] is None
+
+
 def test_wsjtx_runaway_watchdog_already_in_rx_discards_queued_and_early_decodes(caplog: pytest.LogCaptureFixture) -> None:
     transport = FakeTransport()
     app = control_runtime(transport)

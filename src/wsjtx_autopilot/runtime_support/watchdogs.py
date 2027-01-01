@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 
 from wsjtx_autopilot.control.dry_run import DryRunControl
@@ -10,12 +11,26 @@ from wsjtx_autopilot.engine.adaptive import AttemptOutcome
 from wsjtx_autopilot.engine.models import MessageKind
 from wsjtx_autopilot.engine.parser import parse_ft8_message, tx_tokens
 from wsjtx_autopilot.engine.state import QsoState
+from wsjtx_autopilot.worked.bands import BandResolver
 from wsjtx_autopilot.wsjtx.models import StatusPacket
 
 from .models import PendingWatchdogHalt
 
 LOGGER = logging.getLogger(__name__)
 _WATCHDOG_HALT_CONFIRM_TIMEOUT = timedelta(seconds=2)
+_RX_DIAL_SETTLE = timedelta(seconds=2)
+
+
+@dataclass
+class WatchdogDial:
+    """Display-only comparison of the interrupted QSO and subsequent RX reports."""
+
+    instance: str
+    mode: str
+    original: int
+    first_seen: datetime | None = None
+    observed: int | None = None
+    confirmed: bool = False
 
 
 class WatchdogMixin:
@@ -170,6 +185,9 @@ class WatchdogMixin:
         if not isinstance(self.control, DryRunControl):
             self.engine.invalidate_instance_decodes(instance_id)
             self._watchdog_resume_at = now + timedelta(seconds=7.5 if packet.mode == "FT4" else 15)
+            # A second trip with a latched flag must not erase the first offset.
+            if not self._watchdog_dial or not self._watchdog_dial.confirmed:
+                self._watchdog_dial = WatchdogDial(instance_id, packet.mode, session.frequency or packet.dial_frequency)
         if packet.transmitting or packet.tx_enabled:
             halt_result = self._request_halt_tx(packet.header.instance_id, "WSJT-X Runaway TX watchdog")
             # PTT OFF does not acknowledge the AP1 scheduler.
@@ -204,6 +222,42 @@ class WatchdogMixin:
             self.note_adaptive_failure(remote, outcome, now)
             self.last_qso_notice = f"QSO abandoned - WSJT-X TX watchdog ({remote})"
             self._log_ready_for_next_qso()
+
+    def _observe_watchdog_dial(self, packet: StatusPacket, now: datetime) -> None:
+        """Only report a persistent same-band change. Never infer its cause or retune."""
+        check = self._watchdog_dial
+        if check is None:
+            return
+        if (packet.header.instance_id != check.instance or packet.mode != check.mode
+                or not getattr(self.control, "armed", False) or self._band_transition_pending()
+                or self._swr_recovery is not None):
+            self._watchdog_dial = None
+            return
+        if packet.transmitting or packet.tx_enabled or self._pending_watchdog_halt:
+            return
+        dial = packet.dial_frequency
+        if check.confirmed:
+            if dial != check.observed:
+                self._watchdog_dial = None
+            return
+        # A later manual QSY must not be attributed to an earlier watchdog.
+        if not self._watchdog_resume_at or now > self._watchdog_resume_at:
+            self._watchdog_dial = None
+            return
+        if dial == check.original:
+            check.observed = check.first_seen = None
+            return
+        if dial != check.observed:
+            bands = BandResolver()
+            band = bands.resolve(check.original)
+            if not band or bands.resolve(dial) != band:
+                self._watchdog_dial = None
+                return
+            check.observed, check.first_seen = dial, now
+        elif check.first_seen and now - check.first_seen >= _RX_DIAL_SETTLE:
+            check.confirmed = True
+            LOGGER.warning("[WATCHDOG] RX dial changed after watchdog: %d -> %d Hz (%+d Hz)",
+                           check.original, dial, dial - check.original)
 
     def _poll_watchdog_halt_confirmation(self, now: datetime, packet: object = None) -> None:
         pending = self._pending_watchdog_halt
