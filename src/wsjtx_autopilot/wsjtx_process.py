@@ -46,7 +46,7 @@ def bundled_wsjtx_executable(application_root: Path | None = None) -> Path | Non
 
 
 # Exact Windows binaries listed in docs/AP1-CQ1.json and docs/AP1-INVENTORY.json.
-EXPECTED_AP1_SHA256 = "c5de74e4c4a3f22372a7fe453c8d370873437c296d256df5bff7b9bc151687ec"
+EXPECTED_AP1_SHA256 = "9b7df2d09751131d91e0650d926bd114e2abf3f65959dbc1ed563b14f40d4695"
 LEGACY_AP1_SHA256 = "5679f3cbb22ed1ce89daee95b54a3df523877eb87ba4e40508d32cc99e7bb496"
 
 

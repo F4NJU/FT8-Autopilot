@@ -120,6 +120,16 @@ def test_rx_default_never_arms_or_changes_band():
     w._runtime.operator_stop.assert_not_called()
 
 
+def test_station_bench_requires_current_ap1_before_radio_checks():
+    w = worker()
+    w._runtime._display_revision = lambda now: "260818-AP1-CQ1-R1"
+    with pytest.raises(st.Refused, match="AP1"):
+        st.run_session(PLAN, w, Mock(), None)
+    w._runtime.ftx1_band_drive.cat.read_ptt.assert_not_called()
+    w.mobile.start.assert_not_called()
+    w.arm.assert_not_called()
+
+
 @pytest.mark.parametrize("reading,bad", [("read_frequency", 21074000), ("read_ptt", None),
                                          ("read_ptt", True), ("read_requested_power_watts", 66),
                                          ("read_configured_power", 80), ("swr_protection_capability", "unknown")])

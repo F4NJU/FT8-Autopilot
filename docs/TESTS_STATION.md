@@ -1,5 +1,18 @@
 # Essais en station · FT8 AutoPilot
 
+## À paraître · WSJT-X AP1-CQ1-R2
+
+### Vérifié hors antenne
+
+- [x] **Décompte.** Le [test natif](../tests/native/test_ap1_watchdog.cpp) simule 60 secondes de départ différentes. Les seuils de 2 et 4 minutes correspondent à 120 et 240 secondes. Le compteur reste à 3 minutes écoulées à 239,999 s.
+- [x] **Remises à zéro.** Le test couvre la continuité entre les trames, la remise à zéro explicite, la désactivation suivie d’une réactivation et un contrôle tardif.
+- [x] **Compatibilité.** En simulation, R1 conserve les CQ locaux avec avertissement de version. Le banc refuse R1 avant toute commande au poste.
+
+### Contrôles en station à faire
+
+- [ ] **Mise à jour.** En réception, vérifier le voyant **AP1-CQ1-R2** et la révision `260818-AP1-CQ1-R2` dans le journal. Comparer **Settings → General → Tx watchdog** et **Enable Wait features** aux valeurs d’avant la mise à jour. La valeur choisie doit être conservée, même si elle diffère de l’exemple de 4 minutes.
+- [ ] **Trafic normal sous surveillance.** Garder les protections actives et comparer les changements du compteur aux messages réellement émis. Ne pas prolonger une émission ou répéter des appels pour provoquer une alerte. Si une alerte survient, vérifier l’arrêt du TX, le retour en réception et la réaction d’AutoPilot.
+
 ## FT8 AutoPilot v1.0.44 · 2 janvier 2027
 
 ### Vérifié hors antenne · Poste et WSJT-X AP1 simulés

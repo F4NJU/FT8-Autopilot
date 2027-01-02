@@ -6,6 +6,7 @@ from PySide6.QtCore import QTimer
 from PySide6.QtTest import QSignalSpy
 from PySide6.QtWidgets import QApplication, QMessageBox
 
+from wsjtx_autopilot.gui.ap1_version import EXPECTED_VARIANT
 from wsjtx_autopilot.gui.language import Language
 from wsjtx_autopilot.gui.main_window import MainWindow, SettingsDialog
 from wsjtx_autopilot.gui.window_frame import Prompt
@@ -52,7 +53,7 @@ def test_language_menu_changes_open_windows_without_applying_settings(window):
         assert view.title_bar.language_button.text() == "EN"
     assert window.operation_tabs.tabText(0) == "Replies"
     assert window.arm_button.text() == "ARM"
-    assert window.ap1_status.text() == "AP1-CQ1-R1"
+    assert window.ap1_status.text() == EXPECTED_VARIANT
     assert window.working_status.text() == "No QSO in progress"
     assert not window.hunt_panel.hunt_button.isEnabled()
     assert "logged" in session.summary.text()

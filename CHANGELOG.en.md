@@ -1,5 +1,13 @@
 # FT8 AutoPilot changelog
 
+## Unreleased
+
+### WSJT-X AP1-CQ1-R2 · TX watchdog
+
+- The watchdog measures elapsed time using a monotonic clock (`std::chrono::steady_clock`). Timing starts with **Enable Tx** and restarts on each reset, including when the transmitted message changes. Receive intervals count while **Enable Tx** stays on.
+- A 4-minute setting means 240 seconds regardless of the starting second. The update preserves the selected duration, protections and **Enable Wait features** setting.
+- R1 still supports local CQs with a version warning. Remote arming and the station test require R2.
+
 ## [v1.0.44](https://github.com/F4NJU/FT8-Autopilot/releases/tag/v1.0.44) — January 2, 2027
 
 ### FTX-1 in FT8 · Power control

@@ -294,7 +294,7 @@ public final class MainActivity extends Activity {
         ui.connection(false,true,"");
         try{
             JSONObject j=new JSONObject().put("call","F1ABC").put("frequency","14.074000 MHz").put("band","20m")
-                .put("tx","RX").put("mode","FT8").put("ap1","260818-AP1-CQ1-R1").put("online",true)
+                .put("tx","RX").put("mode","FT8").put("ap1","260818-AP1-CQ1-R2").put("online",true)
                 .put("power",0).put("swr",1.3).put("alc",0.17).put("station","DL1ABC").put("detail","Germany / DL / 543 km")
                 .put("stage","REPORT").put("logged",8).put("last","EA3XYZ").put("traffic","mix")
                 .put("rotation","auto").put("start","20m").put("next","17m").put("dx","stop");

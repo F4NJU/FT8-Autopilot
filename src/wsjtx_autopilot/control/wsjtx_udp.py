@@ -23,6 +23,9 @@ from wsjtx_autopilot.wsjtx.protocol import (
 
 LOGGER = logging.getLogger(__name__)
 
+# Older local companions still support the same single-shot CQ command.
+_CQ_VARIANTS = ("AP1-CQ1", "AP1-CQ1-R1", "AP1-CQ1-R2")
+
 
 @dataclass(slots=True)
 class WsjtxSession:
@@ -109,7 +112,7 @@ class WsjtxUdpControl:
                                     and packet.dial_frequency in PRIMARY_FT8_DIALS.values() else None)
         if isinstance(packet, HeartbeatPacket):
             session.ap1_controls_available = "AP1" in packet.revision.upper()
-            session.cq_available = (packet.revision.upper().endswith(("AP1-CQ1", "AP1-CQ1-R1"))
+            session.cq_available = (packet.revision.upper().endswith(_CQ_VARIANTS)
                                     and endpoint[0] in ("127.0.0.1", "::1"))
         if isinstance(packet, ClearPacket):
             session.clear_epoch += 1

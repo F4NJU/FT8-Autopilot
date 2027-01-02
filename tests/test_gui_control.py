@@ -14,6 +14,7 @@ from wsjtx_autopilot.engine.models import ActionKind, ActionOutcome, EngineEvent
 from wsjtx_autopilot.engine.state import QsoState
 from wsjtx_autopilot.ftx1 import FTX1CatController
 from wsjtx_autopilot.gui import main_window as main_window_module
+from wsjtx_autopilot.gui.ap1_version import EXPECTED_REVISION, EXPECTED_VARIANT
 from wsjtx_autopilot.gui.main_window import MainWindow, SettingsDialog
 from wsjtx_autopilot.gui.window_frame import Prompt
 from wsjtx_autopilot.gui.worker import BackendWorker
@@ -924,7 +925,7 @@ def test_main_window_displays_adaptive_state_and_emits_reset(tmp_path, monkeypat
         window._worker.adaptive_changed.emit(
             {
                 "ap1_available": True,
-                "wsjtx_revision": "260818-AP1-CQ1-R1",
+                "wsjtx_revision": EXPECTED_REVISION,
                 "state": "BAND_CHANGING",
                 "current_tx_first": True,
                 "requested_tx_period": False,
@@ -942,7 +943,7 @@ def test_main_window_displays_adaptive_state_and_emits_reset(tmp_path, monkeypat
             }
         )
         application.processEvents()
-        assert window.ap1_status.text() == "AP1-CQ1-R1"
+        assert window.ap1_status.text() == EXPECTED_VARIANT
         assert window.adaptive_status.text() == "20m → 17m"
         assert window.tx_period_status.text() == "Période TX  ·  2e (Auto)"
         assert window.band_status.text() == "20m"
@@ -951,7 +952,7 @@ def test_main_window_displays_adaptive_state_and_emits_reset(tmp_path, monkeypat
             "Viables  2     ·     Sans nouvelle station  00:47 / 03:00     ·     Bascule  02:13"
         )
         window.language.choose("en")
-        assert window.ap1_status.text() == "AP1-CQ1-R1"
+        assert window.ap1_status.text() == EXPECTED_VARIANT
         assert window.next_band_status.text() == "Next band  ·  17m"
         assert window.adaptive_status.text() == "20m → 17m"
         window.language.choose("fr")

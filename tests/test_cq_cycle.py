@@ -15,6 +15,7 @@ from wsjtx_autopilot.engine.cq_cycle import CqCycle, audio_channel
 from wsjtx_autopilot.engine.decision import DecisionEngine
 from wsjtx_autopilot.engine.models import CandidateKind
 from wsjtx_autopilot.engine.scoring import CandidateScorer, ScoringPreferences
+from wsjtx_autopilot.gui.ap1_version import EXPECTED_REVISION
 from wsjtx_autopilot.runtime import AutopilotRuntime, HuntRemoteSpot, SessionDiagnostics
 from wsjtx_autopilot.wsjtx.models import HeartbeatPacket, PacketHeader
 from wsjtx_autopilot.wsjtx.protocol import MAGIC, ProtocolError, serialize_cq_once
@@ -221,7 +222,7 @@ def test_protocol_rejects_bad_values(audio, call):
         serialize_cq_once(3, "WSJT-X", 14074000, audio, int(NOW.timestamp()), call)
 
 
-def radio(mode="cq", revision="260818-AP1-CQ1", endpoint=ENDPOINT, search=True):
+def radio(mode="cq", revision=EXPECTED_REVISION, endpoint=ENDPOINT, search=True):
     transport = FakeTransport()
     ctl = WsjtxUdpControl(transport, 15, local_callsign="F4NJU", armed=False)
     app = AutopilotRuntime(AppConfig(autocq_enabled=mode != "off", cq_mode=mode, cq_free_audio=search,
@@ -232,12 +233,12 @@ def radio(mode="cq", revision="260818-AP1-CQ1", endpoint=ENDPOINT, search=True):
     return app, transport
 
 
-def populate(app, message="CQ ON4ABC JO20"):
+def populate(app, message="CQ ON4ABC JO20", *, revision=EXPECTED_REVISION):
     assert app.arm_control()
     for i in (60, 45, 30, 15):
         pkt = replace(decode(message, -1, 850), decode_time=(NOW - timedelta(seconds=i)).time())
         app.handle(pkt, NOW - timedelta(seconds=i - 12), ENDPOINT)
-    app.handle(HeartbeatPacket(PacketHeader(2, 0, "WSJT-X"), 3, "3.2.0", "260818-AP1-CQ1"),
+    app.handle(HeartbeatPacket(PacketHeader(2, 0, "WSJT-X"), 3, "3.2.0", revision),
                NOW - timedelta(seconds=2), ENDPOINT)
     app.handle(replace(status(""), decoding=False), NOW - timedelta(seconds=1), ENDPOINT)
 
@@ -246,16 +247,22 @@ def commands(transport):
     return [int.from_bytes(data[8:12], "big") for data, _ in transport.sent]
 
 
-@pytest.mark.parametrize("revision,endpoint", [("260818-AP1", ENDPOINT), ("AP1-CQ1", ("192.0.2.1", 2237))])
+@pytest.mark.parametrize("revision,endpoint", [
+    ("260818-AP1", ENDPOINT),
+    ("260818-AP1-CQ1-R3", ENDPOINT),
+    ("AP1-CQ1", ("192.0.2.1", 2237)),
+    (EXPECTED_REVISION, ("192.0.2.1", 2237)),
+])
 def test_incompatible_engine_cannot_arm(revision, endpoint):
     app, wire = radio(revision=revision, endpoint=endpoint)
     assert not app.arm_control()
     assert not app.control.armed and 26 not in commands(wire)
 
 
-def test_cq_wire_single_shot_until_return_to_rx():
-    app, wire = radio()
-    populate(app)
+@pytest.mark.parametrize("revision", ["260818-AP1-CQ1", "260818-AP1-CQ1-R1", EXPECTED_REVISION])
+def test_cq_wire_single_shot_until_return_to_rx(revision):
+    app, wire = radio(revision=revision)
+    populate(app, revision=revision)
     app.handle(None, NOW)
     assert commands(wire).count(26) == 1
     data = next(raw for raw, _ in wire.sent if int.from_bytes(raw[8:12], "big") == 26)
@@ -354,7 +361,7 @@ def test_passive_spots_never_retune_cq_only(mode, kind, monkeypatch):
     app, wire = radio(mode=mode)
     app.config = replace(app.config, allowed_auto_hop_bands=("20m", "15m"))
     assert app.arm_control()
-    app.handle(HeartbeatPacket(PacketHeader(2, 0, "WSJT-X"), 3, "3.2.0", "260818-AP1-CQ1"),
+    app.handle(HeartbeatPacket(PacketHeader(2, 0, "WSJT-X"), 3, "3.2.0", EXPECTED_REVISION),
                NOW - timedelta(seconds=2), ENDPOINT)
     app.handle(replace(status(""), decoding=False), NOW - timedelta(seconds=1), ENDPOINT)
     _spot_on_15m(app, kind)
@@ -456,7 +463,7 @@ def test_two_parity_changes_with_only_actual_rx_slots_on_memory_transport(mode, 
     rx = replace(status(""), decoding=False)
     for offset in range(0, expected[-1] + 15, 15):
         begin = NOW + timedelta(seconds=offset)
-        app.handle(HeartbeatPacket(PacketHeader(2, 0, "WSJT-X"), 3, "3.2.0", "260818-AP1-CQ1"),
+        app.handle(HeartbeatPacket(PacketHeader(2, 0, "WSJT-X"), 3, "3.2.0", EXPECTED_REVISION),
                    begin, ENDPOINT)
         app.handle(rx, begin, ENDPOINT)
         app.handle(None, begin + timedelta(milliseconds=150))
@@ -746,7 +753,7 @@ def test_cq_checks_live_cat_dial():
 
 
 def test_ra4y_reply_to_confirmed_cq_clears_only_passive_busy():
-    app, wire = radio(revision="260818-AP1-CQ1-R1")
+    app, wire = radio()
     populate(app)
     prior = replace(decode("SY1BKQ RA4Y 73", -3, 1814), decode_time=(NOW - timedelta(seconds=15)).time())
     app.handle(prior, NOW - timedelta(seconds=1), ENDPOINT)

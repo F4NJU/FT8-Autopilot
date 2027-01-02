@@ -9,6 +9,7 @@ from PySide6.QtWidgets import QApplication
 from wsjtx_autopilot.config import AppConfig, UserSettings
 from wsjtx_autopilot.control.wsjtx_udp import WsjtxUdpControl
 from wsjtx_autopilot.gui import worker
+from wsjtx_autopilot.gui.ap1_version import EXPECTED_REVISION
 from wsjtx_autopilot.runtime import AutopilotRuntime
 from wsjtx_autopilot.wsjtx.listener import ReceivedPacket
 from wsjtx_autopilot.wsjtx.models import ClearPacket, DecodePacket, HeartbeatPacket, PacketHeader, StatusPacket
@@ -353,7 +354,7 @@ def test_arm_binds_confirmed_tab_without_restarting_station(station, monkeypatch
     ui.apply_settings_requested.connect(restarts.append)
     monkeypatch.setattr(Prompt, "warning", lambda *args: prompts.append(args[2]) or QMessageBox.StandardButton.Yes)
     try:
-        poll(0, replace(HEART, revision="260818-AP1-CQ1-R1"))
+        poll(0, replace(HEART, revision=EXPECTED_REVISION))
         poll(1, STATUS)
         rt._swr_excluded_bands.add("40m")
         ui._apply_cq("cq", True)

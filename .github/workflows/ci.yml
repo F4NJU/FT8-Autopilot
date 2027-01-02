@@ -9,6 +9,16 @@ permissions:
   contents: read
 
 jobs:
+  ap1-watchdog:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test the TX clock shipped in the AP1 patch
+        run: |
+          git apply --include=widgets/TxWatchdogClock.hpp packaging/ap1-cq1-r2.patch
+          g++ -std=c++11 -Wall -Wextra -Werror -Iwidgets tests/native/test_ap1_watchdog.cpp -o test-watchdog
+          ./test-watchdog
+
   tests:
     runs-on: windows-latest
     env:

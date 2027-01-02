@@ -1,0 +1,149 @@
+--- a/widgets/mainwindow.h
++++ b/widgets/mainwindow.h
+@@ -3,6 +3,7 @@
+ #define MAINWINDOW_H
+
+ #include <QMainWindow>
++#include "TxWatchdogClock.hpp"
+ #include <QByteArray>
+ #include <QString>
+ #include <QStringList>
+@@ -658,6 +659,7 @@
+   qint32  m_ncw;
+   qint32  m_secID;
+   qint32  m_idleMinutes;
++  TxWatchdogClock m_txWatchdogClock;
+   qint32  m_nSubMode;
+   qint32  m_nclearave;
+   qint32  m_minSync;
+--- a/widgets/mainwindow.cpp
++++ b/widgets/mainwindow.cpp
+@@ -614,7 +614,7 @@
+       "Please be patient,\n"
+       "this may take a few minutes", QString {}, 0, 1, this},
+   m_messageClient {new MessageClient {QApplication::applicationName (),
+-        version (), revision () + "-CQ1-R1",
++        version (), revision () + "-CQ1-R2",
+         m_config.udp_server_name (), m_config.udp_server_port (),
+         m_config.udp_interface_names (), m_config.udp_TTL (),
+         this}},
+@@ -1731,12 +1731,6 @@
+         }
+     }
+
+-  if (m_config.watchdog () && m_mode!="WSPR" && m_mode!="FST4W") {
+-    if (m_idleMinutes < m_config.watchdog ()) ++m_idleMinutes;
+-    update_watchdog_label ();
+-  } else {
+-    tx_watchdog (false);
+-  }
+   update_foxLogWindow_rate(); // update the rate on the window
+   if ((!verified && ui->labDXped->isVisible()) or !ui->labDXped->text().contains("Hound"))
+     ui->labDXped->setStyleSheet("QLabel {background-color: red; color: white;}");
+@@ -4182,6 +4176,8 @@
+   }
+   m_specOp=m_config.special_op_id();
+   ui->pbBandHopping->setChecked(false); // disable band hopping when Tx is enabled
++  bool const changed = checked != m_auto;
++  if (changed) m_txWatchdogClock.reset (checked);
+   if (checked) {
+       m_auto = checked;
+       QTimer::singleShot (3000, [=] {pounce = false;});  // ensure to select only CQ messages
+@@ -4200,6 +4196,10 @@
+       dBpoints2=99;                       // reset points
+       maxdBPoints=-28;                    // reset points
+       mindBPoints=99;                     // reset points
++  }
++  if (changed && !m_tx_watchdog) {
++    m_idleMinutes = 0;
++    update_watchdog_label ();
+   }
+   m_maxPoints=-1;
+   if (checked && ui->respondComboBox->isVisible() && ui->respondComboBox->currentText() != "CQ: None"
+@@ -8650,6 +8650,18 @@
+   }
+   if(m_tune) m_bTxTime=true;                 //"Tune" takes precedence
+
++  // Use elapsed time even between TX slots. UTC minute boundaries still
++  // drive band hopping, never the runaway TX watchdog.
++  auto const limit = m_config.watchdog ();
++  bool const monitored = limit > 0 && m_mode != "WSPR" && m_mode != "FST4W";
++  auto const elapsed = m_txWatchdogClock.elapsedMinutes (monitored && m_auto);
++  if (!monitored && m_tx_watchdog) {
++    tx_watchdog (false);
++  } else if (!m_tx_watchdog && m_idleMinutes != elapsed && (!monitored || elapsed < limit)) {
++    m_idleMinutes = elapsed;
++    update_watchdog_label ();
++  }
++
+   if(m_transmitting or m_auto or m_tune) {
+     m_dateTimeLastTX = QDateTime::currentDateTimeUtc ();
+
+@@ -8711,9 +8723,8 @@
+       }
+     }
+
+-    if (m_config.watchdog() && m_mode!="WSPR" && m_mode!="FST4W"
+-        && m_idleMinutes >= m_config.watchdog ()) {
+-      tx_watchdog (true);       // disable transmit
++    if (monitored && m_auto && elapsed >= limit) {
++      tx_watchdog (true);       // disable transmit before the PTT decision
+     }
+
+     double fTR=float((ms%int(1000.0*m_TRperiod)))/int(1000.0*m_TRperiod);
+@@ -10410,7 +10421,10 @@
+                 }
+                 if ((m_mode=="MSK144" or (m_mode=="Q65" && m_config.repeat_Tx())) && !m_send_RR73) {  // ensure that 73 is sent when using RRR
+                   ui->txrb5->click();
+-                  QTimer::singleShot (int(1000*m_TRperiod), [=] {m_auto=false;});
++                  QTimer::singleShot (int(1000*m_TRperiod), this, [this] {
++                    m_auto = false;
++                    m_txWatchdogClock.reset (false);
++                  });
+                 } else {
+                   m_ntx=6;
+                   ui->txrb6->setChecked(true);
+@@ -15609,6 +15623,7 @@
+     }
+   else
+     {
++      m_txWatchdogClock.reset (m_auto);
+       m_idleMinutes = 0;
+       update_watchdog_label ();
+     }
+--- /dev/null
++++ b/widgets/TxWatchdogClock.hpp
+@@ -0,0 +1,33 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++#ifndef WSJTX_TX_WATCHDOG_CLOCK_HPP
++#define WSJTX_TX_WATCHDOG_CLOCK_HPP
++
++#include <chrono>
++
++// A TX period includes the intervening receive slots. Only a new Enable Tx
++// session or an explicit WSJT-X watchdog reset starts a fresh interval.
++class TxWatchdogClock
++{
++public:
++  using Clock = std::chrono::steady_clock;
++  using Time = Clock::time_point;
++
++  void reset (bool enabled, Time now = Clock::now ())
++  {
++    running_ = enabled;
++    start_ = now;
++  }
++
++  int elapsedMinutes (bool enabled, Time now = Clock::now ())
++  {
++    if (enabled != running_) reset (enabled, now);
++    if (!running_) return 0;
++    return static_cast<int> (std::chrono::duration_cast<std::chrono::minutes> (now - start_).count ());
++  }
++
++private:
++  Time start_ {};
++  bool running_ {false};
++};
++
++#endif

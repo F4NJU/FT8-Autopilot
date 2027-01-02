@@ -22,7 +22,7 @@ from wsjtx_autopilot.wsjtx.models import HeartbeatPacket, PacketHeader
 def test_expected_revision_matches_the_reviewed_companion():
     manifest = Path(__file__).parents[1] / "docs" / "AP1-CQ1.json"
     assert EXPECTED_REVISION == json.loads(manifest.read_text(encoding="utf-8"))["revision"]
-    assert EXPECTED_VARIANT == "AP1-CQ1-R1"
+    assert EXPECTED_VARIANT == "AP1-CQ1-R2"
 
 
 def test_display_follows_the_dial_instance_expires_and_clears_on_disconnect():
@@ -61,7 +61,7 @@ def application():
 
 
 @pytest.mark.parametrize("revision", [
-    "260818-AP1", "260818-AP1-CQ1", "260818-AP1-CQ1-R2", "260819-AP1-CQ1-R1",
+    "260818-AP1", "260818-AP1-CQ1", "260818-AP1-CQ1-R1", "260818-AP1-CQ1-R3", "260819-AP1-CQ1-R2",
     "260818", "", pytest.param("<b>AP1</b>" * 80, id="malformed"),
 ])
 def test_warning_is_localized_and_clears_without_changing_station_controls(application, revision):
@@ -117,7 +117,7 @@ def test_integrated_button_requires_idle_confirmation_and_keeps_settings(applica
         window._show_connection(True)
         window._display_tx_state("RX")
         window._last_qso = ("IDLE", "", "")
-        window._show_ap1_revision("260818-AP1")
+        window._show_ap1_revision("260818-AP1-CQ1-R1")
         assert not window.use_bundle.isHidden()
         window._display_tx_state("TX")
         assert not window.use_bundle.isEnabled()
