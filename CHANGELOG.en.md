@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **FTX-1 power recovery.** After a saved protective start, two stable FT8 frames with median power from 55% to under 65% of the setpoint can raise drive by up to 0.3 dB, capped by the configured step size. Another increase at this rate requires AP1 confirmation and a measured power gain on two new frames. After a dial shift or overload, the three-frame rule still applies. After automatic tuning, the first two-frame adjustment remains limited to 0.2 dB.
 - **After a TX watchdog alert**, if WSJT-X still reports a different frequency in RX on the same band, the panel shows both frequencies and the difference in Hz. This visual indication cannot establish the cause of the stop or the actual transmitted RF frequency.
 - **ALC counter.** The panel distinguishes low-power observations, protected starts and profile validation. When no count is active, it shows the minimum target if the setpoint is known.
 - **FTX-1 in FT8.** A dial shift within the same band pauses protected relearning and blocks drive increases. Back on the original frequency in the same session, AutoPilot verifies RX and asks AP1 to read back the provisional ATT. Any increase requires three new, reliable frames. Resuming leaves the slider and profile untouched.

@@ -37,7 +37,9 @@ class AlcRecovery:
     stable: int = 0
     conservative: int = 0
     restored: bool = False
-    low_start: tuple[datetime, float] | None = None
+    low_start: tuple[datetime, float, int] | None = None
+    ramp_from_watts: float | None = None
+    after_tune: bool = False
 
 
 def _complete_drive_frame(readings):
@@ -50,15 +52,19 @@ def _complete_drive_frame(readings):
     )
 
 
-def _clean_low_start(readings, valid, target, max_alc):
-    """Only allow a trailing PTT release zero, never a dropout inside a frame."""
-    if not target or len(valid) < 10:
-        return False
-    if readings[-1][0] == 0:
-        readings = readings[:-1]
-    return (len(readings) == len(valid)
-            and all(0.60 * target <= p < 0.80 * target and a <= min(0.25, max_alc - 0.04)
-                    for p, a in valid))
+def _low_start_step(power, alc, median, target, max_alc, ramp_from, after_tune):
+    """Classify a complete FT8 frame. Both frames must qualify for the same step."""
+    if len(power) < 10 or max(alc) > min(0.25, max_alc - 0.04):
+        return 0
+    low, high = min(power), max(power)
+    if (not after_tune and 0.55 * target <= median < 0.65 * target and 0.50 * target <= low
+            and high < 0.70 * target and high - low <= 0.08 * target):
+        # A previous three-click increase must have produced a modest, measurable gain.
+        if ramp_from is None or 0.01 * target <= median - ramp_from <= 0.08 * target:
+            return 3
+    if ramp_from is None and 0.60 * target <= low and high < 0.80 * target and median < 0.75 * target:
+        return 2
+    return 0
 
 
 def _settled_after_cut(samples, ceiling):
@@ -199,8 +205,10 @@ class HamlibMetersMixin:
 
     def _finish_hamlib_alc_period(self) -> None:
         recovery = self._alc_recovery
+        next_ramp_from = None
         if recovery:
             low_start, recovery.low_start = recovery.low_start, None
+            ramp_from, recovery.ramp_from_watts = recovery.ramp_from_watts, None
             stable, recovery.stable = recovery.stable, 0
             conservative, recovery.conservative = recovery.conservative, 0
             if (self._tx_dial != recovery.dial or self.status.mode != recovery.mode
@@ -389,21 +397,26 @@ class HamlibMetersMixin:
             if recovery:
                 if not reliable or sum(w / requested_power < POWER_LOW for w in power_samples) * 2 <= len(valid):
                     return
-                # Only a restored, independently confirmed protective start can use
-                # two full frames. A fresh overload always takes the slow path.
+                # Only a confirmed protective restart or its acknowledged three-click
+                # increase qualifies. A fresh overload or a dial change ends the ramp.
                 delta = 1
-                if (recovery.restored and profile.protective_attenuation == current
+                protected_start = recovery.restored and profile.protective_attenuation == current
+                if ((protected_start or ramp_from is not None)
                         and self.status.mode == "FT8" and self.config.ftx1_swr_protection_enabled
                         and self._tx_ptt == [True, True, True] and self.last_tx_measurement[3] <= 1.5
                         and self._hamlib_tx_started_at and self._last_runtime_at
                         and 12 <= (self._last_runtime_at - self._hamlib_tx_started_at).total_seconds() <= 15
                         and (self.last_tx_measurement[0] - self._hamlib_tx_started_at).total_seconds() >= 10
-                        and power_ratio < 0.75 and _clean_low_start(readings, valid, requested_power, self.config.ftx1_alc_maximum)):
-                    if count == 1:
-                        recovery.low_start = (self._last_runtime_at, measured_power)
-                    elif (count == 2 and low_start and 28 <= (self._last_runtime_at - low_start[0]).total_seconds() <= 32
+                        and len(valid) == len(readings) - int(readings[-1][0] == 0)):
+                    fast_step = _low_start_step(power_samples, samples, measured_power, requested_power,
+                                                self.config.ftx1_alc_maximum, ramp_from, recovery.after_tune)
+                    if fast_step and count == 1:
+                        recovery.low_start = (self._last_runtime_at, measured_power, fast_step)
+                        recovery.ramp_from_watts = ramp_from
+                    elif (count == 2 and low_start and fast_step == low_start[2]
+                          and 28 <= (self._last_runtime_at - low_start[0]).total_seconds() <= 32
                           and abs(measured_power - low_start[1]) <= 0.05 * requested_power):
-                        required, delta = 2, min(2, step)
+                        required, delta = 2, min(fast_step, step)
                 requested = max(current - delta, recovery.reference + 1, profile.tx_audio_attenuation + 1)
             else:
                 requested = max(0, current - adjustment)
@@ -446,6 +459,8 @@ class HamlibMetersMixin:
                 return
             if required == 2:
                 LOGGER.info("[HAMLIB] Protected start: two clean low FT8 frames, ATT=%d -> %d", current, requested)
+                if current - requested == 3:
+                    next_ramp_from = measured_power
             if trial and trial.initial - requested >= MAX_ATT_DEVIATION:
                 self._skip_drive_trial("learning drive limit")
                 return
@@ -481,7 +496,8 @@ class HamlibMetersMixin:
                              and drive.anomalous(band, requested))
             if (not trial and reference is not None and requested_power and requested > reference
                     and (recovery or crossed_limit) and not drive.anomalous(band, profile.tx_audio_attenuation)):
-                self._alc_recovery = AlcRecovery(self._tx_dial, self.status.mode, requested_power, reference, requested)
+                self._alc_recovery = AlcRecovery(self._tx_dial, self.status.mode, requested_power, reference, requested,
+                                                 ramp_from_watts=next_ramp_from)
             if trial:
                 trial.expected = requested
         elif trial:

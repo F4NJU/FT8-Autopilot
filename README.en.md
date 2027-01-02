@@ -323,7 +323,7 @@ The anonymous ZIP reports separate counts for PTT release timeouts, command reje
 
 | Display | What it tracks |
 | --- | --- |
-| **Low power** | 1/3 or 2/3 before a possible audio adjustment. After a saved protective start, 1/2 may appear if the first FT8 frame meets the conditions below. |
+| **Low power** | 1/3 or 2/3 before a possible audio adjustment. After a saved protective start, 1/2 means the first FT8 frame in the pair qualifies for a faster adjustment. |
 | **Protected start** | Three qualifying frames from 80% to under 85% can establish a conservative starting level. |
 | **TX in range** | Three qualifying frames between 85% and 103% can validate the new reference. |
 
@@ -347,7 +347,7 @@ Set the radio, CAT port and baud rate under **Preferences → Radio**. Audio con
 
 - **ALC profiles.** See **Radio details → ALC profiles**. With restoration enabled, existing profiles take precedence. AP1 must confirm the stored level within two seconds of arming.
 - **First visit without a profile.** When arming or changing bands, AutoPilot checks PTT, the CAT and WSJT-X dials, requested power and numeric SWR support in receive mode. It asks AP1 for at least 6 dB of attenuation and 0.6 dB more than the highest validated attenuation. Without a reference it starts at 7 dB. Any higher current attenuation is retained. Traffic waits for AP1 confirmation. USB MOD gain stays unchanged.
-- **ALC learning.** A provisional level stays in memory. AutoPilot uses normal transmissions. Three comparable low-power transmissions are required before each increase in drive. Sustained overload reduces drive after the transmission. Saving requires an observed active PTT, at least three reliable simultaneous power, ALC and SWR samples, and a majority of power readings within the 85–103% target range without warnings.
+- **ALC learning.** A provisional level stays in memory. AutoPilot uses normal transmissions. Without a saved protective start, each increase in drive requires three comparable low-power transmissions. Sustained overload reduces drive after the transmission. Saving requires an observed active PTT, at least three reliable simultaneous power, ALC and SWR samples, and a majority of power readings within the 85–103% target range without warnings.
 - **If learning fails.** Inconsistent meter readings interrupt traffic. Once receive mode is confirmed, rotation moves to another eligible band and skips the affected band until disarm. AutoPilot disarms if rotation is off or no other band qualifies. Zero power throughout the transmission, missing AP1 confirmation or uncertain PTT cause a safety stop. Excessive SWR still triggers normal SWR protection.
 - **Power.** ALC control adjusts the audio level when the radio returns to receive mode. If Hamlib reports 0 W throughout a transmission sequence (at least three readings), an armed AutoPilot with ALC control enabled requests a TX halt and disarms. Check the power on the radio before arming again. A 0 W reading alone does not rule out an actual transmission.
 - **FTX-1 Optima.** When AutoPilot detects the SPA-1 with Hamlib 4.7.0 through 4.7.2, it applies the [corrected Hamlib curve](https://github.com/Hamlib/Hamlib/commit/90ff19026d9690c0f10ad813bb9b9dcf38615ddb) to raw RM5 readings. For example, 50 maps to 5 W instead of 8 W. Invalid RM5 readings cannot validate SWR. Other configurations keep Hamlib’s watt readings. Power settings and safety thresholds stay unchanged.
@@ -356,8 +356,21 @@ Set the radio, CAT port and baud rate under **Preferences → Radio**. Audio con
 - **Audio adjustments.** A drive increase normally requires three consecutive low transmissions at the same frequency, mode, power setting and attenuation. Near the target (75–110%), ordinary corrections use 0.1 dB steps. A higher audio level is saved only after a stable transmission confirms it.
 - **ALC peaks.** A single peak is reported for information. Intermittent peaks trigger a warning. Both prevent a gain increase. Sustained high ALC takes priority over power and reduces drive at the first return to receive mode. Sustained saturation causes a larger cut. AutoPilot avoids retrying an overloaded setting on the same band, mode and power setting during the session.
 - **ALC relearning.** If an automatic drive cut moves attenuation at least 12 steps (1.2 dB) above the validated reference, AutoPilot waits for AP1 confirmation in RX. Three consecutive in-range transmissions at the same dial frequency, mode, requested power and attenuation can establish the reduced setting as the new reference. Active PTT and consistent power, ALC and numeric SWR readings are required. An unsuitable transmission resets the counter. A brief declining peak at the start can be accepted when saving a reduction. It remains visible and prevents any increase.
-- **First adjustment after a saved protective start.** In FT8, AutoPilot can make one audio increase of up to 0.2 dB after two full transmissions 28 to 32 seconds apart. Both medians must stay below 75% of the setpoint and differ by no more than 5% of the setpoint. Each transmission requires at least ten readings from 60% to under 80%, three PTT-on confirmations, peak SWR at or below 1.5 and peak ALC at or below 0.25 with at least 0.04 headroom below the configured limit. The log shows minimum, median and maximum power. The increase remains provisional and does not replace the saved start.
-- **After this first adjustment or a new overload**, three comparable low-power transmissions without peaks allow at most 0.1 dB of drive recovery, always below the level that caused the overload. Low power never validates a profile. Relearning never initiates a transmission. A manual slider change, band or mode change, disconnection or disarm cancels tracking. If you see “Drive increase blocked” outside relearning, check the profile and levels before changing gain.
+
+**Coming soon · Power recovery after a saved protective start.** In FT8 on the FTX-1, AutoPilot can increase drive by **up to 0.3 dB** after two complete low-power frames. For a 50 W setpoint, both medians must reach 27.5 W and stay below 32.5 W. All percentages below refer to the setpoint.
+
+The two frames must be 28 to 32 seconds apart. Their medians may differ by at most 5%. Each frame requires at least ten usable readings, three PTT-on confirmations, peak SWR at or below 1.5 and peak ALC at or below 0.25 with at least 0.04 headroom below the configured limit. The log shows minimum, median and maximum power.
+
+| Possible drive increase in RX | Additional requirements |
+| --- | --- |
+| **Up to 3 steps (0.3 dB)** | In each frame the median must be at least 55% and below 65%. Every active reading must be at least 50% and below 70%. The spread from minimum to maximum must be at most 8%. |
+| **Another 0.3 dB increase** | AP1 must have confirmed a full three-step increase. Both new frames must still meet all the conditions in the row above. Each median must exceed the last median before that adjustment by 1% to 8% of the setpoint, or 0.5 to 4 W for a 50 W setting. |
+| **First adjustment of up to 2 steps (0.2 dB)** | If the first 0.3 dB adjustment does not apply, both medians must be below 75% and every active reading must be at least 60% and below 80%. This adjustment cannot repeat. |
+
+The configured step size remains an upper limit. **If the two frames qualify for different step sizes**, AutoPilot waits for three comparable low-power frames without peaks before raising drive by up to 0.1 dB. The same rule applies if faster adjustments cannot continue, after a dial shift or after a new overload. AutoPilot avoids settings that caused an overload. Increases remain provisional and preserve the saved starting level.
+
+Low power never validates a profile. Relearning never initiates a transmission. A manual slider change, band or mode change, disconnection or disarm cancels tracking. If you see “Drive increase blocked” outside relearning, check the profile and levels before changing gain.
+
 #### FTX-1 recovery after a high SWR trip
 
 **During operation**, AutoPilot requests a TX halt when SWR protection trips. It waits for WSJT-X to clear **Enable Tx** and for the radio to return to RX before starting a recovery tune. Under **FTX-1 tuner after a high SWR trip**, choose **As reported by the radio** to follow the tuner setting reported over CAT. Check the TUNE indicator before forcing a selection. An ordinary band change never starts a Hamlib tuning cycle.
@@ -373,7 +386,7 @@ Set the radio, CAT port and baud rate under **Preferences → Radio**. Audio con
 
 A single reading never confirms a match. SWR at 0 W does not count. The log shows timing for each reading. [Station tests and replay of the short 10 m carrier](docs/TESTS_STATION.md).
 
-**Successful tune on the same band.** If high SWR interrupts protected ALC relearning, AutoPilot reads the attenuation back from AP1 without changing it. It disarms unless AP1 replies with a valid value and the radio is in RX on the same dial frequency. The counter resets. Only new transmissions count, with the same two- or three-frame rules and ALC and SWR protection.
+**Successful tune on the same band.** If high SWR interrupts protected ALC relearning, AutoPilot reads the attenuation back from AP1 without changing it. It disarms unless AP1 replies with a valid value and the radio is in RX on the same dial frequency. The counter resets and ALC and SWR protection remain active. After automatic tuning, only the first adjustment of up to 0.2 dB remains available after two qualifying frames. The 0.3 dB step is disabled.
 
 **After an exclusion.** In both cases AutoPilot tries the next eligible band in the configured order without tuning again. Only bands allowed for the antenna qualify. Scheduled rotation also requires a band on the schedule with an open UTC window. If none qualifies, AutoPilot disarms and keeps the exclusions.
 

@@ -444,7 +444,7 @@ class BandTransitionMixin:
         if pending.post_tune_audio:
             cut = pending.post_tune_audio
             self._alc_recovery = AlcRecovery(cut.dial, cut.mode, None, cut.reference, cut.expected,
-                                             confirmed=True, restored=cut.restored)
+                                             confirmed=True, restored=cut.restored, after_tune=True)
             self._alc_low_run = (None, 0)
             if self._blocked_alc_band == pending.band:
                 self._blocked_alc_band = None
