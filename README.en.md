@@ -24,7 +24,7 @@ FT8 AutoPilot selects stations to reply to from local WSJT-X decodes and follows
 
 **Coming soon · WSJT-X AP1-CQ1-R2.** The TX watchdog will measure time elapsed since activation or the latest reset. [Version 1.0.44](CHANGELOG.en.md) still ships with R1.
 
-**Coming soon · FT8 replies.** New installations will default to **3 initial calls** at most, then **4 transmissions per QSO stage**. Updates preserve saved limits.
+**Coming soon · [Operating profiles](#operating-profiles).** Choose a preset or save your operating settings under a name. New installations will default to **3 initial calls** at most, then **4 transmissions per QSO stage**. Updates keep your settings by default.
 
 > **AutoPilot starts disarmed.** Once armed, it can initiate multiple transmissions in succession. You remain responsible for your transmissions and for complying with local regulations. An online spot alone never triggers a call.
 
@@ -32,7 +32,7 @@ FT8 AutoPilot selects stations to reply to from local WSJT-X decodes and follows
 
 **Already installed?** Finish the QSO, disarm and click **Update** at the top of the window. After updating, check the station in receive mode as described in step 4. On the FTX-1, review the allowed bands and their order under **Preferences → Bands**. Before arming in FT8, check the power setting on the radio and the starting level under **Radio details → ALC profiles**.
 
-To use these limits on an existing installation, open **Preferences → Replies → FT8 calls and repeats**. Enter **2** for the initial call and **3** per stage. These settings count repeats after the first transmission.
+**In the next version**, you’ll be able to choose a profile after the station setup wizard or when the installer restarts AutoPilot. Keep your settings or select **Balanced** for normal scoring and limits of 3 and 4 transmissions. To change only the limits, enter **2** and **3** in **Preferences → Replies → FT8 calls and repeats**. These settings count repeats after the first transmission.
 
 1. **Install FT8 AutoPilot** on Windows and open it from the Start menu. Check the callsign and UDP port suggested in **Station setup**.
 2. **Open WSJT-X AP1**, which starts minimized on a fresh installation. Check your callsign, grid locator, radio and audio devices. Enable **Quick Call** for automatic replies and apply the settings in the table below.
@@ -52,6 +52,8 @@ To use these limits on an existing installation, open **Preferences → Replies 
 To explore the interface without connecting the radio, run `FT8-AutoPilot.exe --preview-ui` or launch [Apercu-AutoPilot.cmd](Apercu-AutoPilot.cmd) from the source tree. The preview uses simulated data.
 
 ## Full overview
+
+**Operating profiles are coming soon.** Save your bands, schedule and filters as an “Evening” profile, then switch back to it after a DX hunt. All operating profiles share the radio’s ALC profiles.
 
 **Decodes.** Hover over a decode or click it to see the candidate score, rejection reason or selection status at the time of decoding. A shortlisted station may never be called. Review the actual exchange in the local timeline under **Report → Simulation**. The session report counts WSJT-X watchdog events separately from AutoPilot limits.
 
@@ -95,7 +97,7 @@ The top panel shows the frequency, band, mode, UTC time and RX/TX state. The ban
 
 ## Full guide
 
-[Station](#station-and-ap1) · [Replies](#choosing-who-to-work) · [CQ](#experimental-automatic-cq) · [Diagnostics](#diagnostics-and-simulation) · [Bands](#band-rotation) · [DX Hunt](#dx-hunt-and-qsls) · [Logbooks](#logbooks-and-missing-qsos) · [Radio](#radio-and-protection) · [Android](#android-remote-control) · [Troubleshooting](#troubleshooting)
+[Station](#station-and-ap1) · [Operating profiles](#operating-profiles) · [Replies](#choosing-who-to-work) · [CQ](#experimental-automatic-cq) · [Diagnostics](#diagnostics-and-simulation) · [Bands](#band-rotation) · [DX Hunt](#dx-hunt-and-qsls) · [Logbooks](#logbooks-and-missing-qsos) · [Radio](#radio-and-protection) · [Android](#android-remote-control) · [Troubleshooting](#troubleshooting)
 
 In **Preferences**, press **Ctrl+F** to find a setting such as `SWR`, `Wavelog` or `rotation`. Use the language button in the title bar to switch languages.
 
@@ -122,6 +124,26 @@ In **Preferences → Station → WSJT-X startup**, leave **Application** blank t
 **Check the running version.** Look for the green indicator next to the band. In **Preferences → Log and tools → Diagnostics → Open logs**, look for `[WSJTX] revision=260818-AP1-CQ1-R1` for v1.0.44 or `[WSJTX] revision=260818-AP1-CQ1-R2` for the next release.
 
 **AP1 recovery.** Before automatic startup, AutoPilot checks the path, recognizes the catalogued legacy AP1 executable and verifies the bundled build against its expected checksum. Other custom builds remain supported. The top panel confirms the connected revision. If a warning appears, finish the QSO and disarm. In RX, click **Use bundled version** (**Bundled AP1** on small screens) and confirm. Close WSJT-X yourself, restart AutoPilot and check the green indicator. The button saves the choice without closing the running instance. Reinstall AutoPilot if the bundled copy is missing or modified.
+
+### Operating profiles
+
+**Coming soon · Preferences → Station → Operating profiles.** The profile picker opens once after the first setup wizard or when the installer restarts the app, including after an update. **Keep my settings** is the default. The picker stays closed on regular launches.
+
+**Presets** change only the three settings below. FT8 limits include the first transmission.
+
+| Preset | Maximum initial calls | Maximum transmissions per QSO stage | Ranking |
+| --- | ---: | ---: | --- |
+| Balanced | 3 | 4 | Normal score |
+| Quick calls | 2 | 3 | Strongest signal |
+| Patient DX | 5 | 6 | Farthest first |
+
+A **personal profile** also saves timers, reply and duplicate rules, DX priorities and targets, CQ settings, band rotation frequencies and schedules, adaptive options and the propagation filter. Your callsign, exclusion lists, radio settings, SWR and ALC protection, logbooks and keys stay unchanged.
+
+1. Finish the QSO, disarm and apply any pending changes. Use **Save current profile** to give your settings a name. You can rename that profile, replace it with your current settings or delete it.
+2. Select a profile and review the summary. To keep your current settings under a name, tick the checkbox before clicking **Use this profile**. AutoPilot checks that the station is idle and disarmed, then automatically keeps a copy of the previous operating settings, even without a name.
+3. To go back, select **Before the last switch**. Each switch replaces this copy. AutoPilot stays disarmed. Check the mode and bands before arming it again.
+
+Personal profiles and the previous settings are stored in `traffic-profiles.json` next to `settings.json`. A [settings backup](#backups-updates-and-support) includes active settings and ALC profiles. The operating profile library stays in its own file.
 
 ### Choosing who to work
 

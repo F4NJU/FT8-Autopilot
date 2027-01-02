@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Operating profiles
+
+- Choose a profile after the first setup or when the installer restarts the app. Updates keep your settings by default and still offer to show the changelog. You can reopen **Preferences → Station → Operating profiles** at any time.
+- Three presets change only the initial call limit, the transmission limit per QSO stage and the ranking. **Balanced** uses 3 and 4 with normal scoring, **Quick calls** uses 2 and 3 with strongest signals first, and **Patient DX** uses 5 and 6 with distant stations first. Limits include the first transmission.
+- Save, rename, replace or delete personal profiles. You can name your current settings before switching. AutoPilot also keeps a copy of the previous operating settings. It checks that the station is idle and disarmed and leaves it disarmed. All profiles share protection settings, ALC profiles and accounts.
+
 ### FT8 replies · Call and repeat limits
 
 - Repeat limits still apply to the same station after a dial shift in 500 Hz steps on the same band, up to 2 kHz. This check never retunes the radio.

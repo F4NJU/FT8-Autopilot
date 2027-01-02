@@ -33,13 +33,19 @@ def run_gui() -> int:
 
         if not first_setup(settings_store, settings):
             return 0
+    # Only the successful installer relaunch carries these flags. Normal
+    # shortcuts and cancelled updates leave no pending offer behind.
+    updated = f"--updated-to={__version__}" in sys.argv[1:]
+    if first_run or updated or f"--installed-to={__version__}" in sys.argv[1:]:
+        from .traffic_profiles import offer_profiles
+
+        offer_profiles(settings_store, settings, first_run=first_run)
+        settings = settings_store.load()
     level = logging.DEBUG if settings.logging_level == "debug" else logging.INFO
     configure_logging(paths, level)
     window = MainWindow(settings_store)
     window.show()
-    # Only the installer's successful relaunch carries this argument. Never
-    # leave a pending flag behind if a download or installation is cancelled.
-    if not first_run and f"--updated-to={__version__}" in sys.argv[1:]:
+    if not first_run and updated:
         window.show_changelog(offer=True)
     return application.exec()
 

@@ -54,7 +54,7 @@ function RestartParameters(Param: String): String;
 var
   SourceDir: String;
 begin
-  Result := '';
+  Result := '--installed-to={#AppVersion}';
   if not WizardSilent then
     Exit;
   { Older clients use the same silent installer from either profile folder. }

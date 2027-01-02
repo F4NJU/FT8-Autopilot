@@ -24,7 +24,7 @@ FT8 AutoPilot choisit les stations à rappeler parmi les décodages locaux de WS
 
 **À paraître · WSJT-X AP1-CQ1-R2.** Le watchdog TX mesurera le temps écoulé depuis l’activation ou sa dernière remise à zéro. La [v1.0.44](CHANGELOG.md) reste fournie avec R1.
 
-**À paraître · Réponses FT8.** Une nouvelle installation autorisera par défaut jusqu’à **3 appels initiaux**, puis **4 émissions par étape du QSO**. La mise à jour conserve les limites déjà enregistrées.
+**À paraître · [Profils de trafic](#profils-de-trafic).** Choisissez un préréglage ou retrouvez vos réglages de trafic sous un nom. Une installation neuve autorisera par défaut jusqu’à **3 appels initiaux**, puis **4 émissions par étape du QSO**. Lors d’une mise à jour, le choix par défaut conserve vos réglages.
 
 > **AutoPilot démarre désarmé.** Une fois armé, il peut enchaîner plusieurs émissions. Vous restez responsable des émissions et du respect de la réglementation. Un spot Internet seul ne déclenche jamais d’appel.
 
@@ -32,7 +32,7 @@ FT8 AutoPilot choisit les stations à rappeler parmi les décodages locaux de WS
 
 **Déjà installé ?** Terminez le QSO, désarmez puis cliquez sur **MAJ** en haut de la fenêtre. Après la mise à jour, vérifiez la station en réception à l’étape 4. Sur FTX-1, vérifiez les bandes autorisées et leur ordre dans **Préférences → Bandes**. Avant d’armer en FT8, vérifiez la consigne au poste et le niveau de départ dans **Détails radio → Profils ALC**.
 
-Pour adopter ces plafonds sur une installation existante, ouvrez **Préférences → Réponses → Appels et répétitions FT8**. Saisissez **2** pour l’appel initial et **3** par étape. Ces valeurs comptent les répétitions après la première émission.
+**Dans la prochaine version**, le choix du profil apparaîtra après l’assistant de station ou au redémarrage lancé par l’installateur. Gardez vos réglages ou choisissez **Équilibré** pour utiliser le score habituel et les plafonds de 3 et 4 émissions. Pour modifier uniquement les plafonds, saisissez **2** et **3** dans **Préférences → Réponses → Appels et répétitions FT8**. Ces champs comptent les répétitions après la première émission.
 
 1. **Installez FT8 AutoPilot** sur Windows et ouvrez-le depuis le menu Démarrer. Vérifiez l’indicatif et le port UDP proposés dans l’**Assistant de station**.
 2. **Ouvrez WSJT-X AP1**, qui démarre en mode réduit sur une installation neuve. Vérifiez l’indicatif, le locator, le poste et les périphériques audio. Activez **Quick Call** pour les réponses automatiques et appliquez les réglages du tableau ci-dessous.
@@ -52,6 +52,8 @@ Pour adopter ces plafonds sur une installation existante, ouvrez **Préférences
 Pour découvrir l’interface sans connecter le poste, lancez `FT8-AutoPilot.exe --preview-ui` ou [Apercu-AutoPilot.cmd](Apercu-AutoPilot.cmd) depuis les sources. La démonstration utilise des données simulées.
 
 ## Présentation complète
+
+**Profils de trafic à paraître.** Vous pourrez enregistrer un profil « Soir » avec vos bandes, vos horaires et vos filtres, puis retrouver ces réglages après une session de chasse DX. Les profils ALC du poste restent communs à tous les profils de trafic.
 
 **Décodages.** Survolez une ligne de **Décodages** ou cliquez dessus pour consulter le score du candidat, un motif de refus ou l’état de la sélection au moment du décodage. Une présélection ne garantit aucune émission. Pour revoir l’échange réel, ouvrez la chronologie locale dans **Bilan → Simulation**. Le bilan distingue les alertes du watchdog WSJT-X des limites propres à AutoPilot.
 
@@ -95,7 +97,7 @@ Le bandeau indique la fréquence, la bande, le mode, l’heure UTC et l’état 
 
 ## Guide complet
 
-[Station](#station-et-ap1) · [Réponses](#choix-des-correspondants) · [CQ](#cq-automatique-expérimental) · [Diagnostic](#diagnostic-et-simulation) · [Bandes](#rotation-des-bandes) · [Chasse DX](#chasse-dx-et-qsl) · [Carnets](#carnets-et-rattrapage) · [Radio](#radio-et-protections) · [Android](#pilotage-android) · [Dépannage](#dépannage)
+[Station](#station-et-ap1) · [Profils de trafic](#profils-de-trafic) · [Réponses](#choix-des-correspondants) · [CQ](#cq-automatique-expérimental) · [Diagnostic](#diagnostic-et-simulation) · [Bandes](#rotation-des-bandes) · [Chasse DX](#chasse-dx-et-qsl) · [Carnets](#carnets-et-rattrapage) · [Radio](#radio-et-protections) · [Android](#pilotage-android) · [Dépannage](#dépannage)
 
 Dans **Préférences**, utilisez **Ctrl+F** pour trouver un réglage, par exemple `SWR`, `Wavelog` ou `rotation`. Le bouton de langue se trouve dans la barre de titre.
 
@@ -122,6 +124,26 @@ Dans **Préférences → Station → Démarrage de WSJT-X**, laissez **Programme
 **Vérifier la version connectée.** Repérez le voyant vert près de la bande. Dans **Préférences → Journal et outils → Diagnostic → Ouvrir les journaux**, recherchez `[WSJTX] revision=260818-AP1-CQ1-R1` pour la v1.0.44 ou `[WSJTX] revision=260818-AP1-CQ1-R2` pour la prochaine version.
 
 **Récupération AP1.** Avant le lancement automatique, AutoPilot vérifie le chemin, reconnaît l’ancienne copie AP1 répertoriée et contrôle l’empreinte de la version fournie. Une autre compilation personnalisée reste possible. L’indicateur du bandeau confirme la révision réellement connectée. En cas d’alerte, terminez le QSO et désarmez. En RX, cliquez sur **Utiliser la version intégrée** (**AP1 intégré** sur petit écran) et confirmez. Fermez WSJT-X vous-même, relancez AutoPilot et vérifiez le voyant vert. Le bouton mémorise ce choix sans fermer l’instance active. Si la copie intégrée est absente ou modifiée, réinstallez AutoPilot.
+
+### Profils de trafic
+
+**À paraître · Préférences → Station → Profils de trafic.** Le choix apparaît une seule fois après l’assistant de première configuration ou au redémarrage lancé par l’installateur, y compris après une mise à jour. **Garder mes réglages** est le choix par défaut. La fenêtre ne revient pas au démarrage ordinaire.
+
+Les **préréglages** modifient uniquement les trois réglages du tableau. Les plafonds FT8 incluent la première émission.
+
+| Préréglage | Appels initiaux maximum | Émissions maximum par étape du QSO | Classement |
+| --- | ---: | ---: | --- |
+| Équilibré | 3 | 4 | Score habituel |
+| Appels rapides | 2 | 3 | Meilleur signal |
+| DX patient | 5 | 6 | Plus loin |
+
+Un **profil personnel** reprend aussi les délais, les critères de réponse et de doublon, les priorités et cibles DX, les réglages CQ, les fréquences et horaires de rotation, les options adaptatives et le filtre de propagation. L’indicatif, les listes d’exclusion, le poste, les protections ROS et ALC, les carnets et les clés restent inchangés.
+
+1. Terminez le QSO, désarmez et appliquez les modifications en attente. **Enregistrer le profil actuel** permet de nommer vos réglages. Vous pouvez ensuite renommer ce profil, le remplacer par vos réglages actuels ou le supprimer.
+2. Sélectionnez un profil et vérifiez le résumé. Pour conserver vos réglages actuels sous un nom, cochez la case proposée avant de cliquer sur **Utiliser ce profil**. AutoPilot vérifie que la station est disponible et désarmée, puis conserve automatiquement une copie des réglages de trafic précédents, même sans nom.
+3. Pour revenir en arrière, choisissez **Avant le dernier changement**. Cette copie est renouvelée à chaque bascule. AutoPilot reste désarmé. Vérifiez le mode et les bandes avant de réarmer vous-même.
+
+Les profils personnels et la copie précédente restent dans `traffic-profiles.json`, à côté de `settings.json`. La [sauvegarde des préférences](#sauvegarde-mises-à-jour-et-assistance) inclut les réglages actifs et les profils ALC. La bibliothèque de profils de trafic reste dans son fichier séparé.
 
 ### Choix des correspondants
 

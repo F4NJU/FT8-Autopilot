@@ -1,5 +1,22 @@
 # Essais en station · FT8 AutoPilot
 
+## À paraître · Profils de trafic
+
+### Vérifié hors antenne
+
+- [x] **Démarrage simulé.** Les tests sans interface vérifient que le choix apparaît une seule fois après l’assistant validé ou la relance par l’installateur, avant le démarrage du moteur. Une annulation de l’assistant, un aperçu et un lancement ordinaire ne le déclenchent pas. Le changelog reste proposé à la mise à jour.
+- [x] **Fenêtres en français et en anglais.** Essais sur profil temporaire avec sauvegarde sous un nom, changement de langue, annulation et retour aux réglages précédents. Une réponse tardive du moteur après un arrêt ou la fermeture de la fenêtre ne déclenche aucune bascule.
+- [x] **Fichiers locaux.** Le test simule un verrouillage de `settings.json` et vérifie que la copie précédente reste disponible. Les clés chiffrées et les réglages inconnus restent intacts.
+
+### À vérifier sur PC en réception, AutoPilot désarmé
+
+- [ ] **Première installation.** Terminer l’assistant, garder les réglages, puis relancer normalement. Vérifier que le choix n’apparaît qu’une fois et reste accessible dans **Préférences → Station → Profils de trafic**.
+- [ ] **Mise à jour.** Avec des limites personnalisées, installer la mise à jour depuis AutoPilot. Garder les réglages, ouvrir le changelog et vérifier que les limites et les profils personnels sont conservés. Fermer puis relancer normalement, sans nouvelle offre.
+- [ ] **Préréglages.** Comparer le résumé et les préférences après chaque choix. Vérifier les plafonds d’appels et d’émissions par étape, première émission comprise, et le classement. Équilibré donne 3/4 et score, Appels rapides 2/3 et signal, DX patient 5/6 et distance. Seuls ces trois champs changent.
+- [ ] **Retour arrière.** Basculer sans donner de nom puis restaurer **Avant le dernier changement**. Refaire une bascule en donnant un nom aux réglages en cours. Vérifier que ce profil nommé reste disponible après deux autres changements et un redémarrage.
+- [ ] **Gestion.** Enregistrer un profil avec des filtres, cibles DX, réglages CQ et horaires de rotation reconnaissables. Le renommer, le rappeler puis le remplacer par les réglages actuels et le supprimer. Vérifier que la suppression laisse les réglages actifs intacts.
+- [ ] **Protection.** Vérifier les profils ALC, les exclusions ROS, les paramètres du poste et des carnets après bascule. AutoPilot doit rester désarmé. Rétablir les réglages de départ avant toute reprise du trafic.
+
 ## À paraître · Réponses FT8 et répétitions
 
 ### Vérifié hors antenne

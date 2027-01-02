@@ -66,6 +66,7 @@ class BackendWorker(QObject):
     report_ready = Signal(int, object)
     replay_profile = Signal(object)
     profile_result = Signal(bool)
+    profile_ready = Signal(bool)
     restore_ready = Signal(bool)
     launch_problem = Signal(bool)
 
@@ -105,6 +106,31 @@ class BackendWorker(QObject):
             or radio.pending_tx_audio_attenuation is not None or radio._pending_dial_frequency is not None
         )
         self.restore_ready.emit(not busy)
+
+    @Slot()
+    def check_profile_ready(self) -> None:
+        """Check the worker's current state without probing CAT or changing the station."""
+        rt = self._runtime
+        busy = bool(self.mobile.active or self._phone_lease is not None)
+        # A disconnected station can be reconfigured. Once UDP resumes, wait
+        # for a real Status instead of interpreting the initial defaults as RX.
+        if self._connected and (self._recovering or rt is None or not rt.status.instance_id or not rt.status.dial_frequency):
+            busy = True
+        if rt is not None:
+            # Rebuilding the backend would discard running operations and SWR lockouts.
+            busy = busy or bool(
+                rt.control.armed or rt.control.profile_pending or rt.control.stop_requested
+                or rt.status.transmitting or rt.status.tx_enabled or rt._hamlib_tx_active
+                or rt.ptt_unconfirmed or rt.stop_wait_instance or rt._pending_watchdog_halt is not None
+                or rt._watchdog_halt_failed or rt._watchdog_resume_at is not None
+                or rt._qso_in_progress() or rt.cq.pending_slot or rt.stop_after_qso
+                or rt._band_transition_pending() or rt.pending_tx_audio_attenuation is not None
+                or rt._pending_profile_save is not None or rt._pending_alc_profile_band is not None
+                or rt._drive_trial is not None or rt._learning_skip_deadline is not None
+                or rt.manual_swr_active or rt._swr_recovery is not None or rt._hamlib_swr_fault_latched
+                or rt.antenna_safety_level == "fault" or rt._swr_excluded_bands
+            )
+        self.profile_ready.emit(not busy)
 
     @Slot()
     def snapshot_replay(self):

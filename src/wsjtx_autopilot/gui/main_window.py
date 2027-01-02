@@ -943,7 +943,7 @@ class MainWindow(
         LOGGER.info("[GUI] feedback form opened")
         self.statusBar().showMessage("Formulaire de signalement ouvert sur GitHub.", 6_000)
 
-    def _apply_settings(self, settings: UserSettings, *, restoring: bool = False) -> None:
+    def _apply_settings(self, settings: UserSettings, *, restoring: bool = False, persisted: bool = False) -> None:
         previous = self._settings
         # A normal edit must not replace a profile learned while the dialog was open.
         if not restoring:
@@ -956,7 +956,8 @@ class MainWindow(
                 report.close()
         if self._start_wait.isActive():
             self._cancel_start_wait()
-        self._store.save(settings)
+        if not persisted:
+            self._store.save(settings)
         self._settings = settings
         if restoring or changed & {"cq_mode", "cq_free_audio"}:
             self.cq_panel.load(settings)

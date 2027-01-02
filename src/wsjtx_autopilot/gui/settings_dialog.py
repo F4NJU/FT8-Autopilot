@@ -179,6 +179,7 @@ class SettingsDialog(QDialog, SettingsTabsMixin):
         self.buttons.setStandardButtons(QDialogButtonBox.StandardButton.Cancel)
         self.buttons.button(QDialogButtonBox.StandardButton.Cancel).setText("Fermer")
         self.setup_button.setEnabled(False)
+        self.traffic_profiles_button.setEnabled(False)
         self.export_button.setEnabled(False)
         self.backup_button.setEnabled(False)
         self.restore_button.setEnabled(False)

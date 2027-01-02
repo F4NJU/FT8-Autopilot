@@ -150,13 +150,31 @@ class SettingsTabsMixin:
             self.udp_port.setValue(dialog.port.value())
             self.manage_wsjtx.setChecked(dialog.launch.isChecked())
 
+    def _traffic_profiles(self):
+        from .traffic_profiles import open_profiles
+
+        main = self.parent()
+        if not getattr(main, "_worker", None) or main._preview:
+            return
+        if self._values() != self._initial:
+            Prompt.warning(self, "Profils de trafic", "Applique d’abord les changements de préférences.")
+            return
+        if open_profiles(self, main._store, main._settings, main=main):
+            self.reject()
+
     def _station_tab(self) -> SettingsPage:
         s = self._settings
         page = SettingsPage("Station", "Station et WSJT-X")
         form = page.group("Ma station", "callsign indicatif UDP adresse réseau IP")
         self.setup_button = QPushButton("Assistant de station")
         self.setup_button.clicked.connect(self._setup_station)
-        form.addRow(self.setup_button)
+        self.traffic_profiles_button = QPushButton("Profils de trafic")
+        self.traffic_profiles_button.setEnabled(hasattr(self.parent(), "_worker"))
+        self.traffic_profiles_button.clicked.connect(self._traffic_profiles)
+        station_actions = QHBoxLayout()
+        station_actions.addWidget(self.setup_button)
+        station_actions.addWidget(self.traffic_profiles_button)
+        form.addRow(station_actions)
         self.callsign = QLineEdit(s.local_callsign)
         self.bind_address = QLineEdit(s.bind_address)
         self.udp_port = _number(s.udp_port, 0 if s.udp_port == 0 else 1, 65535)

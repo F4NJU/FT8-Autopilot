@@ -2,6 +2,12 @@
 
 ## À paraître
 
+### Profils de trafic
+
+- Choisissez un profil après la première configuration ou à la relance par l’installateur. Après une mise à jour, les réglages actuels restent le choix par défaut et la consultation du changelog reste proposée. Au quotidien, retrouvez les profils dans **Préférences → Station → Profils de trafic**.
+- Trois préréglages changent uniquement le nombre maximal d’appels initiaux, le nombre maximal d’émissions par étape et le classement. **Équilibré** propose 3 et 4 avec le score habituel, **Appels rapides** 2 et 3 selon le signal, **DX patient** 5 et 6 selon la distance. Ces plafonds incluent la première émission.
+- Enregistrez, renommez, remplacez ou supprimez vos profils personnels. Avant de changer de profil, vous pouvez nommer les réglages en cours. AutoPilot conserve aussi une copie des réglages de trafic précédents. Il vérifie que la station est disponible et désarmée, puis reste désarmé. Les protections, les profils ALC et les comptes restent communs à tous les profils.
+
 ### Réponses FT8 · Limites d’appel et de répétition
 
 - Le compteur reste actif pour le même correspondant malgré les décalages de cadran par pas de 500 Hz sur la même bande, jusqu’à 2 kHz. AutoPilot ne corrige pas la fréquence.

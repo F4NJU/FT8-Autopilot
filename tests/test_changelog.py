@@ -1,7 +1,9 @@
 """Offline update handoff and release notes. No installer or radio is started."""
 
+import logging
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 import pytest
@@ -59,31 +61,88 @@ def test_installer_handoff_only_after_confirmation(monkeypatch, confirm):
         timer.singleShot.assert_not_called()
 
 
-@pytest.mark.parametrize("args,first_run,offer", [
-    ([f"--updated-to={__version__}"], False, True),
-    ([], False, False),
-    (["--updated-to=0.0.1"], False, False),
-    ([f"--updated-to={__version__}"], True, False),
-    (["--preview-ui", f"--updated-to={__version__}"], False, False),
+def test_installer_marks_only_its_relaunch_and_preserves_legacy_updates():
+    script = (Path(__file__).parents[1] / "packaging/FT8-AutoPilot.iss").read_text(encoding="utf-8")
+    icons, run = script.split("[Icons]")[1].split("[Run]")
+    assert "Parameters:" not in icons
+    assert 'Parameters: "{code:RestartParameters}"' in run
+    assert run.index("--installed-to={#AppVersion}") < run.index("if not WizardSilent")
+    assert "{param:FT8UPDATE|0}" in run
+    assert r"{localappdata}\FT8-AutoPilot\updates" in run
+    assert r"{localappdata}\WSJTX-AutoPilot\updates" in run
+    assert "--updated-to={#AppVersion}" in run
+
+
+@pytest.mark.parametrize("args,first_run,profiles,notes", [
+    ([f"--updated-to={__version__}"], False, True, True),
+    ([f"--installed-to={__version__}"], False, True, False),
+    ([f"--installed-to={__version__}", f"--updated-to={__version__}"], False, True, True),
+    ([], False, False, False),
+    (["--updated-to=0.0.1"], False, False, False),
+    (["--installed-to=0.0.1"], False, False, False),
+    ([f"--updated-to={__version__}"], True, True, False),
+    ([f"--installed-to={__version__}"], True, True, False),
+    ([], True, True, False),
+    (["--preview-ui", f"--updated-to={__version__}"], False, False, False),
+    (["--preview-settings", f"--installed-to={__version__}"], True, False, False),
 ])
-def test_only_installer_relaunch_offers_notes(tmp_path, monkeypatch, args, first_run, offer):
+def test_startup_offers(tmp_path, monkeypatch, args, first_run, profiles, notes):
     monkeypatch.setenv("APPDATA", str(tmp_path))
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
     monkeypatch.setattr(sys, "argv", ["FT8-AutoPilot.exe", *args])
     if not first_run:
         app.AppPaths.from_environment().ensure_directories().settings_path.write_text("{}", encoding="utf-8")
+
+    def choose(store, settings, *, first_run):
+        window.assert_not_called()
+        configure.assert_not_called()
+        # Emulate an offer saving a different settings instance.
+        store.path.write_text('{"logging_level":"debug"}', encoding="utf-8")
+
+    offer = Mock(side_effect=choose)
+    monkeypatch.setitem(sys.modules, "wsjtx_autopilot.gui.traffic_profiles", SimpleNamespace(offer_profiles=offer))
     with (
         patch.object(app, "QApplication") as qt,
         patch.object(app, "MainWindow") as window,
-        patch.object(app, "configure_logging"),
-        patch("wsjtx_autopilot.gui.first_run.first_setup", return_value=True),
+        patch.object(app, "SettingsDialog"),
+        patch.object(app, "configure_logging") as configure,
+        patch("wsjtx_autopilot.gui.first_run.first_setup", return_value=True) as setup,
     ):
         qt.instance.return_value.exec.return_value = 0
         assert app.run_gui() == 0
-        if offer:
+        if profiles:
+            offer.assert_called_once()
+            assert offer.call_args.kwargs == {"first_run": first_run}
+            assert offer.call_args.args[0] is window.call_args.args[0]
+            if first_run:
+                setup.assert_called_once_with(*offer.call_args.args)
+            assert configure.call_args.args[1] == logging.DEBUG
+        else:
+            offer.assert_not_called()
+            setup.assert_not_called()
+        if notes:
             window.return_value.show_changelog.assert_called_once_with(offer=True)
         else:
             window.return_value.show_changelog.assert_not_called()
+
+
+def test_cancelled_first_setup_stops_before_offers_and_backend(tmp_path, monkeypatch):
+    monkeypatch.setenv("APPDATA", str(tmp_path))
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    monkeypatch.setattr(sys, "argv", ["FT8-AutoPilot.exe", f"--installed-to={__version__}"])
+    profiles = Mock()
+    monkeypatch.setitem(sys.modules, "wsjtx_autopilot.gui.traffic_profiles", profiles)
+    with (
+        patch.object(app, "QApplication"),
+        patch.object(app, "MainWindow") as window,
+        patch.object(app, "configure_logging") as configure,
+        patch("wsjtx_autopilot.gui.first_run.first_setup", return_value=False) as setup,
+    ):
+        assert app.run_gui() == 0
+        setup.assert_called_once()
+        profiles.offer_profiles.assert_not_called()
+        configure.assert_not_called()
+        window.assert_not_called()
 
 
 def test_notes_open_in_place_switch_language_and_reopen_from_about(tmp_path, monkeypatch):
