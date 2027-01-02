@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 
 from wsjtx_autopilot.control.dry_run import DryRunControl
+from wsjtx_autopilot.control.wsjtx_udp import WsjtxUdpControl
 from wsjtx_autopilot.engine.adaptive import AttemptOutcome
 from wsjtx_autopilot.engine.models import MessageKind
 from wsjtx_autopilot.engine.parser import parse_ft8_message, tx_tokens
@@ -34,7 +35,7 @@ class WatchdogDial:
 
 
 class WatchdogMixin:
-    def _repeat_limit_reached(self, now: datetime, *, tx_started: bool = False) -> bool:
+    def _repeat_limit_reached(self, now: datetime, *, tx_status: bool = False) -> bool:
         """Count observed FT8 transmissions, never commands or repeated Status packets."""
         session = self.engine.state.session
         status = self.status
@@ -45,7 +46,7 @@ class WatchdogMixin:
             return False
         calling = session.state is QsoState.CALLING_STATION and not session.incoming
         limit = self.config.max_call_repeats if calling else self.config.max_exchange_repeats
-        if limit < 0 or (status.transmitting and not tx_started):
+        if limit < 0 or (status.transmitting and not tx_status):
             return False
         # AP1 can clear the outgoing text during RX. Only a positive TX
         # report with both callsigns can start a budget.
@@ -57,20 +58,23 @@ class WatchdogMixin:
                 return False
             phase = ("CALL/" if calling else "QSO/") + message.kind.name
         stamp = now.timestamp()
+        # Check the previous slot first. If a slow poll missed the last
+        # 500 ms of RX, the next matching TX must not grant a fresh slot.
+        if (session.tx_count > limit and phase == session.tx_phase and session.tx_slot is not None
+                and (stamp >= session.tx_slot + 29.5 or (status.transmitting and stamp >= session.tx_slot + 15))):
+            return True
         if status.transmitting:
+            # AP1 may supply the message only on a later Status in this TX.
+            if session.tx_slot is not None and stamp < session.tx_slot + 15:
+                return False
             slot = int((stamp + 1) // 15) * 15
-            if slot != session.tx_slot:
-                session.tx_count = session.tx_count + 1 if phase == session.tx_phase else 1
-                session.tx_slot, session.tx_phase = slot, phase
-                LOGGER.info("[WATCHDOG] remote=%s phase=%s tx=%d repeats_allowed=%d",
-                            session.remote_callsign, phase, session.tx_count, limit)
-            return False
-        if not session.tx_count or phase != session.tx_phase or session.tx_slot is None:
-            return False
-        # Give the peer the following RX slot. A new stage resets the budget.
-        return session.tx_count > limit and stamp >= session.tx_slot + 29.5
+            session.tx_count = session.tx_count + 1 if phase == session.tx_phase else 1
+            session.tx_slot, session.tx_phase = slot, phase
+            LOGGER.info("[WATCHDOG] remote=%s phase=%s tx=%d repeats_allowed=%d",
+                        session.remote_callsign, phase, session.tx_count, limit)
+        return False
 
-    def _maintain_qso_lifecycle(self, now: datetime, *, tx_started: bool = False) -> None:
+    def _maintain_qso_lifecycle(self, now: datetime, *, tx_status: bool = False) -> None:
         session = self.engine.state.session
         if session.state is QsoState.IDLE or session.last_activity is None:
             return
@@ -93,7 +97,7 @@ class WatchdogMixin:
 
         if session.state is QsoState.DIRECT_REPLY_SENT:
             return
-        repeats = self._repeat_limit_reached(now, tx_started=tx_started)
+        repeats = self._repeat_limit_reached(now, tx_status=tx_status)
         if repeats or session.no_progress_periods >= self.config.max_no_progress_periods:
             if self._watchdog_halt_failed:
                 return
@@ -121,6 +125,14 @@ class WatchdogMixin:
                     remote,
                 )
                 return
+            if (repeats and isinstance(self.control, WsjtxUdpControl)
+                    and (self.status.tx_enabled or self.status.transmitting)):
+                # PTT OFF alone does not confirm that WSJT-X cancelled its next TX.
+                self._pending_watchdog_halt = PendingWatchdogHalt(
+                    self.status.instance_id, remote, now + _WATCHDOG_HALT_CONFIRM_TIMEOUT,
+                    disarm_reason="halt_tx_unconfirmed_repeat_limit", context="REPEAT-LIMIT",
+                )
+                self.control.request_rx_status(self.status.instance_id)
             self.last_qso_notice = (f"{label} : {remote}" if repeats
                                     else f"QSO abandoned - no progress ({remote}, {stage})")
             if self.engine.abort_qso(

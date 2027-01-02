@@ -208,6 +208,12 @@ class AutopilotRuntime(
         self.control = control or DryRunControl()
         if isinstance(self.control, WsjtxUdpControl):
             self.control.primary_only = config.autocq_enabled
+            LOGGER.info(
+                "[REPEAT-LIMIT] FT8 call_total=%s stage_total=%s cooldown_seconds=%g",
+                config.max_call_repeats + 1 if config.max_call_repeats >= 0 else "unlimited",
+                config.max_exchange_repeats + 1 if config.max_exchange_repeats >= 0 else "unlimited",
+                config.stalled_qso_cooldown_seconds,
+            )
         self.status = WsjtxStatus()
         self.station_locator_cache = StationLocatorCache()
         self._last_reported_band: str | None = None
@@ -783,7 +789,6 @@ class AutopilotRuntime(
             self._pending_profile_save = None
         if isinstance(packet, DecodePacket):
             self.decode_feedback = ("Sélection en pause", "")
-        tx_started = False
         self.control.poll()
         if isinstance(self.control, WsjtxUdpControl) and self.control.stop_requested:
             self.operator_stop("kill_switch_file", "AutopilotRuntime.handle")
@@ -836,13 +841,15 @@ class AutopilotRuntime(
                     ))):
                 # Ignore unrelated state without suspending any confirmation timers.
                 packet = None
-        final = self.finalization.state
-        if (isinstance(packet, StatusPacket) and final and final.instance_id
-                and (packet.header.instance_id != final.instance_id
-                     or (isinstance(self.control, WsjtxUdpControl)
-                         and (endpoint is None or not self.control.accepts_endpoint(final.instance_id, endpoint))))):
-            # Only the original WSJT-X session can confirm the TX -> RX edge.
-            packet = None  # Keep the safety deadline running.
+        if isinstance(packet, StatusPacket):
+            # Only the original WSJT-X session can count a TX or confirm the RX edge.
+            guard = self._pending_watchdog_halt or self.finalization.state
+            instance = guard.instance_id if guard else self.engine.state.session.instance_id
+            if ((guard and instance and packet.header.instance_id != instance)
+                    or (instance and packet.header.instance_id == instance
+                        and isinstance(self.control, WsjtxUdpControl)
+                        and (endpoint is None or not self.control.accepts_endpoint(instance, endpoint)))):
+                packet = None  # Keep the safety deadline running.
         if packet is not None:
             self.control.observe(packet, endpoint)
         handled_action: IntendedAction | None = None
@@ -998,7 +1005,6 @@ class AutopilotRuntime(
                 else:
                     self.engine.state.confirm_reply(now)
                 LOGGER.info("[ENGINE] QSO active remote=%s", self.engine.state.session.remote_callsign)
-            tx_started = packet.transmitting and not was_transmitting
         elif isinstance(packet, DecodePacket):
             live_context = self._decode_matches_status(packet, endpoint)
             if not live_context:
@@ -1073,7 +1079,7 @@ class AutopilotRuntime(
             self.config.direct_reply_confirmation_timeout_seconds,
         ):
             self.note_adaptive_failure(remote_before_expiry, AttemptOutcome.NO_RESPONSE, now)
-        self._maintain_qso_lifecycle(now, tx_started=tx_started)
+        self._maintain_qso_lifecycle(now, tx_status=isinstance(packet, StatusPacket) and packet.transmitting)
         if not self.manual_swr_active:
             self._poll_hamlib_meters(now)
         self._run_swr_recovery(now)
@@ -1090,8 +1096,10 @@ class AutopilotRuntime(
         if self._finish_requested_stop():
             self._expire_tx_audio_attenuation_request(now)
             return None
+        if self._pending_watchdog_halt:
+            return None
         if self._watchdog_resume_at is not None:
-            if self._pending_watchdog_halt or now < self._watchdog_resume_at:
+            if now < self._watchdog_resume_at:
                 return None
             self._watchdog_resume_at = None
         if self.cq.pending_slot:

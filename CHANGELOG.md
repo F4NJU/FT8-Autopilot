@@ -2,6 +2,12 @@
 
 ## À paraître
 
+### Réponses FT8 · Limites d’appel et de répétition
+
+- Sur une nouvelle installation, AutoPilot autorise par défaut jusqu’à **3 appels initiaux** et **4 émissions par étape du QSO**. Dans **Préférences → Réponses**, cela correspond à 2 et 3 répétitions après la première émission. La mise à jour conserve les réglages enregistrés, y compris **Sans limite**.
+- Un seul TX compte par créneau FT8. Quand l’échange progresse, le décompte repart à zéro pour la nouvelle étape. Les répétitions du 73 et le watchdog de WSJT-X restent indépendants.
+- À la limite, AutoPilot écoute jusqu’à environ 0,5 s avant la fin du créneau RX. Sans progression, il demande l’arrêt et attend la confirmation RX avant de sélectionner une autre station. En cas de retard, il demande l’arrêt dès qu’il constate le dépassement. La pause pour le même indicatif reste réglable (300 s par défaut).
+
 ### WSJT-X AP1-CQ1-R2 · Watchdog TX
 
 - Le watchdog mesure la durée écoulée avec une horloge monotone (`std::chrono::steady_clock`). Le compteur démarre avec **Enable Tx** et repart de zéro à chaque réinitialisation, notamment quand le message émis change. Les intervalles en réception comptent tant qu’**Enable Tx** reste actif.

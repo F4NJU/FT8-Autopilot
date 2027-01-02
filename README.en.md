@@ -24,11 +24,15 @@ FT8 AutoPilot selects stations to reply to from local WSJT-X decodes and follows
 
 **Coming soon · WSJT-X AP1-CQ1-R2.** The TX watchdog will measure time elapsed since activation or the latest reset. [Version 1.0.44](CHANGELOG.en.md) still ships with R1.
 
+**Coming soon · FT8 replies.** New installations will default to **3 initial calls** at most, then **4 transmissions per QSO stage**. Updates preserve saved limits.
+
 > **AutoPilot starts disarmed.** Once armed, it can initiate multiple transmissions in succession. You remain responsible for your transmissions and for complying with local regulations. An online spot alone never triggers a call.
 
 ## Quick start
 
 **Already installed?** Finish the QSO, disarm and click **Update** at the top of the window. After updating, check the station in receive mode as described in step 4. On the FTX-1, review the allowed bands and their order under **Preferences → Bands**. Before arming in FT8, check the power setting on the radio and the starting level under **Radio details → ALC profiles**.
+
+To use these limits on an existing installation, open **Preferences → Replies → FT8 calls and repeats**. Enter **2** for the initial call and **3** per stage. These settings count repeats after the first transmission.
 
 1. **Install FT8 AutoPilot** on Windows and open it from the Start menu. Check the callsign and UDP port suggested in **Station setup**.
 2. **Open WSJT-X AP1**, which starts minimized on a fresh installation. Check your callsign, grid locator, radio and audio devices. Enable **Quick Call** for automatic replies and apply the settings in the table below.
@@ -67,7 +71,7 @@ The Android dashboard shows RX/TX, band, AP1, the current QSO, recent decodes an
 
 | Feature | What it does |
 | --- | --- |
-| **Replies** | Ranks stations, applies exclusions and follows the QSO. Click QRZ to open the current station’s profile. |
+| **Replies** | Ranks stations, applies exclusions and follows the QSO. In FT8, each advance in the exchange starts a fresh count for the next stage. Click QRZ to open the current station’s profile. |
 | **CQ** | Select CQ, alternate or MIX mode. Monitor confirmed transmissions, waits and available audio ranges. |
 | **DX Hunt** | Gives priority to FT8 targets decoded locally. A spot from PSK Reporter or HamQTH can direct the radio to another band once the current QSO ends. The watchlist also accepts grid squares. |
 | **FT8 starting band** | Sets up a frequency change for the next time you arm AutoPilot. You can choose a band independently of the rotation list. |
@@ -141,8 +145,18 @@ Distance uses your own grid and the grid in the decoded message. Unknown distanc
 
 **Preferences → Replies → FT8 calls and repeats**
 
-- Set repeats **after** the first transmission separately for the initial call and for each QSO stage. For example, 3 allows up to 4 transmissions. 0 allows just one. Both limits are off by default. Existing safeguards still apply.
-- AutoPilot counts TX starts reported by WSJT-X for this station. Progress resets the counter. At the limit, AutoPilot waits for a reply until near the end of the RX slot, then requests a stop before the next transmission. Final 73 retries after a repeated RRR or RR73 and cycles without progress retain their own limits.
+**Coming soon.** The fields count repeats **after the first transmission**. The new defaults apply only to new installations. Updates preserve your settings, including **No limit**.
+
+| Setting | Repeats | Maximum including the first transmission |
+| --- | --- | --- |
+| **Initial call repeats** | 2 | 3 calls to the same station without a reply |
+| **Repeats per QSO stage** | 3 | 4 transmissions at each stage of the exchange |
+
+With **0**, only one transmission is allowed. **No limit** removes the cap for that field. Other safeguards remain active.
+
+- **Counting.** AutoPilot counts one transmission per FT8 slot when WSJT-X reports an actual TX for that station. Multiple status reports for the same frame count once. Turning on **Enable Tx** alone does not count. Each advance in the exchange starts a fresh count. A reply to the third call still allows four transmissions at the next stage.
+- **Last opportunity to reply.** At the limit, AutoPilot listens until about 0.5 s before the end of the RX slot. If the exchange has not progressed, it requests a stop before the next transmission. If processing runs late, it requests a stop as soon as it detects the missed deadline. Selection waits for confirmed RX with TX disabled.
+- **Pause for this callsign.** After a stop at the limit, `stalled_qso_cooldown_seconds` controls how long to wait before calling that station again (default 300 s or 5 minutes). AutoPilot can select another station as soon as RX is confirmed. Final 73 retries after a repeated RRR or RR73, cycles without progress and the WSJT-X TX watchdog keep their own rules.
 - **Finishing a QSO.** Contacts logged by WSJT-X stay in the history. To close the current exchange, the log entry must match the station, band, mode and timing of that exchange. Audio offsets are accepted. AutoPilot retries a final 73 only within the retry window, while WSJT-X is receiving with TX disabled and no other station selected. If WSJT-X has yet to confirm a return to RX after the final transmission when the safety timeout expires, AutoPilot requests a halt and disarms.
 - **Maximum queued call age** keeps direct callers for 1 to 600 s from the latest decode (default 30 s). Choose 120 s for two minutes. After 15 s AutoPilot needs a fresh decode before replying.
 

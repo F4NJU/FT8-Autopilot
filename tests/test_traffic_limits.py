@@ -138,6 +138,108 @@ def test_failed_halt_does_not_release_next_call(monkeypatch):
     assert not app.control.armed and app.engine.state.session.remote_callsign == "S51DD"
 
 
+def test_fresh_profile_limits_and_explicit_unlimited_roundtrip(tmp_path):
+    store = SettingsStore(tmp_path / "settings.json")
+    prefs = store.load()
+    cfg = prefs.to_app_config(tmp_path / "test.sqlite")
+    assert (cfg.max_call_repeats, cfg.max_exchange_repeats) == (2, 3)
+    prefs.max_call_repeats, prefs.max_exchange_repeats = -1, 0
+    store.save(prefs)
+    saved = store.load()
+    assert (saved.max_call_repeats, saved.max_exchange_repeats) == (-1, 0)
+
+
+@pytest.mark.parametrize("cooldown", [300, 60])
+def test_three_unanswered_calls_stop_and_only_the_peer_cools_down(cooldown):
+    app, wire = exchange(calls=2, stages=3)
+    app.engine.config = app.config = replace(app.config, stalled_qso_cooldown_seconds=cooldown)
+    app.handle(status("S51DD", True), at(0.1), ENDPOINT)
+    assert app.engine.state.session.tx_count == 0
+    for offset in (0, 30, 60):
+        transmit(app, offset, "JN18")
+        app.handle(None, at(offset + 29.4))
+        assert 8 not in commands(wire)
+    app.handle(None, at(89.5))
+    assert commands(wire).count(8) == 1
+    assert app._pending_watchdog_halt is not None
+    assert app.engine.cooldown_for("S51DD", at(89.4 + cooldown)) is not None
+    assert app.engine.cooldown_for("S51DD", at(89.5 + cooldown)) is None
+    assert app.engine.cooldown_for("ON4ABC", at(90)) is None
+    app.handle(status("S51DD"), at(89.6), ("127.0.0.1", 9999))
+    assert app._pending_watchdog_halt is not None
+    app.handle(status("S51DD", True), at(89.7), ENDPOINT)
+    assert app._pending_watchdog_halt is not None
+    app.handle(replace(decode("CQ ON4ABC JO20", -5, 930), decode_time=at(75).time()), at(89.75), ENDPOINT)
+    assert commands(wire).count(4) == 1
+    app.handle(status("S51DD"), at(89.8), ENDPOINT)
+    assert app._pending_watchdog_halt is None and app.control.armed
+    assert app.engine.state.session.state == QsoState.IDLE
+    app.handle(replace(decode("CQ S51DD JN76", 2, 850), decode_time=at(90).time()), at(102), ENDPOINT)
+    app.handle(replace(decode("CQ ON4ABC JO20", -5, 930), decode_time=at(90).time()), at(102.1), ENDPOINT)
+    app.handle(None, at(104))
+    assert commands(wire).count(4) == 2
+    assert app.engine.state.session.remote_callsign == "ON4ABC"
+
+
+def test_third_call_answer_then_four_reports_even_if_snr_changes():
+    app, wire = exchange(calls=2, stages=3)
+    for offset in (0, 30, 60):
+        transmit(app, offset, "JN18")
+    report = replace(decode("F4NJU S51DD -08", -8, 850), decode_time=at(75).time())
+    app.handle(report, at(89.45), ENDPOINT)
+    app.handle(None, at(89.7))
+    assert app.engine.state.session.state == QsoState.QSO_ACTIVE
+    for index, value in enumerate(("R-14", "R-16", "R-16", "R-15")):
+        offset = 90 + index * 30
+        transmit(app, offset, value)
+        app.handle(replace(report, decode_time=at(offset + 15).time()), at(offset + 27), ENDPOINT)
+        assert app.engine.state.session.tx_count == index + 1
+        assert 8 not in commands(wire)
+    app.handle(None, at(209.6))
+    assert commands(wire).count(8) == 1 and app.control.armed
+
+
+def test_last_allowed_report_can_still_progress_to_final():
+    app, wire = exchange(calls=2, stages=3)
+    transmit(app, 0, "JN18")
+    app.handle(replace(decode("F4NJU S51DD -08", -8, 850), decode_time=at(15).time()), at(28), ENDPOINT)
+    for offset in (30, 60, 90, 120):
+        transmit(app, offset, "R-09")
+    app.handle(replace(decode("F4NJU S51DD RR73", -8, 850), decode_time=at(135).time()), at(149.4), ENDPOINT)
+    app.handle(None, at(149.6))
+    assert 8 not in commands(wire)
+    assert app.engine.state.session.state == QsoState.WAITING_FINAL_TX
+
+
+def test_late_status_cannot_extend_limit_and_missing_confirmation_disarms():
+    app, wire = exchange(calls=2, stages=3)
+    for offset in (0, 30, 60):
+        transmit(app, offset, "JN18")
+    late = replace(status("S51DD", True), transmitting=True, tx_message="S51DD F4NJU JN18")
+    app.handle(late, at(90.1), ENDPOINT)
+    assert commands(wire).count(8) == 1 and app._pending_watchdog_halt is not None
+    app.handle(late, at(90.3), ENDPOINT)
+    assert commands(wire).count(4) == 1
+    app.handle(None, at(92.2))
+    assert not app.control.armed
+
+
+def test_late_tx_text_counts_once_and_timer_does_not_invent_transmissions():
+    app, wire = exchange(calls=1)
+    tx = replace(status("S51DD", True), transmitting=True)
+    app.handle(tx, at(0.1), ENDPOINT)
+    assert app.engine.state.session.tx_count == 0
+    tx = replace(tx, tx_message="S51DD F4NJU JN18")
+    app.handle(tx, at(0.3), ENDPOINT)
+    app.handle(tx, at(14.1), ENDPOINT)
+    app.handle(None, at(30.1))
+    assert app.engine.state.session.tx_count == 1
+    app.handle(tx, at(30.3), ENDPOINT)
+    app.handle(replace(tx, transmitting=False), at(43), ENDPOINT)
+    app.handle(None, at(59.6))
+    assert commands(wire).count(8) == 1
+
+
 def test_long_queue_never_replies_to_a_stale_decode(tmp_path):
     cfg = UserSettings(pending_direct_ttl_seconds=120).to_app_config(tmp_path / "test.sqlite")
     engine = DecisionEngine(replace(cfg, local_callsign="F4NJU", autocall_enabled=True))

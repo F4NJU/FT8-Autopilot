@@ -1,5 +1,19 @@
 # Essais en station · FT8 AutoPilot
 
+## À paraître · Réponses FT8 et répétitions
+
+### Vérifié hors antenne
+
+- [x] **Réglages.** Le profil neuf utilise 2 et 3 répétitions. Un profil enregistré avec « Sans limite » ou 0 conserve son choix.
+- [x] **Décompte.** L’activation seule ne compte pas. Une trame signalée plusieurs fois, même avec un texte tardif, compte une fois. Sans réponse, la demande d’arrêt suit le troisième appel.
+- [x] **Progression.** Une réponse au troisième appel permet ensuite quatre reports à la même étape. La variation du rapport signal/bruit ne remet pas le compteur à zéro. Un RR73 reçu à la dernière écoute permet de passer au 73.
+- [x] **Dernier créneau RX.** La demande d’arrêt intervient à 0,5 s de la fin de l’écoute. Si ce contrôle est manqué, le premier statut du TX suivant déclenche la demande d’arrêt. Une confirmation RX provenant d’une autre adresse est écartée. Sans confirmation sous 2 s, AutoPilot se désarme.
+- [x] **Pause.** Après confirmation RX, le simulateur choisit un autre correspondant et respecte la pause du premier indicatif. Délais vérifiés de 300 et 60 secondes.
+
+### À vérifier en station
+
+- [ ] Pendant le trafic normal sous surveillance, si la limite est atteinte, comparer les trames de `ALL.TXT` aux étapes et à la demande d’arrêt du journal AutoPilot. Vérifier le retour en réception avant tout nouvel appel. Ne pas provoquer d’émissions supplémentaires pour atteindre une limite et garder les protections actives.
+
 ## À paraître · WSJT-X AP1-CQ1-R2
 
 ### Vérifié hors antenne

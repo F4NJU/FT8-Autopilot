@@ -415,9 +415,10 @@ class SettingsStore:
 
     @staticmethod
     def _fresh_install_defaults() -> UserSettings:
-        """Use the bundled AP1 automatically for a brand-new installation only."""
+        """Set up new stations without overriding saved repeat limits or AP1 choices."""
 
-        settings = UserSettings()
+        # These fields count retries after the first transmission.
+        settings = UserSettings(max_call_repeats=2, max_exchange_repeats=3)
         try:
             from wsjtx_autopilot.wsjtx_process import bundled_wsjtx_executable
 

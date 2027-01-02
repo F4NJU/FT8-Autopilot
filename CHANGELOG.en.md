@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### FT8 replies · Call and repeat limits
+
+- New installations default to **3 initial calls** at most and **4 transmissions per QSO stage**. In **Preferences → Replies**, these limits correspond to 2 and 3 repeats after the first transmission. Updates preserve saved settings, including **No limit**.
+- Each FT8 slot counts at most once. Progress starts a new count for the next stage. Final 73 retries and the WSJT-X watchdog remain independent.
+- At the limit, AutoPilot listens until about 0.5 s before the end of the RX slot. Without progress, it requests a stop and waits for confirmed RX before selecting another station. If processing runs late, it requests a stop as soon as it detects the missed deadline. The pause for that callsign remains configurable (default 300 s).
+
 ### WSJT-X AP1-CQ1-R2 · TX watchdog
 
 - The watchdog measures elapsed time using a monotonic clock (`std::chrono::steady_clock`). Timing starts with **Enable Tx** and restarts on each reset, including when the transmitted message changes. Receive intervals count while **Enable Tx** stays on.

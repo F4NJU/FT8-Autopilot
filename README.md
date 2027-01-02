@@ -24,11 +24,15 @@ FT8 AutoPilot choisit les stations à rappeler parmi les décodages locaux de WS
 
 **À paraître · WSJT-X AP1-CQ1-R2.** Le watchdog TX mesurera le temps écoulé depuis l’activation ou sa dernière remise à zéro. La [v1.0.44](CHANGELOG.md) reste fournie avec R1.
 
+**À paraître · Réponses FT8.** Une nouvelle installation autorisera par défaut jusqu’à **3 appels initiaux**, puis **4 émissions par étape du QSO**. La mise à jour conserve les limites déjà enregistrées.
+
 > **AutoPilot démarre désarmé.** Une fois armé, il peut enchaîner plusieurs émissions. Vous restez responsable des émissions et du respect de la réglementation. Un spot Internet seul ne déclenche jamais d’appel.
 
 ## Guide rapide
 
 **Déjà installé ?** Terminez le QSO, désarmez puis cliquez sur **MAJ** en haut de la fenêtre. Après la mise à jour, vérifiez la station en réception à l’étape 4. Sur FTX-1, vérifiez les bandes autorisées et leur ordre dans **Préférences → Bandes**. Avant d’armer en FT8, vérifiez la consigne au poste et le niveau de départ dans **Détails radio → Profils ALC**.
+
+Pour adopter ces plafonds sur une installation existante, ouvrez **Préférences → Réponses → Appels et répétitions FT8**. Saisissez **2** pour l’appel initial et **3** par étape. Ces valeurs comptent les répétitions après la première émission.
 
 1. **Installez FT8 AutoPilot** sur Windows et ouvrez-le depuis le menu Démarrer. Vérifiez l’indicatif et le port UDP proposés dans l’**Assistant de station**.
 2. **Ouvrez WSJT-X AP1**, qui démarre en mode réduit sur une installation neuve. Vérifiez l’indicatif, le locator, le poste et les périphériques audio. Activez **Quick Call** pour les réponses automatiques et appliquez les réglages du tableau ci-dessous.
@@ -67,7 +71,7 @@ Le tableau de bord Android affiche l’état RX/TX, la bande, AP1, le QSO, les d
 
 | Fonction | Comportement |
 | --- | --- |
-| **Réponses** | Classe les stations, applique les exclusions et suit le QSO. Le bouton QRZ ouvre la fiche du correspondant sur demande. |
+| **Réponses** | Classe les stations, applique les exclusions et suit le QSO. En FT8, chaque progression de l’échange ouvre un nouveau décompte pour l’étape suivante. Le bouton QRZ ouvre la fiche du correspondant sur demande. |
 | **CQ** | Choisissez le CQ pur, l’alternance ou MIX. Suivez les émissions confirmées, les attentes et les plages audio disponibles. |
 | **Chasse DX** | Donne la priorité aux cibles FT8 décodées localement. Un signalement de PSK Reporter ou de HamQTH peut orienter l’écoute vers une autre bande après le QSO. La liste personnelle accepte aussi les carrés Maidenhead. |
 | **Départ FT8** | Prépare un changement de fréquence à l’armement. Le choix reste indépendant des bandes de rotation. |
@@ -141,8 +145,18 @@ La distance utilise le locator de votre station et celui du message décodé. Sa
 
 **Préférences → Réponses → Appels et répétitions FT8**
 
-- Réglez les répétitions **après** la première émission, séparément pour l’appel initial et pour chaque étape du QSO. Par exemple, 3 autorise jusqu’à 4 émissions. 0 autorise une seule émission. Les deux limites sont désactivées par défaut. Les protections habituelles restent actives.
-- AutoPilot compte les passages en TX signalés par WSJT-X pour ce correspondant. Si l’échange progresse, le compteur repart à zéro. À la limite, AutoPilot attend la réponse jusqu’à environ 0,5 s de la fin du créneau RX puis demande l’arrêt avant la prochaine émission. Les **répétitions du 73** après un nouveau RRR ou RR73 et les **cycles sans progression** gardent leurs propres limites.
+**À paraître.** Les champs comptent les répétitions **après la première émission**. Les nouveaux réglages par défaut concernent uniquement les nouvelles installations. Une mise à jour conserve vos valeurs, y compris **Sans limite**.
+
+| Réglage | Répétitions | Maximum, première émission comprise |
+| --- | --- | --- |
+| **Répétitions de l’appel initial** | 2 | 3 appels au même correspondant sans réponse |
+| **Répétitions par étape du QSO** | 3 | 4 émissions à chaque étape de l’échange |
+
+Avec **0**, une seule émission est permise. **Sans limite** désactive le plafond du champ choisi. Les autres protections restent actives.
+
+- **Décompte.** AutoPilot compte une seule émission par créneau FT8 quand WSJT-X signale un TX pour ce correspondant. Plusieurs statuts pour la même trame ne la font compter qu’une fois. Activer **Enable Tx** seul ne compte pas. Chaque progression de l’échange ouvre un nouveau décompte. Une réponse au troisième appel permet donc encore quatre émissions à l’étape suivante.
+- **Dernière écoute.** Une fois le plafond atteint, AutoPilot écoute jusqu’à environ 0,5 s avant la fin du créneau RX. Si l’échange n’a pas progressé, il demande l’arrêt avant la prochaine émission. Si le logiciel traite l’échéance en retard, il demande l’arrêt dès qu’il constate le dépassement. La sélection suivante attend la confirmation du retour en réception avec le TX désactivé.
+- **Pause pour cet indicatif.** Après l’arrêt à la limite, le délai avant de rappeler le même correspondant est réglable avec `stalled_qso_cooldown_seconds` (300 s, soit 5 minutes par défaut). AutoPilot peut sélectionner une autre station dès que la réception est confirmée. Les **répétitions du 73** après un nouveau RRR ou RR73, les **cycles sans progression** et le watchdog TX de WSJT-X gardent leurs propres règles.
 - **Fin du QSO.** Un contact enregistré par WSJT-X reste dans l’historique. Pour clore l’échange en cours, il doit correspondre à la station, à la bande, au mode et à l’heure de cet échange. Le décalage audio est accepté. AutoPilot ne répète le 73 que pendant le délai prévu, si WSJT-X est en réception, TX désactivé et sans autre correspondant sélectionné. Si le retour en réception après le dernier TX reste sans confirmation à la limite du délai de sécurité, AutoPilot demande l’arrêt et se désarme.
 - **Âge maximal en file d’attente** garde un appel direct de 1 à 600 s depuis son dernier décodage (30 s par défaut). Pour deux minutes, choisissez 120 s. Au-delà de 15 s, AutoPilot attend un nouveau décodage avant de répondre.
 

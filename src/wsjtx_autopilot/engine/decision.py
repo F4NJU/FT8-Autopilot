@@ -801,6 +801,9 @@ class DecisionEngine:
             self._queue_post_qso_rescan("immediate candidate")
         self._pending_actions.clear()
         self._direct_reply_events.pop((remote or "").upper(), None)
+        if now is not None:
+            # Include the final unanswered slots in the logged attempt duration.
+            self.state.touch(now)
         self.state.abort(reason)
         return True
 
