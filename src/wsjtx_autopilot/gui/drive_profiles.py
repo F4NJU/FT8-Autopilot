@@ -1,6 +1,6 @@
 """Review and restore saved ALC profiles without touching the live radio."""
 from PySide6.QtCore import Qt, Signal, Slot
-from PySide6.QtWidgets import QHeaderView, QHBoxLayout, QLabel, QMessageBox, QPushButton, QTableWidgetItem
+from PySide6.QtWidgets import QHBoxLayout, QHeaderView, QLabel, QMessageBox, QPushButton, QTableWidgetItem
 
 from wsjtx_autopilot.config.settings import ftx1_power_levels
 from wsjtx_autopilot.ftx1 import FTX1_BANDS, MAX_ATT_DEVIATION

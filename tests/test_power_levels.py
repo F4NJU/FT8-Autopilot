@@ -5,7 +5,6 @@ import json
 from wsjtx_autopilot.config import SettingsStore, UserSettings
 from wsjtx_autopilot.ftx1 import FTX1BandDriveController
 
-
 BASE = {"tx_audio_attenuation": 38, "validated_attenuation": 38, "protective_attenuation": 62}
 
 

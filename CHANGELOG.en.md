@@ -1,15 +1,27 @@
 # FT8 AutoPilot changelog
 
-## Unreleased
+## [v1.0.44](https://github.com/F4NJU/FT8-Autopilot/releases/tag/v1.0.44) — January 2, 2027
 
+### FTX-1 in FT8 · Power control
+
+- **Frame-by-frame adjustment.** On an identified FTX-1, AutoPilot can adjust drive in RX after the first usable full frame. This requires active ALC control and SWR protection, a readable power setpoint and numeric SWR. Steps get smaller near the setpoint. AP1 confirms each adjustment. If performance deteriorates, AutoPilot can return to the last good level. ALC and SWR protection take priority.
+- **Starting level by band and power.** One stable frame near the setpoint can establish the starting level. If an older band-wide protective setting applies too much attenuation, AutoPilot can use the validated reference with two extra steps of attenuation, subject to receive checks and session protections. Other modes and unidentified radios keep the previous rules.
+- **ALC counter.** The panel distinguishes low-power observations, protected starts and profile validation. When no count is active, it shows the minimum target if the setpoint is known.
+
+### Dial frequency and station selection
+
+- **After a TX watchdog alert**, if WSJT-X still reports a different frequency in RX on the same band, the panel shows both frequencies and the difference in Hz. This visual indication cannot establish the cause of the stop or the actual transmitted RF frequency.
+- **Provisional ATT.** A dial shift within the same band pauses protected relearning and blocks drive increases. Back on the original frequency in the same session, AutoPilot verifies RX and asks AP1 to read back the provisional ATT. Only new, reliable frames count. Resuming leaves the slider and profile untouched.
+- **DX Hunt and Replies.** After a transmission, frequency changes suggested by a spot wait for the same two-second RX settling period used for band rotation.
 - **Directed CQs.** AutoPilot uses the primary prefix for each entity when `cty.dat` omits DXCC numbers. Missing numbers no longer allow replies to calls directed at another country.
 
-- **FTX-1 in FT8 · Frame-by-frame power control.** When AutoPilot identifies the radio, ALC control and SWR protection are active and the setpoint and numeric SWR are available, AutoPilot can adjust drive in RX after the first usable full frame. Steps get smaller near the setpoint. AP1 confirms each adjustment. If performance deteriorates, AutoPilot can return to the last good level. ALC and SWR protection take priority.
-- **Starting level by band and power.** One stable frame near the setpoint can establish the starting level. If an older band-wide protective setting applies too much attenuation, AutoPilot can use the validated reference with two extra steps of attenuation, subject to receive checks and session protections. Other modes and unidentified radios keep the previous rules.
-- **After a TX watchdog alert**, if WSJT-X still reports a different frequency in RX on the same band, the panel shows both frequencies and the difference in Hz. This visual indication cannot establish the cause of the stop or the actual transmitted RF frequency.
-- **ALC counter.** The panel distinguishes low-power observations, protected starts and profile validation. When no count is active, it shows the minimum target if the setpoint is known.
-- **FTX-1 in FT8.** A dial shift within the same band pauses protected relearning and blocks drive increases. Back on the original frequency in the same session, AutoPilot verifies RX and asks AP1 to read back the provisional ATT. Only new, reliable frames count. Resuming leaves the slider and profile untouched.
-- **DX Hunt and Replies.** After a transmission, frequency changes suggested by a spot wait for the same two-second RX settling period used for band rotation.
+### Station checks still to run
+
+During normal supervised operation, check the following without deliberately triggering a warning or fault.
+
+- Compare the radio’s power reading with the logged power, ALC, SWR and ATT. Check that adjustments occur in RX with AP1 confirmation and that the starting level matches the band and setpoint.
+- If the dial shifts, check for a warning after a watchdog alert, suspended drive increases and an ATT readback on returning to the original frequency.
+- Check the RX delay before a spot-driven band change and directed CQ filtering with a `cty.dat` file that lacks DXCC numbers.
 
 ## [v1.0.43](https://github.com/F4NJU/FT8-Autopilot/releases/tag/v1.0.43) — January 1, 2027
 

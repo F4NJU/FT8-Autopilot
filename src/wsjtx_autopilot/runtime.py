@@ -50,7 +50,6 @@ from wsjtx_autopilot.runtime_support.decision import DecisionMixin
 from wsjtx_autopilot.runtime_support.drive_learning import DriveLearningMixin, DriveTrial, PausedAudio
 from wsjtx_autopilot.runtime_support.frequencies import FrequencyPlanMixin
 from wsjtx_autopilot.runtime_support.hamlib_meters import AlcRecovery, HamlibMetersMixin
-from wsjtx_autopilot.runtime_support.power_control import PowerStep
 from wsjtx_autopilot.runtime_support.hunt import HuntMixin
 from wsjtx_autopilot.runtime_support.models import (
     HuntRemoteSpot,
@@ -59,6 +58,7 @@ from wsjtx_autopilot.runtime_support.models import (
     PendingDialFrequency,
     PendingWatchdogHalt,
 )
+from wsjtx_autopilot.runtime_support.power_control import PowerStep
 from wsjtx_autopilot.runtime_support.swr import SwrRecovery, SwrRecoveryMixin
 from wsjtx_autopilot.runtime_support.watchdogs import _WATCHDOG_HALT_CONFIRM_TIMEOUT, WatchdogDial, WatchdogMixin
 from wsjtx_autopilot.tx_incidents import TxRecorder

@@ -1,15 +1,27 @@
 # Changelog de FT8 AutoPilot
 
-## À paraître
+## [v1.0.44](https://github.com/F4NJU/FT8-Autopilot/releases/tag/v1.0.44) — 2 janvier 2027
 
+### FTX-1 en FT8 · Régulation de puissance
+
+- **Régulation trame par trame.** Sur un FTX-1 identifié, AutoPilot peut ajuster l’audio en réception dès la première trame complète exploitable. La régulation ALC et la protection ROS doivent être actives, la consigne lisible et le ROS numérique. Le pas diminue à l’approche de la consigne. AP1 confirme chaque correction. Si le résultat se dégrade, AutoPilot peut revenir au dernier bon niveau. Les protections ALC et ROS restent prioritaires.
+- **Départ par bande et par puissance.** Une seule trame stable proche de la consigne peut mémoriser le départ. Si l’ancienne protection de bande atténue trop le signal, AutoPilot peut partir de la référence validée avec deux crans d’atténuation supplémentaires, sous réserve des contrôles en réception et des protections de la session. Les autres modes et les postes non identifiés conservent les règles précédentes.
+- **Compteur ALC.** La console distingue les trames de faible puissance, le départ protégé et la validation du profil. Sans progression, elle indique le minimum visé si la consigne est connue.
+
+### Fréquence et sélection des correspondants
+
+- **Après une alerte du watchdog TX**, si WSJT-X signale encore une fréquence différente en réception sur la même bande, la console affiche les deux fréquences et l’écart en Hz. Cette indication visuelle ne détermine ni la cause de l’arrêt ni la fréquence RF réellement émise.
+- **ATT provisoire.** Un décalage du cadran sur la même bande suspend le réapprentissage protégé et bloque la hausse audio. Au retour à la fréquence initiale dans la même session, AutoPilot vérifie la réception et fait relire l’ATT provisoire par AP1. Seules les nouvelles trames fiables comptent. La reprise ne modifie ni le curseur ni le profil.
+- **Chasse DX et Réponses.** Après une émission, les changements de fréquence suggérés par un spot attendent les deux secondes de stabilisation RX déjà prévues pour la rotation.
 - **CQ dirigés.** Avec un fichier `cty.dat` sans numéros DXCC, AutoPilot utilise le préfixe principal de chaque entité. Il écarte les appels destinés à un autre pays même si les deux numéros sont absents.
 
-- **FTX-1 en FT8 · Régulation trame par trame.** Si le poste est identifié, la régulation ALC et la protection ROS actives, la consigne lisible et le ROS numérique, AutoPilot ajuste l’audio en réception dès la première trame complète exploitable. Le pas diminue à l’approche de la consigne. AP1 confirme chaque correction. Si le résultat se dégrade, AutoPilot peut revenir au dernier bon niveau. Les protections ALC et ROS restent prioritaires.
-- **Départ par bande et par puissance.** Une seule trame stable proche de la consigne peut mémoriser le départ. Si l’ancienne protection de bande atténue trop le signal, AutoPilot peut partir de la référence validée avec deux crans d’atténuation supplémentaires, sous réserve des contrôles en réception et des protections de la session. Les autres modes et les postes non identifiés conservent les règles précédentes.
-- **Après une alerte du watchdog TX**, si WSJT-X signale encore une fréquence différente en réception sur la même bande, la console affiche les deux fréquences et l’écart en Hz. Cette indication visuelle ne détermine ni la cause de l’arrêt ni la fréquence RF réellement émise.
-- **Compteur ALC.** La console distingue les trames de faible puissance, le départ protégé et la validation du profil. Sans progression, elle indique le minimum visé si la consigne est connue.
-- **FTX-1 en FT8.** Un décalage du cadran sur la même bande suspend le réapprentissage protégé et bloque la hausse audio. Au retour à la fréquence initiale dans la même session, AutoPilot vérifie la réception et fait relire l’ATT provisoire par AP1. Seules les nouvelles trames fiables comptent. La reprise ne modifie ni le curseur ni le profil.
-- **Chasse DX et Réponses.** Après une émission, les changements de fréquence suggérés par un spot attendent les deux secondes de stabilisation RX déjà prévues pour la rotation.
+### Essais en station à faire
+
+Lors du trafic normal sous surveillance, sans provoquer d’alerte ou de défaut, vérifier les points suivants.
+
+- Comparer la puissance affichée au poste, l’ALC, le ROS et l’ATT du journal. Vérifier que les corrections se font en réception, avec confirmation d’AP1, et que le niveau de départ correspond à la bande et à la consigne.
+- Si le cadran se décale, contrôler l’alerte éventuelle après le watchdog, la suspension des hausses et la relecture de l’ATT au retour sur la fréquence initiale.
+- Vérifier le délai en réception avant un changement de bande suggéré par un spot et le filtrage des CQ dirigés avec un fichier `cty.dat` sans numéros DXCC.
 
 ## [v1.0.43](https://github.com/F4NJU/FT8-Autopilot/releases/tag/v1.0.43) — 1er janvier 2027
 

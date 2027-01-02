@@ -1,15 +1,29 @@
 # Essais en station · FT8 AutoPilot
 
-## À paraître · Contrôles sur PC
+## FT8 AutoPilot v1.0.44 · 2 janvier 2027
+
+### Vérifié hors antenne · Poste et WSJT-X AP1 simulés
+
+- [x] **Relecture de neuf trames enregistrées sur 20 m à 50 W.** Chaque trame a été rejouée séparément avec son niveau initial. Pour 26,7 W mesurés à ATT 62, le simulateur demande ATT 56 dès le premier retour en réception. La puissance après correction reste à mesurer sur le poste.
+- [x] **Départ et retour au dernier bon niveau.** Dans le scénario avec référence 38 et ancienne protection 62, le départ à 50 W passe à 40 après les contrôles en réception. Les essais couvrent la confirmation AP1, une baisse ou un plafonnement de puissance après une hausse, la montée de l’ALC en fin de trame et la séparation des niveaux à 50 et 65 W.
+
+### À vérifier sur PC · Mise à jour v1.0.43 → v1.0.44
+
+- [ ] Terminer le QSO, désarmer et utiliser **MAJ**. Vérifier la version, l’affichage du changelog, la langue, les profils et la révision **AP1-CQ1-R1** en réception.
+- [ ] Dans **Détails radio → Profils ALC**, comparer les niveaux de la colonne **ATT par consigne FT8** pour les bandes déjà utilisées. Après une mise à jour Android sans désinstallation, vérifier que l’association au PC est conservée.
+
+### À vérifier en station
 
 Pendant une session normale sous surveillance, relever les points suivants uniquement si le cas se présente. **Ne pas provoquer d’émission pour déclencher le watchdog.** Conserver les réglages de gain et les protections.
 
 - [ ] **Après une alerte du watchdog.** Si deux statuts RX de WSJT-X espacés d’au moins deux secondes pendant la pause confirment le même décalage sur la même bande, comparer les deux fréquences affichées et leur écart en Hz avec les cadrans. Vérifier la disparition de l’alerte au retour à la fréquence initiale ou à la fin du suivi. L’écart seul ne permet de conclure ni sur la cause ni sur la fréquence RF émise.
-- [ ] **Réapprentissage ALC.** Comparer le compteur aux trames admissibles du journal. Vérifier **Puissance basse** (1/3, 2/3 ou 1/2 sous conditions), **Départ protégé** (80 % à moins de 85 %) et **TX dans la cible** (85 à 103 %). Hors progression, vérifier le minimum visé ou l’attente de mesures.
+- [ ] **FTX-1 en FT8.** Lors du prochain QSO surveillé, relever l’ATT de départ, la consigne et les valeurs de PO, d’ALC et de ROS. Vérifier que l’audio reste fixe pendant le TX et que chaque ajustement attend le retour en réception et la confirmation d’AP1. Une seule trame complète exploitable suffit. Avec 50 W demandés, le niveau peut se stabiliser entre 40 et 45 W si la hausse dégrade le résultat. Vérifier le départ lors du prochain armement sur la même bande à la même puissance.
+- [ ] **CQ dirigé.** En réception, si un CQ vise un autre pays, vérifier que la station n’est pas choisie en mode Réponses, y compris avec un fichier CTY sans numéros DXCC.
+- [ ] **Réapprentissage ALC classique.** Comparer le compteur aux trames admissibles du journal. Vérifier **Puissance basse** (1/3, 2/3 ou 1/2 sous conditions), **Départ protégé** (80 % à moins de 85 %) et **TX dans la cible** (85 à 103 %). Hors progression, vérifier le minimum visé ou l’attente de mesures.
 - [ ] **Interruption.** Vérifier qu’un TX interrompu sans mesures remet la série à zéro et qu’un changement de fréquence efface les mesures et la série, même sur la même bande.
 - [ ] **ATT provisoire sur 20 m en FT8.** Si le cadran se décale pendant le réapprentissage protégé à un niveau confirmé par AP1 et éloigné de la référence, vérifier la mention **Réapprentissage suspendu**, la fréquence initiale et l’absence de hausse audio. Ce suivi est indépendant de l’alerte après watchdog.
 - [ ] **Retour à la fréquence initiale.** Dans la même session armée, hors QSO et après la pause éventuelle, vérifier deux statuts RX stables à au moins deux secondes d’intervalle. Comparer les cadrans, vérifier le PTT au repos et la consigne inchangée. Dans le journal, contrôler la relecture de l’ATT exacte par la même instance AP1 en moins de deux secondes.
-- [ ] **Compteur après reprise.** Vérifier que la reprise seule ne déplace pas le curseur, ne modifie pas le profil et ne déclenche ni réarmement, ni QSY, ni accord. Toute hausse doit attendre trois nouvelles trames faibles et fiables, même si deux auraient suffi avant le décalage.
+- [ ] **Après reprise.** Vérifier que la reprise seule ne déplace pas le curseur, ne modifie pas le profil et ne déclenche ni réarmement, ni QSY, ni accord. En réapprentissage classique, une hausse attend trois nouvelles trames faibles et fiables. Sur FTX-1 en FT8, elle peut intervenir dès la première nouvelle trame exploitable.
 - [ ] **Reprise impossible.** En cas de confirmation absente ou tardive, vérifier que la hausse reste bloquée. Un désarmement ou un geste manuel sur le curseur annule la reprise. Distinguer une ATT provisoire connue d’un **Écart d’ATT** inexpliqué dans **Détails radio → Profils ALC**.
 - [ ] **Spot après émission.** En Chasse DX et en Réponses, vérifier que tout QSY suggéré par un spot attend au moins deux secondes après le retour en réception et que le spot est toujours valable à ce moment.
 
