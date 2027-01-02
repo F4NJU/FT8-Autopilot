@@ -38,9 +38,9 @@ class CqEligibility:
             return CqEligibilityResult(self.respond_to_cq_dx, reason)
         if message.cq_type is CqType.DIRECTED_PREFIX:
             target_metadata = self.resolver.resolve(target)
-            local_entity = local.dxcc_entity.upper()
-            target_entity = target_metadata.dxcc_entity.upper()
-            if "UNKNOWN" in {local_entity, target_entity}:
+            local_entity = local.dxcc_entity.strip().upper()
+            target_entity = target_metadata.dxcc_entity.strip().upper()
+            if not local_entity or not target_entity or "UNKNOWN" in {local_entity, target_entity}:
                 return CqEligibilityResult(False, f"unknown directed CQ target={target}")
             if local_entity != target_entity:
                 return CqEligibilityResult(False, f"directed CQ target={target} local={local.primary_prefix.upper()}")

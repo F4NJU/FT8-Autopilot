@@ -5,7 +5,7 @@ from wsjtx_autopilot.config import ActivityPolicy, AppConfig
 from wsjtx_autopilot.control.wsjtx_udp import WsjtxUdpControl
 from wsjtx_autopilot.engine.cq import CqEligibility
 from wsjtx_autopilot.engine.decision import DecisionEngine
-from wsjtx_autopilot.engine.dxcc import StaticDxccResolver
+from wsjtx_autopilot.engine.dxcc import CtyDatResolver, FallbackDxccResolver, StaticDxccResolver
 from wsjtx_autopilot.engine.models import (
     ActivityTag,
     CandidateKind,
@@ -70,6 +70,39 @@ def test_matching_country_prefix_cq_is_actionable() -> None:
     app.observe(parsed_event("CQ F DL1ABC JO40"), NOW)
 
     assert app.decide(NOW) is not None
+
+
+def test_cty_without_numbers_distinguishes_directed_cq_entities(tmp_path) -> None:
+    path = tmp_path / "cty.dat"
+    path.write_text(
+        "France:14:27:EU:46:-2:-1:F:\n    F,TM;\n"
+        "European Russia:16:29:EU:54:-41:-3:UA:\n    R,RU,RW;\n"
+        "Japan:25:45:AS:36:-138:-9:JA:\n    JA;\n"
+        "Germany:14:28:EU:51:-10:-1:DL:\n    DL;\n"
+        "Spain:14:37:EU:40:4:1:EA:281:\n    EA,EB;\n",
+        encoding="utf-8",
+    )
+    resolver = FallbackDxccResolver(CtyDatResolver(path))
+    local = StationProfile("F4NJU", resolver.resolve("F4NJU"))
+    matcher = CqEligibility(local, resolver)
+    for text in ("CQ RU RW7M KN97", "CQ JA RW7M KN97", "CQ DL RW7M KN97", "QRZ RU RW7M KN97"):
+        events = []
+        app = DecisionEngine(replace(AppConfig(), candidate_collection_seconds=0),
+                             event_sink=events.append, cq_eligibility=matcher)
+        app.observe(parsed_event(text), NOW)
+        assert app.decide(NOW) is None
+        assert events[-1].kind is EngineEventKind.CANDIDATE_REFUSED
+        assert events[-1].reason == f"directed CQ target={text.split()[1]} local=F"
+    for text in ("CQ F RW7M KN97", "CQ TM RW7M KN97", "CQ EU RW7M KN97", "CQ RW7M KN97"):
+        assert matcher.evaluate(parsed_event(text).parsed).accepted
+    assert resolver.resolve("RU").dxcc_entity == "UA"
+    assert resolver.resolve("EB1ABC").dxcc_entity == "281"
+
+
+def test_empty_entity_ids_cannot_match_by_accident() -> None:
+    empty = StaticDxccResolver({"RU": StationMetadata("", "UA")})
+    matcher = CqEligibility(StationProfile("F4NJU", StationMetadata("", "F")), empty)
+    assert not matcher.evaluate(parsed_event("CQ RU RW7M KN97").parsed).accepted
 
 
 def test_alphanumeric_directed_prefix_is_not_confused_with_sender() -> None:

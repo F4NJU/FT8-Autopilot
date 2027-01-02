@@ -2,6 +2,8 @@
 
 ## À paraître
 
+- **CQ dirigés.** Avec un fichier `cty.dat` sans numéros DXCC, AutoPilot utilise le préfixe principal de chaque entité. Il écarte les appels destinés à un autre pays même si les deux numéros sont absents.
+
 - **Montée en puissance sur FTX-1.** Après un départ protégé mémorisé, deux trames FT8 stables dont les médianes atteignent 55 % de la consigne et restent sous 65 % peuvent entraîner une hausse audio de 0,3 dB au maximum, dans la limite du pas configuré. Pour répéter la hausse, AutoPilot exige la confirmation d’AP1 et un gain mesuré sur deux nouvelles trames. Après un décalage du cadran ou une surcharge, le rythme prudent reste de trois trames. Après un accord automatique, le premier pas en deux trames reste limité à 0,2 dB.
 - **Après une alerte du watchdog TX**, si WSJT-X signale encore une fréquence différente en réception sur la même bande, la console affiche les deux fréquences et l’écart en Hz. Cette indication visuelle ne détermine ni la cause de l’arrêt ni la fréquence RF réellement émise.
 - **Compteur ALC.** La console distingue les trames de faible puissance, le départ protégé et la validation du profil. Sans progression, elle indique le minimum visé si la consigne est connue.

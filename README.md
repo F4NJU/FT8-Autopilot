@@ -267,6 +267,8 @@ Les appels directs restent prioritaires. AutoPilot attend la fin du QSO avant de
 
 Pour identifier les pays, AutoPilot utilise le fichier `cty.dat` de **Journal et outils → Carnet de trafic** si vous en avez choisi un, avec une liste de préfixes intégrée en complément.
 
+**CQ dirigés.** Si le fichier ne donne pas de numéro DXCC, AutoPilot compare les préfixes principaux. Deux champs vides ne suffisent jamais à autoriser une réponse. Par exemple, depuis la France métropolitaine, le filtre laisse passer les appels généraux, `CQ F` et `CQ EU`, et écarte `CQ RU`, `CQ DL` et `CQ JA`.
+
 **Sources de la chasse DX.** Le PC peut fonctionner sans compte de spots ni clé API. La priorité aux DXCC manquants continue d’utiliser votre carnet Wavelog.
 
 | Source | Utilisation |

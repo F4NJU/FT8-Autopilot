@@ -267,6 +267,8 @@ Direct calls still take priority. AutoPilot waits for the current QSO to end bef
 
 To identify countries, AutoPilot uses the `cty.dat` file selected under **Log and tools → Logbook**, if available, together with a built-in prefix list.
 
+**Directed CQs.** When the file omits a DXCC number, AutoPilot compares primary prefixes. Two empty fields never qualify as a match. For example, in mainland France the filter accepts general calls, `CQ F` and `CQ EU`, and skips `CQ RU`, `CQ DL` and `CQ JA`.
+
 **DX Hunt sources.** The PC can run without a spotting account or API key. Missing DXCC priorities still use your Wavelog logbook.
 
 | Source | How it is used |

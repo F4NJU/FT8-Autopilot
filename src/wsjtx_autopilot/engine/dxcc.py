@@ -180,7 +180,9 @@ class CtyDatResolver:
 
     def _commit(self, entity: tuple[str, str, str, str, float | None, float | None], aliases: list[str]) -> None:
         country, continent, primary, dxcc, latitude, longitude = entity
-        metadata = StationMetadata(dxcc, primary, country, continent, latitude, longitude)
+        # Standard CTY.DAT headers end at the colon after the main prefix.
+        # Use the same entity key as the built-in resolver when no ID is supplied.
+        metadata = StationMetadata(dxcc or primary or "unknown", primary, country, continent, latitude, longitude)
         prefixes = [primary, *aliases]
         for raw_prefix in prefixes:
             value = self._MODIFIER.sub("", raw_prefix.strip()).strip()
