@@ -40,7 +40,7 @@ class WatchdogMixin:
         session = self.engine.state.session
         status = self.status
         if (not getattr(self.control, "armed", False) or session.mode != "FT8" or status.mode != "FT8"
-                or status.instance_id != session.instance_id or status.dial_frequency != session.frequency
+                or status.instance_id != session.instance_id or not session.frequency
                 or status.dx_call.upper() != session.remote_callsign
                 or session.state not in (QsoState.CALLING_STATION, QsoState.QSO_ACTIVE)):
             return False
@@ -48,6 +48,16 @@ class WatchdogMixin:
         limit = self.config.max_call_repeats if calling else self.config.max_exchange_repeats
         if limit < 0 or (status.transmitting and not tx_status):
             return False
+        # A dial shift between frames must not bypass an existing limit.
+        # Only follow nearby 500 Hz steps for this peer on this band. This
+        # check can stop repeats, never authorize a call or change the dial.
+        offset = abs(status.dial_frequency - session.frequency)
+        if offset:
+            bands = BandResolver()
+            band = bands.resolve(session.frequency)
+            if (offset > 2000 or offset % 500 or not band or bands.resolve(status.dial_frequency) != band
+                    or self._band_transition_pending()):
+                return False
         # AP1 can clear the outgoing text during RX. Only a positive TX
         # report with both callsigns can start a budget.
         phase = session.tx_phase

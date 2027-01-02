@@ -78,8 +78,8 @@ def exchange(incoming=False, calls=0, stages=0):
     return app, wire
 
 
-def transmit(app, offset, payload):
-    tx = replace(status("S51DD", True), transmitting=True, tx_message=f"S51DD F4NJU {payload}")
+def transmit(app, offset, payload, dial=14_074_000):
+    tx = replace(status("S51DD", True), transmitting=True, tx_message=f"S51DD F4NJU {payload}", dial_frequency=dial)
     app.handle(tx, at(offset + 0.3), ENDPOINT)
     app.handle(tx, at(offset + 7), ENDPOINT)
     app.handle(replace(tx, transmitting=False), at(offset + 13), ENDPOINT)
@@ -181,7 +181,8 @@ def test_three_unanswered_calls_stop_and_only_the_peer_cools_down(cooldown):
     assert app.engine.state.session.remote_callsign == "ON4ABC"
 
 
-def test_third_call_answer_then_four_reports_even_if_snr_changes():
+@pytest.mark.parametrize("shift", [0, 500, -500])
+def test_third_call_answer_then_four_reports_even_if_snr_changes(shift):
     app, wire = exchange(calls=2, stages=3)
     for offset in (0, 30, 60):
         transmit(app, offset, "JN18")
@@ -191,12 +192,28 @@ def test_third_call_answer_then_four_reports_even_if_snr_changes():
     assert app.engine.state.session.state == QsoState.QSO_ACTIVE
     for index, value in enumerate(("R-14", "R-16", "R-16", "R-15")):
         offset = 90 + index * 30
-        transmit(app, offset, value)
+        transmit(app, offset, value, 14_074_000 + max(0, index - 1) * shift)
         app.handle(replace(report, decode_time=at(offset + 15).time()), at(offset + 27), ENDPOINT)
         assert app.engine.state.session.tx_count == index + 1
         assert 8 not in commands(wire)
     app.handle(None, at(209.6))
     assert commands(wire).count(8) == 1 and app.control.armed
+
+
+@pytest.mark.parametrize("delta,stop", [(-1000, True), (2000, True), (125, False), (3000, False),
+                                        (7_000_000, False)])
+def test_repeat_limit_after_rx_dial_change_never_retunes(delta, stop):
+    app, wire = exchange(calls=2, stages=3)
+    for offset in (0, 30, 60):
+        transmit(app, offset, "JN18")
+    dial = 14_074_000 + delta
+    before = len(wire.sent)
+    app.handle(replace(status("S51DD", True), dial_frequency=dial), at(77), ENDPOINT)
+    app.handle(None, at(89.6))
+    assert (8 in commands(wire)) is stop
+    assert app.status.dial_frequency == dial
+    # Replay, HaltTx and the existing audio level query are the only allowed commands.
+    assert set(commands(wire)[before:]) <= {7, 8, 22}
 
 
 def test_last_allowed_report_can_still_progress_to_final():

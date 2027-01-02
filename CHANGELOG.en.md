@@ -4,6 +4,7 @@
 
 ### FT8 replies · Call and repeat limits
 
+- Repeat limits still apply to the same station after a dial shift in 500 Hz steps on the same band, up to 2 kHz. This check never retunes the radio.
 - New installations default to **3 initial calls** at most and **4 transmissions per QSO stage**. In **Preferences → Replies**, these limits correspond to 2 and 3 repeats after the first transmission. Updates preserve saved settings, including **No limit**.
 - Each FT8 slot counts at most once. Progress starts a new count for the next stage. Final 73 retries and the WSJT-X watchdog remain independent.
 - At the limit, AutoPilot listens until about 0.5 s before the end of the RX slot. Without progress, it requests a stop and waits for confirmed RX before selecting another station. If processing runs late, it requests a stop as soon as it detects the missed deadline. The pause for that callsign remains configurable (default 300 s).

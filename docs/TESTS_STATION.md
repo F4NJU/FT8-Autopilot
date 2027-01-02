@@ -9,6 +9,7 @@
 - [x] **Progression.** Une réponse au troisième appel permet ensuite quatre reports à la même étape. La variation du rapport signal/bruit ne remet pas le compteur à zéro. Un RR73 reçu à la dernière écoute permet de passer au 73.
 - [x] **Dernier créneau RX.** La demande d’arrêt intervient à 0,5 s de la fin de l’écoute. Si ce contrôle est manqué, le premier statut du TX suivant déclenche la demande d’arrêt. Une confirmation RX provenant d’une autre adresse est écartée. Sans confirmation sous 2 s, AutoPilot se désarme.
 - [x] **Pause.** Après confirmation RX, le simulateur choisit un autre correspondant et respecte la pause du premier indicatif. Délais vérifiés de 300 et 60 secondes.
+- [x] **Cadran.** Le compteur reste actif avec les écarts de 500, 1 000 et 2 000 Hz testés. Aucun changement de fréquence envoyé. Un changement de bande et un écart de 3 000 Hz restent exclus.
 
 ### À vérifier en station
 
