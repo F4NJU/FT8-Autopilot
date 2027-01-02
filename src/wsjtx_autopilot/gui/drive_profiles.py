@@ -1,8 +1,9 @@
 """Review and restore saved ALC profiles without touching the live radio."""
 from PySide6.QtCore import Qt, Signal, Slot
-from PySide6.QtWidgets import QHBoxLayout, QLabel, QMessageBox, QPushButton, QTableWidgetItem
+from PySide6.QtWidgets import QHeaderView, QHBoxLayout, QLabel, QMessageBox, QPushButton, QTableWidgetItem
 
-from wsjtx_autopilot.ftx1 import FTX1_BANDS
+from wsjtx_autopilot.config.settings import ftx1_power_levels
+from wsjtx_autopilot.ftx1 import FTX1_BANDS, MAX_ATT_DEVIATION
 
 from .operating_tools import table
 from .settings_pages import hint
@@ -15,7 +16,7 @@ class ProfilesDialog(ToolDialog):
     reset_requested = Signal()
 
     def __init__(self, parent, worker):
-        super().__init__(parent, "Profils ALC", (630, 478))
+        super().__init__(parent, "Profils ALC", (780, 500))
         self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         self.profiles = parent._settings.ftx1_band_profiles
         self.armed = parent._armed
@@ -23,7 +24,10 @@ class ProfilesDialog(ToolDialog):
         self.body.addWidget(hint("La référence est le dernier niveau validé en émission. Restaurer modifie le profil au prochain chargement, sans toucher au niveau actuel de WSJT-X."))
         self.table = table(self)
         self.table.setSelectionMode(self.table.SelectionMode.SingleSelection)
-        self.table.setColumnCount(4)
+        self.table.setColumnCount(5)
+        for column in range(4):
+            self.table.horizontalHeader().setSectionResizeMode(column, QHeaderView.ResizeMode.ResizeToContents)
+        self.table.setVerticalScrollMode(self.table.ScrollMode.ScrollPerPixel)
         self.body.addWidget(self.table, 1)
         self.status = QLabel()
         self.status.setWordWrap(True)
@@ -69,24 +73,32 @@ class ProfilesDialog(ToolDialog):
         self.language.apply(self)
         selected = self.selected()
         self.table.setHorizontalHeaderLabels([self.language(label) for label in
-                                             ("Bande", "ATT mémorisée", "ATT validée", "État")])
+                                             ("Bande", "ATT mémorisée", "ATT validée", "État", "ATT par consigne FT8")])
+        self.table.horizontalHeaderItem(4).setToolTip(self.language(
+            "Les niveaux à {} crans ou plus de la référence sont ignorés.", MAX_ATT_DEVIATION,
+        ))
         self.table.setRowCount(0)
         for band in FTX1_BANDS:
             if band not in self.profiles:
                 continue
             profile = self.profiles[band]
             value, ref = profile["tx_audio_attenuation"], profile.get("validated_attenuation")
-            state = "Non validé" if ref is None else "Validé" if ref == value else "À vérifier"
-            if profile.get("protective_attenuation") is not None:
-                value, state = profile["protective_attenuation"], "Protection ALC"
+            state = self.language("Non validé" if ref is None else "Validé" if ref == value else "À vérifier")
+            if (protected := profile.get("protective_attenuation")) is not None:
+                state += "\n" + self.language("Protection mémorisée · ATT {}", protected)
+            levels = []
+            for watts, att in sorted(ftx1_power_levels(profile).items()):
+                ignored = ref is not None and abs(att - ref) >= MAX_ATT_DEVIATION
+                levels.append(f"{watts} W → {att}" + (self.language(" · ignorée") if ignored else ""))
             row = self.table.rowCount()
             self.table.insertRow(row)
-            for column, item in enumerate((band, value, ref if ref is not None else "—", self.language(state))):
+            for column, item in enumerate((band, value, ref if ref is not None else "—", state, "\n".join(levels) or "—")):
                 cell = QTableWidgetItem(str(item))
                 cell.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
                 self.table.setItem(row, column, cell)
             if band == selected:
                 self.table.selectRow(row)
+        self.table.resizeRowsToContents()
         self.selection()
 
     def selection(self):
@@ -100,8 +112,8 @@ class ProfilesDialog(ToolDialog):
         elif self.restore.isEnabled():
             self.status.setText(self.language("Restaurer {} de {} à {} ?", self.selected(), profile["tx_audio_attenuation"], ref))
             return
-        elif profile.get("protective_attenuation") is not None:
-            text = "Le départ protégé est utilisé sans remplacer la référence validée."
+        elif profile.get("protective_attenuation") is not None or ftx1_power_levels(profile):
+            text = "Le niveau de départ dépend de la consigne et des protections actives."
         elif not self.profiles:
             text = "Sans profil"
         else:

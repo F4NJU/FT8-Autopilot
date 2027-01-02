@@ -50,6 +50,7 @@ from wsjtx_autopilot.runtime_support.decision import DecisionMixin
 from wsjtx_autopilot.runtime_support.drive_learning import DriveLearningMixin, DriveTrial, PausedAudio
 from wsjtx_autopilot.runtime_support.frequencies import FrequencyPlanMixin
 from wsjtx_autopilot.runtime_support.hamlib_meters import AlcRecovery, HamlibMetersMixin
+from wsjtx_autopilot.runtime_support.power_control import PowerStep
 from wsjtx_autopilot.runtime_support.hunt import HuntMixin
 from wsjtx_autopilot.runtime_support.models import (
     HuntRemoteSpot,
@@ -238,6 +239,9 @@ class AutopilotRuntime(
         self._learning_skip_deadline: datetime | None = None
         self._alc_low_run = (None, 0)
         self._alc_floor: dict[tuple[str, str, float | None], int] = {}
+        self._ft8_step: PowerStep | None = None
+        self._ft8_setpoint: int | None = None
+        self._ft8_cuts: dict[tuple[str, int], int] = {}
         self._tx_initial_att: int | None = None
         self.ptt_unconfirmed = False
         self.stop_wait_instance = ""
@@ -471,6 +475,7 @@ class AutopilotRuntime(
     def _clear_session_actions(self) -> None:
         self._watchdog_dial = None
         self._pause_protected_audio(disarmed=True)
+        self._ft8_step = None
         self._alc_recovery = None
         self._pending_alc_profile_band = None
         self._pending_profile_save = None
@@ -600,6 +605,7 @@ class AutopilotRuntime(
             self.adaptive_state = AdaptiveState.NORMAL
         if not self.control.armed:
             self._paused_audio = None
+            self._ft8_step = None
             self._alc_recovery = None
             self._alc_low_run = (None, 0)
             self._cancel_pending_start()
@@ -878,11 +884,12 @@ class AutopilotRuntime(
                 self._expire_tx_audio_attenuation_request(now)
                 if applying:
                     return None
-            if (self._pending_ftx1_profile_apply
-                    and (packet.header.instance_id != self._pending_ftx1_profile_apply.instance_id
-                         or (isinstance(self.control, WsjtxUdpControl)
-                             and not self.control.accepts_endpoint(packet.header.instance_id, endpoint)))):
-                return None
+            applying = self._pending_ftx1_profile_apply
+            if applying or self._ft8_step or (getattr(self.control, "armed", False) and self._ft8_control_available()):
+                instance = applying.instance_id if applying else self.status.instance_id
+                if (packet.header.instance_id != instance or (isinstance(self.control, WsjtxUdpControl)
+                        and not self.control.accepts_endpoint(instance, endpoint))):
+                    return None
             self._observe_tx_audio_attenuation(packet.attenuation, now)
             self._finish_pending_ftx1_profile_apply(now)
             self._complete_pending_ftx1_band_change(now)
@@ -905,6 +912,8 @@ class AutopilotRuntime(
                 if self.engine.dx.notice and self.engine.dx.notice[0] == "local":
                     self.engine.dx.notice = None
                 self._pause_protected_audio()
+                self._ft8_step = None
+                self._ft8_setpoint = None
                 self._alc_low_run = (None, 0)
                 self._alc_recovery = None
                 if self._hamlib_tx_active:
@@ -1829,6 +1838,7 @@ class AutopilotRuntime(
         if self._hamlib_swr_fault_latched:
             return
         post_tune_audio = self._interrupted_protected_audio()
+        self._ft8_step = None
         self._drive_trial = None
         self._alc_recovery = None
         self._alc_low_run = (None, 0)

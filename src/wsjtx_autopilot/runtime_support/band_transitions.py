@@ -82,7 +82,9 @@ class BandTransitionMixin:
             return self._start_drive_trial(pending, now) or self._reject_arm_profile("learning unavailable")
         if not self.ap1_controls_available:
             return self._reject_arm_profile("AP1 unavailable")
-        if not drive.apply_profile(band, self.current_tx_audio_attenuation, force_attenuation=True):
+        target = self._ft8_start_attenuation(band, dial)
+        if not drive.apply_profile(band, self.current_tx_audio_attenuation, force_attenuation=True,
+                                   target_attenuation=target):
             return self._reject_arm_profile("profile unavailable or out of range")
         now = self._last_runtime_at or datetime.now(timezone.utc)
         self._tx_audio_attenuation_deadline = now + timedelta(seconds=2)
@@ -414,13 +416,16 @@ class BandTransitionMixin:
             self._query_tx_audio_attenuation_if_needed(pending.instance_id, now)
             return
         self._pending_ftx1_band_change = None
+        target = self._ft8_start_attenuation(pending.band, pending.frequency_hz)
         if pending.source == "forced":
             LOGGER.info("[DRIVE] Restoring saved drive profile for %s", pending.band)
-            LOGGER.info("[DRIVE] Requesting TX attenuation: %d", self.ftx1_band_drive.start_attenuation(pending.band))
+            LOGGER.info("[DRIVE] Requesting TX attenuation: %d",
+                        target if target is not None else self.ftx1_band_drive.start_attenuation(pending.band))
         applied = self.ftx1_band_drive.apply_profile(
             pending.band,
             self.current_tx_audio_attenuation,
             force_attenuation=pending.source in ("forced", "dx"),
+            target_attenuation=target,
         )
         if not applied:
             self._block_for_unready_band_drive(pending, "destination drive profile could not be applied")

@@ -131,7 +131,10 @@ class AdaptiveMixin:
         }
         if self.ftx1_band_drive is not None:
             ftx1 = self.ftx1_band_drive.snapshot(current_band, self.current_tx_audio_attenuation)
-            recovery = self._alc_recovery
+            fast = self._ft8_control_available()
+            if fast:
+                self._ft8_profile_snapshot(ftx1, current_band)
+            recovery = None if fast else self._alc_recovery
             if recovery and (not recovery.confirmed or recovery.dial != self.status.dial_frequency
                              or recovery.mode != self.status.mode
                              or recovery.expected != self.current_tx_audio_attenuation):

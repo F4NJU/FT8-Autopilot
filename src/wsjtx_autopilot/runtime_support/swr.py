@@ -454,9 +454,17 @@ class SwrRecoveryMixin:
             requested = self.pending_tx_audio_attenuation
             pending_band_change = self._pending_ftx1_profile_apply
             LOGGER.error("[WSJTX] TX attenuation confirmation timeout requested=%d current=%s", requested, self.current_tx_audio_attenuation)
+            if pending_band_change is None and self._ft8_control_available():
+                # AP1 might have moved its slider even if the ACK was lost.
+                # Re-read it before using any further RF measurements.
+                self.invalidate_tx_audio_attenuation_state("unconfirmed FT8 correction")
+                if not self.status.transmitting:
+                    self._query_tx_audio_attenuation_if_needed(self.status.instance_id, now)
+                return
             self.pending_tx_audio_attenuation = None
             self._tx_audio_attenuation_deadline = None
             self._pending_alc_profile_band = None
+            self._ft8_step = None
             self._alc_recovery = None
             if pending_band_change is not None:
                 self._pending_ftx1_profile_apply = None

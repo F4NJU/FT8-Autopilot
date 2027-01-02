@@ -20,6 +20,8 @@ from wsjtx_autopilot.tx_diagnostics import (
 )
 from wsjtx_autopilot.worked.bands import BandResolver
 
+from .power_control import PowerControlMixin, PowerStep, minimum_output, whole_watts
+
 LOGGER = logging.getLogger(__name__)
 _SWR_TUNE_MIN_RF_WATTS = 0.25
 
@@ -98,7 +100,7 @@ def _settled_after_cut(samples, ceiling):
             and max(samples[start:]) <= ceiling)
 
 
-class HamlibMetersMixin:
+class HamlibMetersMixin(PowerControlMixin):
     def _poll_hamlib_meters(self, now: datetime) -> None:
         controller = self.ftx1_band_drive
         if controller is None or not self.config.ftx1_hamlib_enabled:
@@ -152,6 +154,9 @@ class HamlibMetersMixin:
             )
             if self._tx_target_invalid:
                 self.last_hamlib_requested_power_watts = None
+            self._ft8_setpoint = whole_watts(self.last_hamlib_requested_power_watts) if self._ft8_control_available() else None
+            if self._ft8_step and self._ft8_step.watts != self._ft8_setpoint:
+                self._ft8_step = None
             # A restored cut has a fresh AP1 ACK but no power sample yet.
             if self._alc_recovery and self._alc_recovery.power is None:
                 if self.last_hamlib_requested_power_watts and self.last_hamlib_requested_power_watts > 0:
@@ -191,8 +196,7 @@ class HamlibMetersMixin:
             self._tx_readings.append((now, float(swr), float(power)))
             if (float(swr) < self.config.ftx1_swr_limit and float(power) >= 1
                     and alc is not None and math.isfinite(float(alc)) and 0 <= float(alc) <= 1):
-                if self._alc_recovery:
-                    self._recovery_samples += 1
+                self._recovery_samples += 1
                 if self._drive_trial:
                     self._drive_trial.samples.append((float(power), float(alc)))
         if (
@@ -221,6 +225,7 @@ class HamlibMetersMixin:
                 trace.ptt = "ON" if True in self._tx_ptt else "OFF" if self._tx_ptt.count(False) >= 2 else "—"
 
     def _finish_hamlib_alc_period(self) -> None:
+        previous = self._ft8_step
         recovery = self._alc_recovery
         next_ramp_from = None
         if recovery:
@@ -305,6 +310,11 @@ class HamlibMetersMixin:
         near = power_ratio is not None and 0.75 <= power_ratio <= 1.10
         adjustment = 1 if near else step
         context = (band, self.status.mode, requested_power)
+        fast = self._ft8_control_available()
+        watts = whole_watts(requested_power) if fast else None
+        if not (previous and previous.confirmed and self._tx_dial == previous.dial
+                and previous.watts == watts and previous.expected == current):
+            previous = self._ft8_step = None
         profile = drive.profiles.get(band)
         reference = profile.validated_attenuation if profile else None
         if recovery and (reference != recovery.reference or current != recovery.expected
@@ -358,6 +368,11 @@ class HamlibMetersMixin:
             LOGGER.info("[HAMLIB] Holding provisional ATT=%d on %s: %s, original dial=%d",
                         current, band, self._paused_audio.reason, self._paused_audio.cut.dial)
             return
+        elif fast:
+            decision = self._ft8_correction(band, watts, current, power_samples, samples, previous)
+            if decision is None:
+                return
+            requested, direction = decision.attenuation, decision.reason
         elif power_ratio is not None and power_ratio >= POWER_LOW:
             LOGGER.info(
                 "[HAMLIB] drive in target requested=%.1fW PO=%.1fW ratio=%.1f%% ALC=%.3f attenuation=%d",
@@ -447,15 +462,7 @@ class HamlibMetersMixin:
                 self._blocked_alc_band = band
                 LOGGER.warning("[HAMLIB] Drive increase blocked by validated %s profile", band)
                 return
-            floor = self._alc_floor.get(context, 0)
-            # Hamlib can truncate a whole-watt setting by 1 mW. Share only
-            # the stricter overload limit, never the evidence for raising drive.
-            if requested_power is not None:
-                whole = math.ceil(requested_power)
-                truncated = whole - 0.001
-                if requested_power in (whole, truncated):
-                    other = truncated if requested_power == whole else whole
-                    floor = max(floor, self._alc_floor.get((band, self.status.mode, other), 0))
+            floor = self._drive_floor(band, requested_power)
             if requested < floor:
                 requested = floor
                 if requested >= current:
@@ -488,7 +495,16 @@ class HamlibMetersMixin:
             direction = "increase drive (ALC fallback)" if power_ratio is None else "increase drive (PO below requested power)"
         if requested > current:
             # Do not walk straight back to a known overloaded setting on this band.
+            if previous:
+                # Near the target, keep the last clean level. Otherwise
+                # allow a smaller step between the two tested positions.
+                requested = max(requested, previous.before)
+                if previous.output >= minimum_output(watts):
+                    self._alc_floor[context] = max(previous.before, self._alc_floor.get(context, 0))
             self._alc_floor[context] = max(current + 1, self._alc_floor.get(context, 0))
+            if watts:
+                self._ft8_cuts[band, watts] = requested
+            self._ft8_step = None
         if requested == current:
             if trial:
                 self._skip_drive_trial("attenuation limit")
@@ -511,8 +527,24 @@ class HamlibMetersMixin:
             # Use the same event clock for ordinary corrections, recovery and replay.
             if self._last_runtime_at is not None:
                 self._tx_audio_attenuation_deadline = self._last_runtime_at + timedelta(seconds=2)
-            self._pending_alc_profile_band = band if requested > current and not trial and not recovery else None
             self._alc_recovery = None
+            if watts:
+                self._pending_alc_profile_band = None
+                if self._blocked_alc_band == band:
+                    self._blocked_alc_band = None
+                if requested < current:
+                    self._ft8_step = PowerStep(self._tx_dial, watts, current, requested, measured_power)
+                    self.last_tx_diagnosis = TxDiagnosis(
+                        "Hausse audio demandée · {}", self.last_tx_diagnosis.details, False,
+                    )
+                elif not self.last_tx_diagnosis.warning:
+                    self.last_tx_diagnosis = TxDiagnosis(
+                        "Baisse audio demandée · {}", self.last_tx_diagnosis.details, False,
+                    )
+                if trial:
+                    trial.expected = requested
+                return
+            self._pending_alc_profile_band = band if requested > current and not trial and not recovery else None
             crossed_limit = (requested > current and not drive.anomalous(band, current)
                              and drive.anomalous(band, requested))
             if (not trial and reference is not None and requested_power and requested > reference

@@ -5,6 +5,8 @@ import re
 from dataclasses import dataclass, replace
 from typing import Callable, Protocol
 
+from .config.settings import FTX1_POWER_WATTS, ftx1_power_levels
+
 try:
     import serial
 except ImportError:  # pragma: no cover - exercised by packaged dependency checks
@@ -23,6 +25,7 @@ class FTX1BandDriveProfile:
     tx_audio_attenuation: int
     validated_attenuation: int | None = None
     protective_attenuation: int | None = None
+    power_levels: tuple[tuple[int, int], ...] = ()
 
     def to_settings(self) -> dict[str, int]:
         result = {"tx_audio_attenuation": self.tx_audio_attenuation}
@@ -30,6 +33,7 @@ class FTX1BandDriveProfile:
             result["validated_attenuation"] = self.validated_attenuation
         if self.protective_attenuation is not None:
             result["protective_attenuation"] = self.protective_attenuation
+        result.update({f"att_{watts}w": att for watts, att in self.power_levels})
         return result
 
 
@@ -250,7 +254,30 @@ class FTX1BandDriveController:
         return max(profile.tx_audio_attenuation, profile.protective_attenuation or 0,
                    self._session_cuts.get(profile.band, 0))
 
-    def apply_profile(self, band: str, current_attenuation: int | None, *, force_attenuation: bool = False) -> bool:
+    def power_level(self, band: str, watts: int) -> int | None:
+        """Return the exact FT8 level if still consistent with the band's reference."""
+        profile = self.profiles.get(band.lower())
+        if profile is None or type(watts) is not int or watts not in FTX1_POWER_WATTS:
+            return None
+        level = dict(profile.power_levels).get(watts)
+        return level if level is not None and not self.anomalous(band, level) else None
+
+    def remember_power_level(self, band: str, watts: int, attenuation: int) -> None:
+        """Record a proven FT8 level in RX, without applying it or changing the base profile."""
+        profile = self.profiles.get(band.lower())
+        if (profile is None or type(watts) is not int or watts not in FTX1_POWER_WATTS
+                or type(attenuation) is not int or not 0 <= attenuation <= 450
+                or self.anomalous(band, attenuation) or self._is_transmitting()):
+            return
+        levels = dict(profile.power_levels)
+        if levels.get(watts) == attenuation:
+            return
+        levels[watts] = attenuation
+        self.profiles[profile.band] = replace(profile, power_levels=tuple(sorted(levels.items())))
+        self._notify()
+
+    def apply_profile(self, band: str, current_attenuation: int | None, *, force_attenuation: bool = False,
+                      target_attenuation: int | None = None) -> bool:
         profile = self.profiles.get(band.lower())
         if profile is None:
             LOGGER.info("[FTX1] No saved drive profile for %s; keeping current settings", band)
@@ -261,7 +288,10 @@ class FTX1BandDriveController:
         if self.anomalous(band, profile.tx_audio_attenuation):
             LOGGER.warning("[BAND-DRIVE] Refusing anomalous stored profile for %s", band)
             return False
-        target = self.start_attenuation(band)
+        target = self.start_attenuation(band) if target_attenuation is None else target_attenuation
+        if type(target) is not int or not 0 <= target <= 450:
+            LOGGER.warning("[BAND-DRIVE] Invalid target attenuation for %s", band)
+            return False
         if force_attenuation or current_attenuation != target or target != profile.tx_audio_attenuation:
             if self._set_tx_audio_attenuation is None or not self._set_tx_audio_attenuation(target):
                 LOGGER.error("[FTX1] Manual band profile apply failed: WSJT-X attenuation")
@@ -305,7 +335,8 @@ class FTX1BandDriveController:
             return
         reference = attenuation if validated else profile.validated_attenuation if profile else None
         candidate = self._validate_profile(normalized, profile.usb_mod_gain if profile else 0, attenuation)
-        candidate = replace(candidate, validated_attenuation=reference)
+        candidate = replace(candidate, validated_attenuation=reference,
+                            power_levels=profile.power_levels if profile else ())
         if profile and profile.protective_attenuation and not validated:
             candidate = replace(candidate, protective_attenuation=profile.protective_attenuation)
         if validated:
@@ -382,7 +413,7 @@ class FTX1BandDriveController:
                     cut = value.get("protective_attenuation")
                     if type(cut) is int and max(reference, profile.tx_audio_attenuation) < cut <= 450:
                         profile = replace(profile, protective_attenuation=cut)
-                profiles[band.lower()] = profile
+                profiles[band.lower()] = replace(profile, power_levels=tuple(sorted(ftx1_power_levels(value).items())))
             except (KeyError, TypeError, ValueError):
                 continue
         return profiles

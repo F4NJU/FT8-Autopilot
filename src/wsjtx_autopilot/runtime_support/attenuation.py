@@ -54,6 +54,18 @@ class AttenuationMixin:
         if previous != attenuation:
             self._paused_audio = None
             self._alc_low_run = (None, 0)
+            if self._hamlib_tx_active:
+                # Even a manual round trip back to the original ATT mixes levels.
+                self._tx_initial_att = None
+            step = self._ft8_step
+            if (step and requested == attenuation == step.expected and previous == step.before
+                    and self._tx_audio_attenuation_deadline and now <= self._tx_audio_attenuation_deadline
+                    and self.control.armed and self.ap1_controls_available and not self.status.transmitting
+                    and not self._band_transition_pending() and self.status.dial_frequency == step.dial
+                    and self.status.mode == "FT8"):
+                step.confirmed = True
+            else:
+                self._ft8_step = None
         recovery = self._alc_recovery
         if recovery and requested == attenuation == recovery.expected and not recovery.confirmed:
             if (self._tx_audio_attenuation_deadline and now <= self._tx_audio_attenuation_deadline
@@ -117,6 +129,7 @@ class AttenuationMixin:
             LOGGER.info("[WSJTX] AP1 attenuation query sent")
 
     def invalidate_tx_audio_attenuation_state(self, reason: str) -> None:
+        self._ft8_step = None
         self._paused_audio = None
         if self.current_tx_audio_attenuation is not None:
             LOGGER.info("[WSJTX] current_tx_audio_attenuation invalidated: %s", reason)

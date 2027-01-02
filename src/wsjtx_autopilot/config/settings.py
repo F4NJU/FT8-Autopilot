@@ -14,6 +14,17 @@ if TYPE_CHECKING:
 
 
 CQ_TIMING_FIELDS = ("cq_series_limit", "cq_pause_seconds", "cq_interval_seconds", "cq_listen_seconds")
+FTX1_POWER_WATTS = range(5, 101)
+_FTX1_POWER_KEYS = {f"att_{watts}w": watts for watts in FTX1_POWER_WATTS}
+
+
+def ftx1_power_levels(profile: dict[str, int]) -> dict[int, int]:
+    """Only accept canonical wattage keys and integer AP1 slider positions."""
+    return {
+        _FTX1_POWER_KEYS[key]: value
+        for key, value in profile.items()
+        if key in _FTX1_POWER_KEYS and type(value) is int and 0 <= value <= 450
+    }
 
 
 class DirectCallPolicy(StrEnum):
@@ -284,6 +295,7 @@ class UserSettings:
                    and type(values.get("validated_attenuation")) is int
                    and 0 <= values["validated_attenuation"] < values["protective_attenuation"] <= 450
                    and values["tx_audio_attenuation"] < values["protective_attenuation"] else {}),
+                **{f"att_{watts}w": att for watts, att in ftx1_power_levels(values).items()},
             }
             for band, values in raw_band_profiles.items()
             if str(band).strip().lower() in {"160m", "80m", "60m", "40m", "30m", "20m", "17m", "15m", "12m", "10m", "6m"}
