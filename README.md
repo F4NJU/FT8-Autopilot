@@ -359,17 +359,22 @@ Configurez le poste, le port CAT et le débit dans **Préférences → Radio**. 
 - **Pics d’ALC.** Un pic isolé est signalé à titre informatif. Des pics intermittents déclenchent un avertissement. Dans les deux cas, la hausse est bloquée. Une ALC durablement élevée prime sur la puissance et fait baisser l’audio dès le premier retour en réception. Une saturation prolongée entraîne une baisse plus forte. Pendant la session, AutoPilot évite de revenir au niveau qui a provoqué la surcharge sur la même bande, dans le même mode et à la même consigne.
 - **Réapprentissage ALC.** Si une réduction automatique atteint au moins 12 crans (1,2 dB) au-dessus de l’atténuation validée, AutoPilot attend la confirmation d’AP1 en réception. Trois émissions consécutives dans la cible à fréquence, mode, puissance demandée et atténuation identiques permettent de mémoriser le niveau réduit. Il faut un PTT actif observé et des mesures cohérentes de puissance, d’ALC et de ROS numérique. Le compteur revient à zéro si une émission ne remplit pas ces conditions. Un bref pic décroissant au début peut être accepté pour mémoriser une réduction. Il reste signalé et interdit toute hausse.
 
-**À paraître · Montée en puissance après un départ protégé mémorisé.** En FT8 sur FTX-1, AutoPilot peut augmenter le niveau audio de **0,3 dB au maximum** après deux trames complètes à faible puissance. Pour 50 W demandés, les deux médianes doivent atteindre 27,5 W et rester sous 32,5 W. Tous les pourcentages ci-dessous se rapportent à la consigne.
+**À paraître · Montée en puissance après un départ protégé mémorisé.** En FT8 sur FTX-1, AutoPilot peut augmenter le niveau audio en réception après deux trames faibles et stables. Le pas passe de 0,3 à 0,2 dB à 65 % de la consigne. **À 80 %, la montée rapide s’arrête.** Pour 50 W demandés, ces deux seuils sont de 32,5 et 40 W. Tous les pourcentages ci-dessous se rapportent à la consigne.
 
 Les deux trames doivent être espacées de 28 à 32 s. Leurs médianes peuvent différer de 5 % au maximum. Chaque trame exige au moins dix relevés utiles, trois confirmations du PTT actif, un ROS maximal de 1,5 et une ALC de 0,25 au plus avec une marge de 0,04 sous la limite configurée. Le journal indique les valeurs minimale, médiane et maximale de puissance.
 
-| Hausse audio possible en réception | Conditions supplémentaires |
-| --- | --- |
-| **Jusqu’à 3 crans (0,3 dB)** | Sur chaque trame, médiane de 55 % inclus à 65 % exclus, tous les relevés actifs de 50 % inclus à 70 % exclus et écart entre minimum et maximum de 8 % au plus. |
-| **Nouveau pas de 0,3 dB** | AP1 doit avoir confirmé une hausse effective de trois crans. Les deux nouvelles trames doivent encore remplir les conditions de la ligne précédente. Chacune des deux médianes doit dépasser la dernière médiane mesurée avant cette hausse de 1 à 8 % de la consigne, soit de 0,5 à 4 W pour 50 W demandés. |
-| **Premier pas jusqu’à 2 crans (0,2 dB)** | Si le premier pas de 0,3 dB ne s’applique pas, les deux médianes doivent rester sous 75 % et tous les relevés actifs entre 60 % inclus et 80 % exclus. Cette correction ne se répète pas. |
+| Médiane de la trame | Tous les relevés actifs | Hausse audio maximale |
+| --- | --- | --- |
+| De 55 % inclus à 65 % exclus | De 50 % inclus à 70 % exclus | **3 crans (0,3 dB)** |
+| De 65 % inclus à 80 % exclus | De 60 % inclus à 80 % exclus | **2 crans (0,2 dB)** |
 
-Le pas configuré reste un plafond. **Si les deux trames correspondent à des pas différents**, AutoPilot attend trois trames faibles comparables sans pic et remonte l’audio de 0,1 dB au plus. Cette règle prudente s’applique aussi si la hausse accélérée ne peut pas se poursuivre, après un décalage du cadran ou après une nouvelle surcharge. AutoPilot évite tout niveau ayant provoqué une surcharge. Les hausses restent provisoires et préservent le départ enregistré.
+Dans chaque trame, l’écart entre les relevés minimal et maximal doit rester inférieur ou égal à 8 % de la consigne. Si une trame remplit les conditions de la première ligne et l’autre celles de la seconde, AutoPilot retient **2 crans**. Le pas configuré reste un plafond.
+
+**Pour poursuivre la montée rapide**, AP1 doit confirmer le pas complet de deux ou trois crans. Les deux nouvelles trames doivent à nouveau remplir les conditions du tableau. Chacune des deux médianes doit dépasser la dernière médiane mesurée avant la hausse de 1 à 8 % de la consigne, soit de 0,5 à 4 W pour 50 W demandés.
+
+**Premier pas unique.** Après un accord automatique ou si la première paire ne remplit pas les conditions du tableau, une seule hausse de 0,2 dB au maximum reste possible en deux trames. Les deux médianes doivent rester sous 75 % et tous les relevés actifs entre 60 % inclus et 80 % exclus. Les contrôles de durée, de PTT, de ROS et d’ALC restent les mêmes.
+
+Si la montée rapide ne peut pas se poursuivre, après un décalage du cadran ou après une nouvelle surcharge, la reprise protégée demande trois trames faibles comparables sans pic pour récupérer au plus 0,1 dB. AutoPilot évite tout niveau ayant provoqué une surcharge. Les hausses restent provisoires et préservent le départ enregistré.
 
 Une puissance basse ne valide jamais le profil. Le réapprentissage ne lance aucune émission. Un changement manuel du curseur, de bande ou de mode, une perte de liaison ou un désarmement annule le suivi. En cas de « Hausse audio bloquée » hors de ce suivi, vérifiez le profil et les niveaux avant de toucher au gain.
 

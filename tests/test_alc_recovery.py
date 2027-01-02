@@ -363,7 +363,7 @@ def test_restart_requires_two_comparable_periods_with_headroom(case):
     if case == "short":
         first = first[:15]
     if case == "near":
-        first = low_frame(49)
+        first = low_frame(52)  # 80% of 65 W ends the accelerated ramp.
     if case == "very_low":
         first = low_frame(35)
     if case == "step":

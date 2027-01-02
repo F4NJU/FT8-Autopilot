@@ -24,6 +24,20 @@ LOGGER = logging.getLogger(__name__)
 _SWR_TUNE_MIN_RF_WATTS = 0.25
 
 
+@dataclass(frozen=True, slots=True)
+class LowStartFrame:
+    ended: datetime
+    watts: float
+    step: int
+    repeatable: bool = True
+
+    def comparable(self, previous: LowStartFrame, target: float) -> bool:
+        return (28 <= (self.ended - previous.ended).total_seconds() <= 32
+                and abs(self.watts - previous.watts) <= 0.05 * target
+                and ((self.repeatable and previous.repeatable)
+                     or (self.step == previous.step and max(self.watts, previous.watts) < 0.75 * target)))
+
+
 @dataclass
 class AlcRecovery:
     """A protective AP1 correction, never an arbitrary change of the audio slider."""
@@ -37,7 +51,7 @@ class AlcRecovery:
     stable: int = 0
     conservative: int = 0
     restored: bool = False
-    low_start: tuple[datetime, float, int] | None = None
+    low_start: LowStartFrame | None = None
     ramp_from_watts: float | None = None
     after_tune: bool = False
 
@@ -52,19 +66,22 @@ def _complete_drive_frame(readings):
     )
 
 
-def _low_start_step(power, alc, median, target, max_alc, ramp_from, after_tune):
-    """Classify a complete FT8 frame. Both frames must qualify for the same step."""
+def _low_start_frame(ended, power, alc, median, target, max_alc, ramp_from, after_tune) -> LowStartFrame | None:
+    """Require a measured gain on each frame after a confirmed increase."""
     if len(power) < 10 or max(alc) > min(0.25, max_alc - 0.04):
-        return 0
+        return None
+    if ramp_from is not None and not 0.01 * target <= median - ramp_from <= 0.08 * target:
+        return None
     low, high = min(power), max(power)
-    if (not after_tune and 0.55 * target <= median < 0.65 * target and 0.50 * target <= low
-            and high < 0.70 * target and high - low <= 0.08 * target):
-        # A previous three-click increase must have produced a modest, measurable gain.
-        if ramp_from is None or 0.01 * target <= median - ramp_from <= 0.08 * target:
-            return 3
+    if not after_tune and high - low <= 0.08 * target:
+        if 0.55 * target <= median < 0.65 * target and 0.50 * target <= low and high < 0.70 * target:
+            return LowStartFrame(ended, median, 3)
+        if 0.65 * target <= median < 0.80 * target and 0.60 * target <= low and high < 0.80 * target:
+            return LowStartFrame(ended, median, 2)
+    # Keep the original one-off start, including after a successful tune.
     if ramp_from is None and 0.60 * target <= low and high < 0.80 * target and median < 0.75 * target:
-        return 2
-    return 0
+        return LowStartFrame(ended, median, 2, repeatable=False)
+    return None
 
 
 def _settled_after_cut(samples, ceiling):
@@ -394,11 +411,12 @@ class HamlibMetersMixin:
             key = (self._tx_dial, self.status.mode, requested_power, current)
             count = previous_count + 1 if previous_key == key else 1
             required = 3
+            repeat_step = None
             if recovery:
                 if not reliable or sum(w / requested_power < POWER_LOW for w in power_samples) * 2 <= len(valid):
                     return
-                # Only a confirmed protective restart or its acknowledged three-click
-                # increase qualifies. A fresh overload or a dial change ends the ramp.
+                # Only a confirmed protective restart or a full, acknowledged step
+                # qualifies. A fresh overload or a dial change ends the ramp.
                 delta = 1
                 protected_start = recovery.restored and profile.protective_attenuation == current
                 if ((protected_start or ramp_from is not None)
@@ -408,15 +426,18 @@ class HamlibMetersMixin:
                         and 12 <= (self._last_runtime_at - self._hamlib_tx_started_at).total_seconds() <= 15
                         and (self.last_tx_measurement[0] - self._hamlib_tx_started_at).total_seconds() >= 10
                         and len(valid) == len(readings) - int(readings[-1][0] == 0)):
-                    fast_step = _low_start_step(power_samples, samples, measured_power, requested_power,
-                                                self.config.ftx1_alc_maximum, ramp_from, recovery.after_tune)
-                    if fast_step and count == 1:
-                        recovery.low_start = (self._last_runtime_at, measured_power, fast_step)
+                    frame = _low_start_frame(self._last_runtime_at, power_samples, samples, measured_power,
+                                             requested_power, self.config.ftx1_alc_maximum, ramp_from,
+                                             recovery.after_tune)
+                    if frame and count == 1:
+                        recovery.low_start = frame
                         recovery.ramp_from_watts = ramp_from
-                    elif (count == 2 and low_start and fast_step == low_start[2]
-                          and 28 <= (self._last_runtime_at - low_start[0]).total_seconds() <= 32
-                          and abs(measured_power - low_start[1]) <= 0.05 * requested_power):
+                    elif frame and count == 2 and low_start and frame.comparable(low_start, requested_power):
+                        # At the 65% boundary use the smaller of the two qualified steps.
+                        fast_step = min(frame.step, low_start.step)
                         required, delta = 2, min(fast_step, step)
+                        if frame.repeatable and low_start.repeatable:
+                            repeat_step = fast_step
                 requested = max(current - delta, recovery.reference + 1, profile.tx_audio_attenuation + 1)
             else:
                 requested = max(0, current - adjustment)
@@ -459,7 +480,7 @@ class HamlibMetersMixin:
                 return
             if required == 2:
                 LOGGER.info("[HAMLIB] Protected start: two clean low FT8 frames, ATT=%d -> %d", current, requested)
-                if current - requested == 3:
+                if current - requested == repeat_step:
                     next_ramp_from = measured_power
             if trial and trial.initial - requested >= MAX_ATT_DEVIATION:
                 self._skip_drive_trial("learning drive limit")

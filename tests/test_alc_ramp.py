@@ -29,10 +29,85 @@ def test_replay_low_20m_readings_and_continue_only_with_fresh_evidence():
     assert s.tx(readings=low_frame(30.0)) == 56
     s.ack(56)
     assert s.tx(readings=low_frame(33.0)) is None
-    assert s.tx(readings=low_frame(33.0)) is None
-    assert s.tx(readings=low_frame(33.0)) == 55
+    assert s.tx(readings=low_frame(33.0)) == 54
+    s.ack(54)
+    for watts, expected in ((35, 52), (37, 50), (39.5, 48)):
+        assert s.tx(readings=low_frame(watts)) is None
+        assert s.app.adaptive_snapshot()["ftx1"]["low_required"] == 2
+        assert s.tx(readings=low_frame(watts)) == expected
+        s.ack(expected)
+    for count in range(1, 4):
+        assert s.tx(readings=low_frame(40)) is None
+        view = s.app.adaptive_snapshot()["ftx1"]
+        assert view["low_progress"] == 0 and view["protective_progress"] == count
+    assert s.app.current_tx_audio_attenuation == 48
     assert s.saved.validated_attenuation == 38 and s.saved.protective_attenuation == 62
     assert not s.cat.gains and not s.cat.frequency_requests and not s.cat.tune_start_count
+
+
+@pytest.mark.parametrize(("first", "second", "expected"), [
+    (32.49, 32.49, 59), (32.5, 32.5, 60), (32, 32.67, 60), (32.67, 32, 60),
+    (38, 39.9, 60), (39.9, 40, None), (40, 39.9, None),
+])
+def test_choose_smaller_qualified_step_across_65_percent_and_stop_at_80(first, second, expected):
+    s = start()
+    assert s.tx(readings=low_frame(first)) is None
+    assert s.tx(readings=low_frame(second)) == expected
+
+
+@pytest.mark.parametrize("index", [0, 1])
+@pytest.mark.parametrize("case", ["alc", "peak", "spread", "swr", "ptt", "missing", "no_gain", "overshoot"])
+def test_middle_step_requires_two_fresh_reliable_frames_after_ack(index, case):
+    s = start()
+    assert s.tx(readings=low_frame(35)) is None
+    assert s.tx(readings=low_frame(35)) == 60
+    s.ack(60)
+    for i in range(2):
+        rows = low_frame(37)
+        s.cat.read_ptt = lambda: True
+        if i == index:
+            if case == "alc":
+                rows[5] = (37, 0.26, 1.05)
+            elif case == "peak":
+                rows[5] = (40, 0.23, 1.05)
+            elif case == "spread":
+                rows[5] = (32, 0.23, 1.05)
+            elif case == "swr":
+                rows[5] = (37, 0.23, 1.51)
+            elif case == "ptt":
+                s.cat.read_ptt = lambda: None
+            elif case == "missing":
+                rows[5] = (37, 0.23, None)
+            elif case == "no_gain":
+                rows = low_frame(35.4)
+            elif case == "overshoot":
+                rows = low_frame(39.1)
+        assert s.tx(readings=rows) is None
+    assert s.app.current_tx_audio_attenuation == 60
+
+
+def test_truncated_middle_step_cannot_continue_the_ramp():
+    s = start()
+    s.app.config = replace(s.app.config, ftx1_alc_attenuation_step=1)
+    assert s.tx(readings=low_frame(36)) is None
+    assert s.tx(readings=low_frame(36)) == 61
+    s.ack(61)
+    assert s.tx(readings=low_frame(37)) is None
+    assert s.tx(readings=low_frame(37)) is None
+    assert s.tx(readings=low_frame(37)) == 60
+
+
+def test_one_off_start_cannot_borrow_the_higher_ceiling_or_repeat():
+    for watts, expected in ((36.5, 60), (38, None)):
+        s = start()
+        wide = low_frame(36)
+        wide[6] = (31, 0.23, 1.05)
+        assert s.tx(readings=wide) is None
+        assert s.tx(readings=low_frame(watts)) == expected
+        if expected is not None:
+            s.ack(expected)
+            for _ in range(2):
+                assert s.tx(readings=low_frame(38)) is None
 
 
 @pytest.mark.parametrize("index", [0, 1])

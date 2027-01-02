@@ -359,17 +359,22 @@ Set the radio, CAT port and baud rate under **Preferences → Radio**. Audio con
 - **ALC peaks.** A single peak is reported for information. Intermittent peaks trigger a warning. Both prevent a gain increase. Sustained high ALC takes priority over power and reduces drive at the first return to receive mode. Sustained saturation causes a larger cut. AutoPilot avoids retrying an overloaded setting on the same band, mode and power setting during the session.
 - **ALC relearning.** If an automatic drive cut moves attenuation at least 12 steps (1.2 dB) above the validated reference, AutoPilot waits for AP1 confirmation in RX. Three consecutive in-range transmissions at the same dial frequency, mode, requested power and attenuation can establish the reduced setting as the new reference. Active PTT and consistent power, ALC and numeric SWR readings are required. An unsuitable transmission resets the counter. A brief declining peak at the start can be accepted when saving a reduction. It remains visible and prevents any increase.
 
-**Coming soon · Power recovery after a saved protective start.** In FT8 on the FTX-1, AutoPilot can increase drive by **up to 0.3 dB** after two complete low-power frames. For a 50 W setpoint, both medians must reach 27.5 W and stay below 32.5 W. All percentages below refer to the setpoint.
+**Coming soon · Power recovery after a saved protective start.** In FT8 on the FTX-1, AutoPilot can increase drive in RX after two stable low-power frames. The step drops from 0.3 to 0.2 dB at 65% of the setpoint. **Fast adjustments stop at 80%.** For a 50 W setting, those thresholds are 32.5 and 40 W. All percentages below refer to the setpoint.
 
 The two frames must be 28 to 32 seconds apart. Their medians may differ by at most 5%. Each frame requires at least ten usable readings, three PTT-on confirmations, peak SWR at or below 1.5 and peak ALC at or below 0.25 with at least 0.04 headroom below the configured limit. The log shows minimum, median and maximum power.
 
-| Possible drive increase in RX | Additional requirements |
-| --- | --- |
-| **Up to 3 steps (0.3 dB)** | In each frame the median must be at least 55% and below 65%. Every active reading must be at least 50% and below 70%. The spread from minimum to maximum must be at most 8%. |
-| **Another 0.3 dB increase** | AP1 must have confirmed a full three-step increase. Both new frames must still meet all the conditions in the row above. Each median must exceed the last median before that adjustment by 1% to 8% of the setpoint, or 0.5 to 4 W for a 50 W setting. |
-| **First adjustment of up to 2 steps (0.2 dB)** | If the first 0.3 dB adjustment does not apply, both medians must be below 75% and every active reading must be at least 60% and below 80%. This adjustment cannot repeat. |
+| Frame median | Every active reading | Maximum drive increase |
+| --- | --- | --- |
+| At least 55% and below 65% | At least 50% and below 70% | **3 steps (0.3 dB)** |
+| At least 65% and below 80% | At least 60% and below 80% | **2 steps (0.2 dB)** |
 
-The configured step size remains an upper limit. **If the two frames qualify for different step sizes**, AutoPilot waits for three comparable low-power frames without peaks before raising drive by up to 0.1 dB. The same rule applies if faster adjustments cannot continue, after a dial shift or after a new overload. AutoPilot avoids settings that caused an overload. Increases remain provisional and preserve the saved starting level.
+In each frame, the spread from the lowest to the highest reading must be at most 8% of the setpoint. If one frame qualifies for the first row and the other for the second, AutoPilot uses **2 steps**. The configured step size remains an upper limit.
+
+**For another fast adjustment**, AP1 must confirm the full two-step or three-step increase. Both new frames must again meet the requirements in the table. Each median must exceed the last median before the increase by 1% to 8% of the setpoint, or 0.5 to 4 W for a 50 W setting.
+
+**One-time first adjustment.** After automatic tuning or if the first pair does not qualify under the table, AutoPilot can still increase drive once by up to 0.2 dB after two frames. Both medians must be below 75% and every active reading must be at least 60% and below 80%. The same timing, PTT, SWR and ALC checks apply.
+
+If fast adjustments cannot continue, or after a dial shift or a new overload, protected recovery requires three comparable low-power frames without peaks for an increase of up to 0.1 dB. AutoPilot avoids settings that caused an overload. Increases remain provisional and preserve the saved starting level.
 
 Low power never validates a profile. Relearning never initiates a transmission. A manual slider change, band or mode change, disconnection or disarm cancels tracking. If you see “Drive increase blocked” outside relearning, check the profile and levels before changing gain.
 
